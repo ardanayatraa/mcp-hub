@@ -7,7 +7,6 @@ import PageHeader from "@/components/PageHeader.vue";
 import SecretInput from "@/components/SecretInput.vue";
 import ToggleSwitch from "@/components/ToggleSwitch.vue";
 import ToolChecklist from "@/components/ToolChecklist.vue";
-import LaravelPairing from "@/components/LaravelPairing.vue";
 import { hub, type AppSummary, type DataSource, type Health, type ToolSwitchRow } from "@/services/hub";
 import { useToast } from "@/stores/toast";
 import { errorMessage, slugify } from "@/utils/format";
@@ -16,8 +15,6 @@ import { useSlowFlag } from "@/utils/loading";
 const toast = useToast();
 const router = useRouter();
 const step = ref(1);
-const usage = ref<"embed" | "connect" | null>(null);
-const onboarding = ref("manual");
 const busy = ref(false);
 const error = ref("");
 const advanced = ref(false);
@@ -25,7 +22,7 @@ const keyEdited = ref(false);
 const form = ref({
   name: "", app_key: "", environment: "dev", base_url: "", auth_type: "bearer", secret: "", delegation_secret: "",
   manifest_path: "/api/ai/v1/capabilities", health_path: "/api/ai/v1/health", timeout_ms: 5000, tls_verify: true,
-  connector_type: "http_contract", auth_mode: "none", auth_header: "X-API-Key",
+  connector_type: "custom_api", auth_mode: "none", auth_header: "X-API-Key",
 });
 const app = ref<AppSummary | null>(null);
 const delegation = ref("");
@@ -44,17 +41,6 @@ const allowed = ref<Record<string, boolean>>({});
 // What happened to each ticked draft, so the last screen can name the ones that stayed drafts.
 const outcome = ref<{ title: string; ok: boolean; note: string }[]>([]);
 const done = ref(false);
-
-function chooseUsage(value: "embed" | "connect") {
-  usage.value = value;
-  onboarding.value = "manual";
-  form.value.connector_type = value === "embed" ? "custom_api" : "http_contract";
-  form.value.secret = "";
-  form.value.delegation_secret = "";
-  error.value = "";
-  hostBlocked.value = false;
-  approveHost.value = false;
-}
 
 watch(() => form.value.name, (name) => { if (!keyEdited.value) form.value.app_key = slugify(name); });
 
@@ -131,7 +117,7 @@ async function save() {
         auth_type: form.value.auth_mode, auth_header: form.value.auth_mode === "header" ? form.value.auth_header : "",
         secret: form.value.auth_mode === "none" ? "" : form.value.secret,
         timeout_ms: form.value.timeout_ms, tls_verify: form.value.tls_verify, approve_host: approveHost.value });
-      await router.push({ path: `/apps/${created.id}`, query: { tab: usage.value === "embed" ? "embed" : "endpoints" } });
+      await router.push({ path: `/apps/${created.id}`, query: { tab: "embed" } });
       return;
     }
     if (!app.value) {
@@ -271,31 +257,8 @@ const failed = computed(() => outcome.value.filter((item) => !item.ok));
 </script>
 
 <template>
-  <PageHeader :title="usage === 'embed' ? 'Set up embedded chat' : usage === 'connect' ? 'Connect an app' : 'Add an app'" back="/apps"
-              :subtitle="usage === 'embed' ? 'Add your API, then set up endpoints, user sign-in and the chat widget.' : usage === 'connect' ? 'Connect your application so AI clients can use its tools.' : 'Choose how you want to use this app.'" />
-
-  <section v-if="!usage" class="grid max-w-3xl gap-4 sm:grid-cols-2" aria-label="How to use this app">
-    <button type="button" class="card card-pad space-y-2 text-left hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" @click="chooseUsage('embed')">
-      <span class="block text-lg font-semibold">Embed</span>
-      <span class="block text-sm text-subtle">Put a chat widget on your website. Set up your API and user sign-in, then copy the embed snippet.</span>
-      <span class="block text-xs text-subtle">No Hub credentials to paste into your app's .env.</span>
-    </button>
-    <button type="button" class="card card-pad space-y-2 text-left hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" @click="chooseUsage('connect')">
-      <span class="block text-lg font-semibold">Connect</span>
-      <span class="block text-sm text-subtle">Connect your application to the Hub for AI clients and server integration.</span>
-      <span class="block text-xs text-subtle">Set up with the connector API or Laravel package.</span>
-    </button>
-  </section>
-  <template v-else>
-  <button v-if="step === 1 && !app" type="button" class="btn-ghost btn-sm mb-4" :disabled="busy" @click="usage = null">Change Embed / Connect</button>
-  <div v-if="usage === 'connect' && step === 1 && !app" class="mb-6 flex flex-wrap gap-2" role="group" aria-label="Connection method">
-    <button type="button" :class="onboarding === 'manual' ? 'btn-primary' : 'btn-secondary'"
-      :aria-pressed="onboarding === 'manual'" @click="onboarding = 'manual'">Connector API</button>
-    <button type="button" :class="onboarding === 'laravel' ? 'btn-primary' : 'btn-secondary'"
-      :aria-pressed="onboarding === 'laravel'" @click="onboarding = 'laravel'">Laravel package</button>
-  </div>
-  <LaravelPairing v-show="onboarding === 'laravel'" />
-  <template v-if="onboarding !== 'laravel'">
+  <PageHeader title="Set up embedded chat" back="/apps"
+              subtitle="Add your API, set up endpoints and user sign-in, then copy the chat widget." />
   <ol v-if="!done && !customApi" class="mb-6 flex flex-wrap gap-2">
     <li v-for="(label, index) in steps" :key="label" class="flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium"
         :class="step === index + 1 ? 'bg-brand-soft text-brand' : step > index + 1 ? 'bg-ok-soft text-ok' : 'bg-muted text-subtle'">
@@ -322,14 +285,6 @@ const failed = computed(() => outcome.value.filter((item) => !item.ok));
         <select v-model="form.environment" class="input" :disabled="!!app">
           <option value="dev">Development</option><option value="test">Test</option><option value="staging">Staging</option><option value="production">Production</option>
         </select></label>
-      <label v-if="usage === 'connect'" class="sm:col-span-2"><span class="label">Permission management</span>
-        <select v-model="form.connector_type" class="input" :disabled="!!app">
-          <option value="http_contract">Set up in Hub</option>
-          <option value="source_managed">Follow application permissions automatically</option>
-          <option value="custom_api">Custom API: any HTTP API, list its endpoints here</option>
-        </select>
-        <span v-if="customApi" class="hint">For an API you cannot or do not want to change. Next you list its read endpoints; nothing is installed on the API.</span>
-      </label>
       <template v-if="customApi">
         <label :class="form.auth_mode === 'header' ? '' : 'sm:col-span-2'"><span class="label">How the API checks the connection</span>
           <select v-model="form.auth_mode" class="input">
@@ -481,6 +436,4 @@ const failed = computed(() => outcome.value.filter((item) => !item.ok));
       <RouterLink :to="`/apps/${app?.id}?tab=keys`" class="btn-primary">Manage API keys</RouterLink>
     </div>
   </section>
-  </template>
-  </template>
 </template>

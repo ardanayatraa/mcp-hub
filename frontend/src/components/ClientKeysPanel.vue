@@ -137,20 +137,20 @@ async function revoke() {
       <button v-if="session.canWrite && activeApps.length" class="btn-primary" type="button" @click="newKey">
         <AppIcon name="plus" :size="16" /> Create client key</button>
       <RouterLink v-else-if="session.canWrite && appsLoaded && !appsError && !scoped" to="/apps/new" class="btn-primary">
-        <AppIcon name="plus" :size="16" /> Connect app</RouterLink>
+        <AppIcon name="plus" :size="16" /> Set up Embed</RouterLink>
     </div>
 
     <p v-if="appsError" class="mb-4 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">Could not load apps: {{ appsError }}</p>
     <p v-else-if="appsLoaded && !activeApps.length && !scoped" class="mb-4 text-sm text-subtle">
-      Client keys belong to an app. Connect an app first, then create its key here.
+      Client keys belong to an app. Set up an Embed first, then create its key here.
     </p>
     <LoadingSkeleton v-if="!loaded" label="Loading client keys" />
     <EmptyState v-else-if="!visibleKeys.length" icon="key" title="No client keys"
                 :text="scoped && !activeApps.length ? 'Archived apps cannot issue client keys.'
-                  : appsLoaded && !activeApps.length && !appsError ? 'Connect an app before creating its client key.'
+                  : appsLoaded && !activeApps.length && !appsError ? 'Set up an Embed before creating its client key.'
                   : 'A client key lets an AI client (an MCP client or your app\'s AI gateway) call this app\'s tools. It is shown once.'">
       <button v-if="session.canWrite && activeApps.length" class="btn-primary" type="button" @click="newKey">Create client key</button>
-      <RouterLink v-else-if="session.canWrite && appsLoaded && !appsError && !scoped" to="/apps/new" class="btn-primary">Connect your first app</RouterLink>
+      <RouterLink v-else-if="session.canWrite && appsLoaded && !appsError && !scoped" to="/apps/new" class="btn-primary">Set up your first Embed</RouterLink>
     </EmptyState>
     <div v-else class="card overflow-x-auto">
       <table class="tbl">

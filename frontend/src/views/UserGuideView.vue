@@ -11,9 +11,9 @@ const session = useSession();
     <template #footer>
       <section class="card mb-6 p-6">
         <h2 class="card-title">Start now</h2>
-        <p class="card-description mt-1.5">Connect an app, or see exactly what an AI client gets from the apps you already have.</p>
+        <p class="card-description mt-1.5">Set up embedded chat, or see exactly what an AI client gets from the apps you already have.</p>
         <div class="mt-4 flex flex-wrap gap-2">
-          <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary"><AppIcon name="plus" :size="16" /> Connect app</RouterLink>
+          <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary"><AppIcon name="plus" :size="16" /> Set up Embed</RouterLink>
           <RouterLink to="/tools?tab=agent" class="btn-secondary">What the agent sees</RouterLink>
           <RouterLink to="/docs/laravel" class="btn-ghost"><AppIcon name="code" :size="16" /> Laravel guide</RouterLink>
         </div>

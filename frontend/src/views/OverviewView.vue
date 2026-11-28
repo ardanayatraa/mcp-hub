@@ -54,7 +54,7 @@ watch(period, load);
 const steps = computed(() => {
   const done = data.value?.checklist;
   return [
-    { done: done?.app_connected, title: "Connect an app", text: "Add the app's base URL and bearer token, then test it.", to: "/apps/new", action: "Connect app" },
+    { done: done?.app_connected, title: "Set up embedded chat", text: "Add your API, select endpoints, and configure the chat widget.", to: "/apps/new", action: "Set up Embed" },
     { done: done?.source_enabled, title: "Allow a data source", text: "Choose which data the AI may read and which fields stay hidden.", to: "/apps", action: "Open apps" },
     { done: done?.key_created, title: "Create a client key", text: "Give your AI client a key. It can use run_report right away.", to: "/access", action: "Create key" },
     { done: done?.tool_published, title: "Publish a custom tool (optional)", text: "Turn a list, lookup or saved report into a named tool.", to: "/tools/new", action: "New tool" },
@@ -180,7 +180,7 @@ function actorIcon(ref_: string) {
             </div>
           </div>
           <p v-else-if="!topApps.length" class="py-6 text-center text-sm text-subtle">
-            No apps connected yet. <RouterLink v-if="session.canWrite" to="/apps/new" class="link">Connect one</RouterLink>
+            No apps set up yet. <RouterLink v-if="session.canWrite" to="/apps/new" class="link">Set up Embed</RouterLink>
           </p>
           <ul v-else class="-mx-2 flex flex-col gap-1">
             <li v-for="app in topApps" :key="app.id">

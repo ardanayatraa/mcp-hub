@@ -102,8 +102,8 @@ const canGenerate = computed(() => allApps.value.some((app) => app.status !== "a
     <button type="button" class="btn-secondary btn-sm" @click="loadApps">Try again</button>
   </div>
   <div v-else-if="appsLoaded && !canGenerate" class="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-sm">
-    <span class="mr-auto">No app is connected to this Hub yet. Connect one to generate tools and preview what AI clients can use.</span>
-    <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary btn-sm">Connect app</RouterLink>
+    <span class="mr-auto">No API is set up yet. Add an API to configure its embedded chat endpoints.</span>
+    <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary btn-sm">Set up Embed</RouterLink>
   </div>
 
   <SkillsPanel v-if="tab === 'skills'" :apps="allApps" @changed="(count: number) => (skillCount = count)" />

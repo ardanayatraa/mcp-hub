@@ -51,9 +51,9 @@ function health(app: AppSummary) {
 </script>
 
 <template>
-  <PageHeader title="Apps" subtitle="Applications connected through the connector contract. Each app owns its data; the Hub only calls routes the app published.">
+  <PageHeader title="Apps" subtitle="Set up APIs for embedded chat. Each app owns its data; the Hub only calls endpoints you allow.">
     <template #actions>
-      <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary"><AppIcon name="plus" :size="16" /> Connect app</RouterLink>
+      <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary"><AppIcon name="plus" :size="16" /> Set up Embed</RouterLink>
     </template>
   </PageHeader>
 
@@ -69,9 +69,9 @@ function health(app: AppSummary) {
   <div v-else-if="error" class="text-sm text-subtle">
     The app list is unavailable. <button type="button" class="link" @click="load">Try again</button>
   </div>
-  <EmptyState v-else-if="!visible.length" icon="plug" title="No apps connected yet"
-              text="Connect an application using its base URL and the bearer token it issued for the Hub.">
-    <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary">Connect your first app</RouterLink>
+  <EmptyState v-else-if="!visible.length" icon="plug" title="No apps set up yet"
+              text="Add your API, choose its endpoints, then configure the embedded chat widget.">
+    <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary">Set up your first Embed</RouterLink>
   </EmptyState>
 
   <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
