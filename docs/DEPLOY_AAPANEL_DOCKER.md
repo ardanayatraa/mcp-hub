@@ -35,7 +35,10 @@ Before changing running services, the controller:
    restore rehearsal; rehearse restoration separately before the first cutover.
 5. Checks protected-file hashes and unrelated container IDs again.
 
-Activation runs Compose with `--no-deps --no-build` for `backend edge` only.
+Activation runs Compose with `--no-start --no-deps --no-build` for `backend edge`
+only, then explicitly starts the configured backend and edge container names.
+This avoids leaving edge in `Created` while Compose waits for a backend dependency;
+the controller checks health and public readiness after both starts and network restoration.
 Existing network memberships attached manually to those containers are restored
 after recreation and rollback. The controller connects only to the previously
 recorded network IDs; it does not create networks or add new memberships.

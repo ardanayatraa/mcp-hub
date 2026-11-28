@@ -447,15 +447,24 @@ class ActivationTest(unittest.TestCase):
         self.assertEqual(2, len(self.runtime.activations))
 
     def test_compose_only_recreates_two_application_services(self):
-        runtime = docker.DockerRuntime({"base": str(self.root), "project": "mcp-hub-local"})
+        runtime = docker.DockerRuntime({"base": str(self.root), "project": "mcp-hub-local", "backend": "backend-live", "edge": "edge-live"})
         with patch.object(runtime, "run") as run:
             runtime.activate(self.root/"candidate.json")
-        command = run.call_args.args[0]
+        command = run.call_args_list[0].args[0]
         self.assertEqual(["backend", "edge"], command[-2:])
+        self.assertIn("--no-start", command)
         self.assertIn("--no-deps", command)
         self.assertIn("--no-build", command)
         self.assertNotIn("--volumes", command)
         self.assertNotIn("down", command)
+        self.assertEqual(["docker", "start", "backend-live", "edge-live"], run.call_args_list[1].args[0])
+
+    def test_failed_recreation_does_not_start_partially_recreated_containers(self):
+        runtime = docker.DockerRuntime({"base": str(self.root), "project": "mcp-hub-local", "backend": "backend-live", "edge": "edge-live"})
+        with patch.object(runtime, "run", side_effect=docker.DeploymentError("DOCKER_OPERATION_TIMED_OUT_CHECK_SERVER")) as run:
+            with self.assertRaisesRegex(docker.DeploymentError, "DOCKER_OPERATION_TIMED_OUT"):
+                runtime.activate(self.root / "candidate.json")
+        self.assertEqual(1, run.call_count)
 
     def test_manual_network_membership_is_restored_without_creating_networks(self):
         runtime = docker.DockerRuntime({"base": str(self.root), "backend": "backend", "edge": "edge"})

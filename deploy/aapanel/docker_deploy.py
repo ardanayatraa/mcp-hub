@@ -357,8 +357,12 @@ class DockerRuntime:
             return False
 
     def activate(self, file):
+        # Do not let Compose's dependency health wait strand the edge in Created.
+        # Create only these two services, then start both explicitly. The manager
+        # restores manual networks and checks health/public readiness itself.
         self.run(["docker", "compose", "--project-name", self.config["project"], "--file", str(file),
-                  "up", "--detach", "--no-deps", "--no-build", "backend", "edge"], timeout=180)
+                  "up", "--no-start", "--no-deps", "--no-build", "backend", "edge"], timeout=180)
+        self.run(["docker", "start", self.config["backend"], self.config["edge"]], timeout=60)
 
     def restore_networks(self, containers):
         # Docker's default bridge cannot be declared as a normal Compose network
