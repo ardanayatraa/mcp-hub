@@ -23,8 +23,9 @@ Before changing running services, the controller:
 1. Checks that the configured containers belong to the expected Compose project
    and are healthy. Configuration in the frozen Compose file must match their
    effective environment.
-2. Requires both the database and the running backend to match the new schema.
-   It never executes migrations or application bootstrap during automatic deployment.
+2. Requires the running backend to match the live database schema, and validates
+   that the release has the same schema or a straight forward migration chain.
+   Application bootstrap is not run during automatic deployment.
 3. Imports the exact backend and edge images built and tested on GitHub, delivered
    through the existing pinned SSH connection. No registry credential is needed.
    Image IDs, commit/schema labels, platform, archive members, checksums and sizes
@@ -40,7 +41,8 @@ after recreation and rollback. The controller connects only to the previously
 recorded network IDs; it does not create networks or add new memberships.
 PostgreSQL, existing secret volumes, reference applications and other projects
 are outside the activation command. Health failure restores the previous image
-IDs using the same schema. A database restore is never automatic.
+IDs after restoring the previous schema when a migration was applied.
+A database restore is never automatic.
 
 After activation, storage mounts, published ports, network IDs and effective
 environment and restart policies must match the previous containers. All three
@@ -168,6 +170,36 @@ schema to the release's schema is migrated by the controller itself:
 
 The deployment result lists the applied revisions under `migrated`. The controller is server-owned:
 copy a changed `docker_deploy.py` to `/usr/local/libexec/mcp-hub-docker-deploy/` by hand (keep a backup).
+
+### Diagnosing a failed deployment
+
+The controller prints flushed JSON progress events with fixed phase names such as
+`image_import`, `migration_upgrade`, `activation`, `release_health`, and
+`rollback_activation`. The latest event is also saved in `shared/docker-progress.json`.
+These events contain no command output or application credentials.
+
+Failed commands and Python exceptions are saved separately as private mode-`0600`
+files: `shared/docker-command-error-*.json` and `shared/docker-phase-error-*.json`.
+The phase error points to its command error file where available. Read these **on
+the server**; raw Docker/Compose output may contain credentials, so do not paste
+these files into chat, CI logs, issues, or artifacts. Writing diagnostics or losing
+the SSH output connection must not prevent rollback. Retain or remove these files
+under the same operator policy as the private Compose documents and backups.
+
+Ordinary Docker inspection commands have a 30-second timeout. Image import and
+application activation retain their explicit longer limits. Migrations set
+`PGCONNECT_TIMEOUT=10` and session-only PostgreSQL `lock_timeout=5s` and
+`statement_timeout=120s`, so waiting DDL fails rather than blocking queries indefinitely.
+These settings apply only to the migration container. A CLI timeout removes that
+uniquely named container before the controller checks the resulting schema.
+Failure to stop it reports `MIGRATION_CLEANUP_FAILED_OPERATOR_RECOVERY_REQUIRED`;
+failure to restore the previous containers reports `ROLLBACK_FAILED_OPERATOR_RECOVERY_REQUIRED`.
+
+If a deployment fails, first inspect `docker-progress.json` and the indicated
+private diagnostics locally. Check the current containers, public `/ready`, and
+`/release-version.json` before taking recovery actions. A `Created` edge has not
+started, so empty application logs are expected; it does not prove why Compose
+failed. Avoid retrying a deployment merely because the old release is healthy again.
 
 ## Verification and retention
 

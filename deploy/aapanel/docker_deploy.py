@@ -9,6 +9,7 @@ unknown revisions still need an operator.
 """
 
 import ast
+import contextlib
 import copy
 import hashlib
 import json
@@ -20,6 +21,7 @@ import ssl
 import subprocess
 import sys
 import time
+import traceback
 import urllib.parse
 import urllib.request
 import uuid
@@ -168,10 +170,28 @@ class DockerRuntime:
         self.config = config
         self.base = Path(config["base"])
 
-    def run(self, command, *, input=None, timeout=900):
-        result = subprocess.run(command, input=input, capture_output=True, timeout=timeout)
+    def record_command_error(self, command, stdout, stderr, *, timeout=None, returncode=None):
+        # Keep raw command/output on the server only: Compose may print credentials.
+        # Failure to write diagnostics must never interrupt application rollback.
+        try:
+            target = self.base / "shared" / ("docker-command-error-" + uuid.uuid4().hex + ".json")
+            atomic_json(target, {
+                "command": command, "timeout": timeout, "returncode": returncode,
+                "stdout": (stdout or b"")[-65536:].decode("utf-8", errors="replace"),
+                "stderr": (stderr or b"")[-65536:].decode("utf-8", errors="replace"),
+            })
+            self.last_command_error = target.name
+        except OSError:
+            pass
+
+    def run(self, command, *, input=None, timeout=30):
+        try:
+            result = subprocess.run(command, input=input, capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired as error:
+            self.record_command_error(command, error.stdout, error.stderr, timeout=timeout)
+            raise DeploymentError("DOCKER_OPERATION_TIMED_OUT_CHECK_SERVER") from None
         if result.returncode:
-            # Docker/Compose output can contain environment values. Never forward it to CI.
+            self.record_command_error(command, result.stdout, result.stderr, returncode=result.returncode)
             raise DeploymentError("DOCKER_OPERATION_FAILED_CHECK_SERVER")
         return result.stdout
 
@@ -252,8 +272,23 @@ class DockerRuntime:
         if not prefix.lstrip().startswith(". /secrets/env &&") or not re.fullmatch(r"head|[a-f0-9]{12}", revision):
             raise DeploymentError("REVIEW_SERVER_START_COMMAND")
         action = f"alembic downgrade {revision}" if downgrade else f"alembic upgrade {revision}"
-        self.run(["docker", "compose", "--project-name", self.config["project"], "--file", str(file), "run", "--rm",
-                  "--no-deps", "-T", "backend", "sh", "-c", prefix + action], timeout=600)
+        name = self.config["project"] + "-migration-" + uuid.uuid4().hex
+        try:
+            self.run(["docker", "compose", "--project-name", self.config["project"], "--file", str(file), "run", "--rm",
+                      "--no-deps", "-T", "--name", name,
+                      "--env", "PGOPTIONS=-c lock_timeout=5s -c statement_timeout=120s",
+                      "--env", "PGCONNECT_TIMEOUT=10", "--env", "PGAPPNAME=mcp-hub-deploy",
+                      "backend", "sh", "-c", prefix + action], timeout=180)
+        except DeploymentError as error:
+            # Killing a Docker CLI on timeout does not stop its one-off container.
+            # Remove only the uniquely named migration we created, before checking
+            # the schema or attempting a rollback; it must not migrate later.
+            if str(error) == "DOCKER_OPERATION_TIMED_OUT_CHECK_SERVER":
+                try:
+                    self.run(["docker", "rm", "--force", name])
+                except DeploymentError:
+                    raise DeploymentError("MIGRATION_CLEANUP_FAILED_OPERATOR_RECOVERY_REQUIRED") from None
+            raise
 
     def preflight(self):
         # Fail before import/recreation when the shared host has little headroom.
@@ -354,6 +389,42 @@ class DockerRuntime:
 
 
 class DockerManager(Manager):
+    @contextlib.contextmanager
+    def phase(self, name, commit):
+        event = {"commit": commit, "phase": name, "status": "started"}
+        def report():
+            event["at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            # Only fixed stage names/status and commit identifiers leave the server.
+            try:
+                print(json.dumps(event), flush=True)
+            except OSError:
+                pass  # A disconnected SSH client must not prevent rollback.
+            try:
+                atomic_json(self.shared / "docker-progress.json", event)
+            except OSError:
+                pass
+        report()
+        try:
+            yield
+        except Exception as error:
+            event["status"] = "failed"
+            event["code"] = (str(error) if isinstance(error, DeploymentError)
+                             and re.fullmatch(r"[A-Z0-9_]+", str(error)) else "UNEXPECTED_SERVER_ERROR")
+            # Unexpected Python errors were previously reduced to a generic CI error
+            # without any server trace. This private file lets the operator inspect it.
+            try:
+                atomic_json(self.shared / ("docker-phase-error-" + uuid.uuid4().hex + ".json"), {
+                    **event, "traceback": traceback.format_exc(),
+                    "command_error": getattr(self.runtime, "last_command_error", None),
+                })
+            except OSError:
+                pass
+            report()
+            raise
+        else:
+            event["status"] = "completed"
+            report()
+
     def __init__(self, config, runtime=None):
         self.config = config
         self.base = Path(config["base"]).resolve(strict=True)
@@ -399,27 +470,31 @@ class DockerManager(Manager):
 
     def deploy(self, commit, checksum, image_checksum):
         with locked(self.shared/"deploy.lock"):
-            self.runtime.preflight()
-            protected = {file: fingerprint(file) for file in self.config["protected_files"]}
-            before = self.runtime.inventory()
-            previous, containers = self.runtime.snapshot()
-            release = self.unpack(commit, checksum)
-            schema = target_schema(release)
-            current = self.runtime.schema()
-            # Decided before anything is built: only a straight forward upgrade migrates automatically.
-            migrations = upgrade_path(release, current, schema) if current != schema else []
-            live_schema = self.runtime.run(["docker", "exec", self.config["backend"], "python", "-c",
-                                            "from app.persistence import SCHEMA_REVISION; print(SCHEMA_REVISION)"]).decode().strip()
-            if live_schema != current:
-                raise DeploymentError("BASELINE_SCHEMA_DIFFERS_OPERATOR_CUTOVER_REQUIRED")
-            if not self.runtime.public_ready():
-                raise DeploymentError('PUBLIC_SITE_UNHEALTHY_NO_LIVE_CHANGES_MADE')
-            images = self.runtime.load_images(commit, image_checksum, schema)
-            self.publish_assets(release)
+            with self.phase("preflight", commit):
+                self.runtime.preflight()
+                protected = {file: fingerprint(file) for file in self.config["protected_files"]}
+                before = self.runtime.inventory()
+                previous, containers = self.runtime.snapshot()
+                release = self.unpack(commit, checksum)
+                schema = target_schema(release)
+                current = self.runtime.schema()
+            with self.phase("validate_baseline", commit):
+                # Only a straight forward upgrade migrates automatically.
+                migrations = upgrade_path(release, current, schema) if current != schema else []
+                live_schema = self.runtime.run(["docker", "exec", self.config["backend"], "python", "-c",
+                                                "from app.persistence import SCHEMA_REVISION; print(SCHEMA_REVISION)"]).decode().strip()
+                if live_schema != current:
+                    raise DeploymentError("BASELINE_SCHEMA_DIFFERS_OPERATOR_CUTOVER_REQUIRED")
+                if not self.runtime.public_ready():
+                    raise DeploymentError('PUBLIC_SITE_UNHEALTHY_NO_LIVE_CHANGES_MADE')
+            with self.phase("image_import", commit):
+                images = self.runtime.load_images(commit, image_checksum, schema)
+                self.publish_assets(release)
             candidate = release_compose(previous, self.config["project"], images)
             # previous is already normalized, so no migration/bootstrap commands remain.
             backup = self.shared/"backups"/(commit+"-"+uuid.uuid4().hex+".dump")
-            self.runtime.backup(backup)
+            with self.phase("database_backup", commit):
+                self.runtime.backup(backup)
             transaction = commit+'-'+uuid.uuid4().hex
             previous_file, candidate_file = (self.shared/(transaction+suffix) for suffix in ("-previous.json", "-candidate.json"))
             atomic_json(previous_file, compose_literals(previous))
@@ -431,34 +506,49 @@ class DockerManager(Manager):
             if migrations:
                 # PostgreSQL applies the whole upgrade in one transaction, so a failure leaves `current`.
                 try:
-                    self.runtime.migrate(candidate_file, command)
-                except Exception:
+                    with self.phase("migration_upgrade", commit):
+                        self.runtime.migrate(candidate_file, command)
+                except Exception as error:
+                    if str(error) == "MIGRATION_CLEANUP_FAILED_OPERATOR_RECOVERY_REQUIRED":
+                        raise
                     if self.runtime.schema() == current:
                         raise DeploymentError("MIGRATION_FAILED_NO_LIVE_CHANGES_MADE") from None
                     raise DeploymentError("MIGRATION_FAILED_OPERATOR_RECOVERY_REQUIRED_BACKUP_KEPT") from None
                 if self.runtime.schema() != schema:
                     raise DeploymentError("MIGRATION_DID_NOT_REACH_RELEASE_SCHEMA_BACKUP_KEPT")
             try:
-                self.runtime.activate(candidate_file)
-                self.runtime.restore_networks(containers)
-                if not self.runtime.ready(commit):
-                    raise DeploymentError("RELEASE_HEALTH_CHECK_FAILED")
-                self.assert_preserved(protected, before, updating=True)
-                for key in ("backend", "edge"):
-                    if runtime_boundary(containers[key]) != runtime_boundary(self.runtime.inspect(self.config[key])):
-                        raise DeploymentError("LIVE_RUNTIME_BOUNDARY_CHANGED")
+                with self.phase("activation", commit):
+                    self.runtime.activate(candidate_file)
+                with self.phase("restore_networks", commit):
+                    self.runtime.restore_networks(containers)
+                with self.phase("release_health", commit):
+                    if not self.runtime.ready(commit):
+                        raise DeploymentError("RELEASE_HEALTH_CHECK_FAILED")
+                with self.phase("verify_preservation", commit):
+                    self.assert_preserved(protected, before, updating=True)
+                    for key in ("backend", "edge"):
+                        if runtime_boundary(containers[key]) != runtime_boundary(self.runtime.inspect(self.config[key])):
+                            raise DeploymentError("LIVE_RUNTIME_BOUNDARY_CHANGED")
             except Exception:
                 if migrations:
                     # The previous images expect the previous schema: undo the upgrade first.
                     try:
-                        self.runtime.migrate(candidate_file, command, current, downgrade=True)
+                        with self.phase("rollback_schema", commit):
+                            self.runtime.migrate(candidate_file, command, current, downgrade=True)
                     except Exception:
-                        pass
+                        # A timed-out downgrade must not be left running while old
+                        # application images are restarted against an uncertain schema.
+                        raise DeploymentError("ROLLBACK_DOWNGRADE_FAILED_RESTORE_BACKUP_OPERATOR_REQUIRED") from None
                     if self.runtime.schema() != current:
                         raise DeploymentError("ROLLBACK_DOWNGRADE_FAILED_RESTORE_BACKUP_OPERATOR_REQUIRED") from None
-                self.runtime.activate(previous_file)
-                self.runtime.restore_networks(containers)
-                if not self.runtime.ready():
+                try:
+                    with self.phase("rollback_activation", commit):
+                        self.runtime.activate(previous_file)
+                        self.runtime.restore_networks(containers)
+                    with self.phase("rollback_health", commit):
+                        if not self.runtime.ready():
+                            raise DeploymentError("ROLLBACK_HEALTH_CHECK_FAILED")
+                except Exception:
                     raise DeploymentError("ROLLBACK_FAILED_OPERATOR_RECOVERY_REQUIRED") from None
                 raise DeploymentError("RELEASE_FAILED_PREVIOUS_IMAGES_RESTORED") from None
             state = self.shared/"docker-state.json"
