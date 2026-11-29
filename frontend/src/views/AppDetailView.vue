@@ -241,12 +241,12 @@ async function archive() {
 
 const tabs = computed(() => [
   ...(app.value?.connector_type === "custom_api" ? [{ key: "endpoints", label: "Endpoints" }, { key: "embed", label: "Embed" }] : []),
+  { key: "keys", label: "Connect AI" },
   { key: "sources", label: "Data sources", count: catalogLoaded.value ? sources.value.length : undefined },
   { key: "tools", label: "Tools", count: catalogLoaded.value ? tools.value.length : undefined },
   { key: "skills", label: "Skills", count: skillsOn.value },
   { key: "chat", label: "Chat" },
   { key: "try", label: "Try it" },
-  { key: "keys", label: "API keys" },
   { key: "memory", label: "Memory" },
   { key: "connection", label: "Connection" },
   { key: "history", label: "History" },
@@ -400,10 +400,10 @@ const sourceManaged = computed(() => app.value?.connector_type === "source_manag
     <TryItPanel v-else-if="tab === 'try'" :app="app" @settings="tab = 'chat'" />
 
     <section v-else-if="tab === 'keys'" class="space-y-8">
-      <PairingRecovery :app="app" @state="pairingState = $event" @changed="profilesRevision++; load()" />
-      <AppCredentials v-if="pairingState === 'manual'" :app="app" @changed="load()" />
       <ClientKeysPanel :key="profilesRevision" :apps="[app]" scoped />
       <AccessProfilesPanel :apps="[app]" scoped @changed="profilesRevision++" />
+      <PairingRecovery :app="app" @state="pairingState = $event" @changed="profilesRevision++; load()" />
+      <AppCredentials v-if="pairingState === 'manual'" :app="app" @changed="load()" />
     </section>
 
     <MemoryPanel v-else-if="tab === 'memory'" :app="app" />
@@ -437,7 +437,7 @@ const sourceManaged = computed(() => app.value?.connector_type === "source_manag
           <p class="text-xs text-subtle">Bearer token ·
             <span :class="app.secret_configured ? 'text-ok' : 'text-bad'">{{ app.secret_configured ? "stored" : "revoked" }}</span>
             <template v-if="app.secret_updated_at"> · updated {{ timeAgo(app.secret_updated_at) }}</template></p>
-          <button class="btn-secondary w-full" type="button" @click="tab = 'keys'"><AppIcon name="key" :size="16" /> Manage API keys</button>
+          <button class="btn-secondary w-full" type="button" @click="tab = 'keys'"><AppIcon name="key" :size="16" /> Connect AI &amp; manage keys</button>
         </div>
         <div v-if="session.canWrite" class="card card-pad space-y-3 border-bad/30">
           <h2 class="section-title text-bad">Danger zone</h2>

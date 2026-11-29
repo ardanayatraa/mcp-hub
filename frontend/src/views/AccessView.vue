@@ -157,7 +157,7 @@ const expiryLabel = (iso: string | null) => iso ? `Expires ${new Date(iso).toLoc
 
 <template>
   <PageHeader title="Access" subtitle="Client keys let AI clients call tools for one app. Team members manage the Hub." />
-  <TabBar v-if="session.isHubAdmin" v-model="tab" :tabs="[{ key: 'keys', label: 'Client keys' }, { key: 'team', label: 'Team' }]" />
+  <TabBar v-if="session.isHubAdmin" v-model="tab" :tabs="[{ key: 'keys', label: 'Connect AI' }, { key: 'team', label: 'Team' }]" />
 
   <div v-if="tab === 'keys'" class="space-y-8">
     <ClientKeysPanel :key="profilesRevision" :apps="apps" :apps-loaded="appsLoaded" :apps-error="appsError" />

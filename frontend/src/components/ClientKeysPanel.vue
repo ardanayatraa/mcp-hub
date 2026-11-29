@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 
-import CodeBlock from "@/components/CodeBlock.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
+import McpClientSetup from "@/components/McpClientSetup.vue";
 import ModalDialog from "@/components/ModalDialog.vue";
 import { hub, type AppSummary, type ClientKey, type McpAccessProfile, type SystemInfo, type Tool } from "@/services/hub";
 import { useSession } from "@/stores/session";
 import { useToast } from "@/stores/toast";
 import { errorMessage, timeAgo, untilLabel } from "@/utils/format";
+import { MCP_CLIENTS, type McpClient } from "@/utils/mcpSetup";
 
 // Client keys let AI clients call one app's tools. `scoped` shows only the keys of apps[0].
 const props = withDefaults(defineProps<{ apps: AppSummary[]; scoped?: boolean; appsLoaded?: boolean; appsError?: string }>(),
@@ -30,6 +31,10 @@ const created = ref<ClientKey | null>(null);
 const revoking = ref<ClientKey | null>(null);
 
 const scopedApp = computed(() => props.scoped ? props.apps[0] : undefined);
+const setupClient = ref<McpClient>("claude");
+const setupAppId = ref("");
+const setupApp = computed(() => scopedApp.value ?? activeApps.value.find((app) => app.id === setupAppId.value) ?? activeApps.value[0]);
+const createdApp = computed(() => props.apps.find((app) => app.app_id === created.value?.app_id));
 
 async function load() {
   try {
@@ -71,12 +76,9 @@ const writeNames = computed(() => new Set(appTools.value.filter((tool) => tool.w
 watch(() => keyForm.value.write, (write) => {
   if (!write) keyForm.value.allowed = keyForm.value.allowed.filter((name) => !writeNames.value.has(name));
 });
-const snippet = computed(() => JSON.stringify({
-  mcpServers: { "mcp-hub": { type: "http", url: system.value?.mcp_url, headers: { Authorization: `Bearer ${created.value?.token ?? "<client key>"}` } } },
-}, null, 2));
-
 function newKey() {
-  keyForm.value = { open: true, editing: "", name: "AI assistant", app_id: activeApps.value[0]?.id ?? "", profile_id: "", ttl_days: 30, write: false, limit: false, allowed: [] };
+  const name = MCP_CLIENTS.find((client) => client.id === setupClient.value)?.name ?? "AI assistant";
+  keyForm.value = { open: true, editing: "", name, app_id: setupApp.value?.id ?? "", profile_id: "", ttl_days: 30, write: false, limit: false, allowed: [] };
 }
 
 function editKey(key: ClientKey) {
@@ -127,6 +129,15 @@ async function revoke() {
 
 <template>
   <section>
+    <label v-if="!scoped && activeApps.length && system?.mcp_url" class="mb-4 block max-w-sm">
+      <span class="label">App to connect to AI</span>
+      <select :value="setupApp?.id" class="input" @change="setupAppId = ($event.target as HTMLSelectElement).value">
+        <option v-for="app in activeApps" :key="app.id" :value="app.id">{{ app.name }} · {{ app.environment }}</option>
+      </select>
+    </label>
+    <McpClientSetup v-if="system?.mcp_url && setupApp" v-model="setupClient" class="mb-8" :url="system.mcp_url" :app="setupApp"
+                    :can-create="session.canWrite && setupApp.status !== 'archived'" @create-key="newKey" />
+
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div v-if="scoped">
         <h2 class="section-title">Client keys</h2>
@@ -222,15 +233,12 @@ async function revoke() {
       </template>
     </ModalDialog>
 
-    <ModalDialog v-if="created" title="Client key created" @close="created = null">
+    <ModalDialog v-if="created" title="Client key created" wide @close="created = null">
       <div class="space-y-4">
         <div class="rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm">Copy the key now. For security it is stored as a hash and cannot be shown again.</div>
         <div class="flex items-center gap-2"><code class="code flex-1 break-all py-2">{{ created.token }}</code><CopyButton :text="created.token ?? ''" /></div>
-        <div>
-          <p class="label">MCP client configuration</p>
-          <CodeBlock :code="snippet" max-height="12rem" />
-          <p class="hint">Apps that act for a signed-in user also send an <span class="code">X-Hub-Delegation</span> header signed with the app's delegation secret.</p>
-        </div>
+        <McpClientSetup v-if="system?.mcp_url" v-model="setupClient" :url="system.mcp_url" :app="createdApp" :token="created.token" />
+        <p v-else class="text-sm text-subtle">Copy your key now, then reopen Connect AI to load the client setup instructions.</p>
       </div>
       <template #footer><button class="btn-primary" type="button" @click="created = null">Done</button></template>
     </ModalDialog>
