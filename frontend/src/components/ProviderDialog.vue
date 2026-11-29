@@ -8,7 +8,7 @@ import { hub, type ModelProvider, type ProviderDraft, type ProviderPreset } from
 import { useToast } from "@/stores/toast";
 import { errorMessage } from "@/utils/format";
 
-// Add or edit one OpenAI-compatible provider. A new one starts from a preset.
+// Add or edit a custom model provider. A new one starts from a preset.
 const props = defineProps<{ provider?: ModelProvider; presets: ProviderPreset[]; taken: string[] }>();
 const emit = defineEmits<{ close: []; saved: [provider: ModelProvider, created: boolean] }>();
 const toast = useToast();
@@ -17,6 +17,7 @@ const picked = ref<ProviderPreset | null>(null);
 const saving = ref(false);
 const form = ref({
   key: props.provider?.key ?? "", name: props.provider?.name ?? "", base_url: props.provider?.base_url ?? "",
+  protocol: props.provider?.protocol ?? "openai",
   auth_style: props.provider?.auth_style ?? "bearer", auth_header: props.provider?.auth_header ?? "", api_key: "",
   clear_api_key: false, default_model: props.provider?.default_model ?? "", token_param: props.provider?.token_param ?? "max_tokens",
   tool_schema: props.provider?.tool_schema ?? "full", streaming: props.provider?.streaming ?? true,
@@ -36,11 +37,19 @@ function uniqueKey(base: string) {
 
 function choose(preset: ProviderPreset) {
   picked.value = preset;
-  form.value = { ...form.value, name: preset.key === "custom" ? "" : preset.name, base_url: preset.base_url,
-    key: preset.key === "custom" ? "" : uniqueKey(preset.key), auth_style: preset.auth_style ?? "bearer",
+  const custom = preset.key === "custom" || preset.key === "custom-anthropic";
+  form.value = { ...form.value, name: custom ? "" : preset.name, base_url: preset.base_url,
+    protocol: preset.protocol ?? "openai",
+    key: custom ? "" : uniqueKey(preset.key), auth_style: preset.auth_style ?? "bearer",
     auth_header: preset.auth_header ?? "", token_param: preset.token_param ?? "max_tokens", tool_schema: preset.tool_schema ?? "full" };
   headers.value = Object.entries(preset.headers ?? {}).map(([name, value]) => ({ name, value }));
-  keyTouched.value = preset.key !== "custom";
+  keyTouched.value = !custom;
+}
+
+function protocolChanged() {
+  form.value.auth_style = form.value.protocol === "anthropic" ? "header" : "bearer";
+  form.value.auth_header = form.value.protocol === "anthropic" ? "x-api-key" : "";
+  form.value.token_param = "max_tokens";
 }
 
 function onName() {
@@ -53,7 +62,7 @@ const needsKey = computed(() => form.value.auth_style !== "none");
 async function save() {
   saving.value = true;
   const body: ProviderDraft = {
-    name: form.value.name, base_url: form.value.base_url, auth_style: form.value.auth_style,
+    name: form.value.name, base_url: form.value.base_url, protocol: form.value.protocol, auth_style: form.value.auth_style,
     auth_header: form.value.auth_style === "header" ? form.value.auth_header : "", default_model: form.value.default_model.trim(),
     token_param: form.value.token_param, tool_schema: form.value.tool_schema, streaming: form.value.streaming,
     headers: Object.fromEntries(headers.value.filter((row) => row.name.trim()).map((row) => [row.name.trim(), row.value])),
@@ -75,7 +84,7 @@ async function save() {
   <ModalDialog :title="editing ? `Edit ${provider?.name}` : picked ? `Add ${picked.key === 'custom' ? 'a provider' : picked.name}` : 'Add an AI provider'"
                wide @close="saving || emit('close')">
     <div v-if="!showForm">
-      <p class="mb-4 text-sm text-subtle">Any service that speaks the OpenAI Chat Completions API works. Pick one to fill in its address.</p>
+      <p class="mb-4 text-sm text-subtle">Add an OpenAI Chat Completions or Anthropic Messages API server. For Embed, choose a model that supports tool calling.</p>
       <div class="grid gap-2 sm:grid-cols-2">
         <button v-for="preset in presets" :key="preset.key" type="button"
                 class="rounded-lg border border-line p-3 text-left transition hover:border-brand hover:bg-muted/50" @click="choose(preset)">
@@ -94,9 +103,15 @@ async function save() {
                  @input="keyTouched = true" />
           <span class="hint">{{ editing ? "Apps refer to the provider by this key; it cannot change." : "Lowercase, for example groq or company-gateway." }}</span></label>
       </div>
+      <label class="block"><span class="label">API protocol</span>
+        <select v-model="form.protocol" class="input" @change="protocolChanged">
+          <option value="openai">OpenAI-compatible (Chat Completions)</option>
+          <option value="anthropic">Anthropic-compatible (Messages)</option>
+        </select>
+      </label>
       <label class="block"><span class="label">Base URL</span>
         <input v-model.trim="form.base_url" class="input font-mono" required placeholder="https://api.example.com/v1" />
-        <span class="hint">The address before <code class="code">/chat/completions</code>.</span></label>
+        <span class="hint">The address before <code class="code">{{ form.protocol === 'anthropic' ? '/messages' : '/chat/completions' }}</code>, usually ending in <code class="code">/v1</code>.</span></label>
       <div>
         <span class="label">Authentication</span>
         <div class="segmented" role="tablist" aria-label="Authentication">
@@ -128,7 +143,7 @@ async function save() {
         <summary class="cursor-pointer text-sm font-medium">Advanced</summary>
         <div class="mt-3 space-y-4">
           <div class="grid gap-4 sm:grid-cols-2">
-            <label><span class="label">Answer length parameter</span>
+            <label v-if="form.protocol === 'openai'"><span class="label">Answer length parameter</span>
               <select v-model="form.token_param" class="input">
                 <option value="max_tokens">max_tokens (most providers)</option>
                 <option value="max_completion_tokens">max_completion_tokens (newer OpenAI models)</option>

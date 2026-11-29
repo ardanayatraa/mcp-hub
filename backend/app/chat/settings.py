@@ -45,7 +45,8 @@ def provider_options(db: Session, settings: Settings, current: str) -> list[dict
                         "ready": bool(settings.chat_openai_base_url), "models": [], "default_model": ""})
     for row in db.scalars(select(ModelProvider).where(ModelProvider.key != registry.ANTHROPIC).order_by(ModelProvider.name)):
         if row.enabled or row.key == current:
-            options.append({"id": row.key, "label": row.name, "kind": "openai_compatible",
+            options.append({"id": row.key, "label": row.name,
+                            "kind": "anthropic_compatible" if row.protocol == "anthropic" else "openai_compatible",
                             "ready": registry.view(row)["ready"], "models": list(row.models or []),
                             "default_model": row.default_model})
     return options

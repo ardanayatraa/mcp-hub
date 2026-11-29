@@ -29,6 +29,12 @@ const file = computed(() => client.value === "cursor" ? ".cursor/mcp.json" : cli
       <p class="mt-1 text-sm text-subtle">Use {{ app?.name ?? "your app" }}'s tools in your AI assistant. Choose a client for its setup instructions.</p>
     </div>
 
+    <div v-if="app?.connector_type === 'custom_api'" class="rounded-lg border border-line bg-muted/40 p-3">
+      <p class="text-sm font-medium">Custom AI model for Embed</p>
+      <p class="mt-1 text-sm text-subtle">To run your embedded chat with your own OpenAI-compatible or Anthropic-compatible server, choose its provider and model in Chat.</p>
+      <RouterLink :to="{ path: `/apps/${app.id}`, query: { tab: 'chat' } }" class="btn-secondary mt-3">Set up a custom model <AppIcon name="chevron-right" :size="16" /></RouterLink>
+    </div>
+
     <div class="grid grid-cols-2 gap-2 lg:grid-cols-4" role="group" aria-label="Choose your AI client">
       <button v-for="item in MCP_CLIENTS" :key="item.id" type="button" :aria-pressed="client === item.id"
               class="cursor-pointer rounded-lg border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"

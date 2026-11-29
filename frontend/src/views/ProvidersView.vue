@@ -172,14 +172,15 @@ const statusInfo = (row: ModelProvider) => !row.enabled ? { label: "Off", tone: 
       </div>
     </section>
 
-    <EmptyState v-if="!rows.length" icon="sparkles" title="No OpenAI-compatible providers yet"
-                :text="canEdit ? 'Add OpenAI, OpenRouter, Groq, DeepSeek, Gemini, a company gateway or a local Ollama server.' : 'A super admin can add them.'" />
+    <EmptyState v-if="!rows.length" icon="sparkles" title="No custom AI providers yet"
+                :text="canEdit ? 'Add an OpenAI-compatible or Anthropic-compatible server, a company gateway, or a local model server.' : 'A super admin can add them.'" />
     <section v-else class="card divide-y divide-line">
       <article v-for="row in rows" :key="row.id" class="flex flex-wrap items-start gap-4 p-5">
         <div class="min-w-0 flex-1">
           <p class="flex flex-wrap items-center gap-2 font-medium">{{ row.name }} <span class="badge-outline font-mono">{{ row.key }}</span>
             <span :class="statusInfo(row).tone">{{ statusInfo(row).label }}</span></p>
           <p class="mt-1 truncate font-mono text-xs text-subtle">{{ row.base_url }}</p>
+          <p class="mt-1 text-xs text-subtle">{{ row.protocol === 'anthropic' ? 'Anthropic-compatible · Messages API' : 'OpenAI-compatible · Chat Completions API' }}</p>
           <p class="mt-1.5 text-xs text-subtle">
             {{ row.auth_style === "none" ? "No key" : row.api_key_set ? `Key saved${row.api_key_hint ? ` (…${row.api_key_hint})` : ""}` : "No key yet" }}
             · {{ row.models.length ? `${row.models.length} models` : "Model list not loaded" }}

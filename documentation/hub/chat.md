@@ -12,6 +12,19 @@ Provider credentials stay in the Hub. Application servers use scoped client keys
 
 Add a provider under AI providers, save its key, test the connection, then select the application's chat provider and model. Set its gateway model allowlist and monthly budget. Enable chat when using Hub chat, then call the API from the application server with actor context.
 
+For an embedded chat, open **Embed → Choose model** or **Connect AI → Set up a custom model**. The provider and model saved on the application's **Chat** tab also run that Embed. User sign-in and the application's data permissions still apply.
+
+Custom providers support these protocols:
+
+| API protocol | Base URL example | Completion endpoint | Default authentication |
+|---|---|---|---|
+| OpenAI-compatible | `https://gateway.example.com/v1` | `/chat/completions` | `Authorization: Bearer …` |
+| Anthropic-compatible | `https://gateway.example.com/v1` | `/messages` | `x-api-key` |
+
+Choose **Custom Anthropic-compatible** in **AI providers → Add provider**, or change **API protocol** in the provider form. Both protocols support a named authentication header, bearer authentication, or no key. Use a model with tool calling for app data. The Anthropic-compatible transport sends basic Messages requests with `anthropic-version: 2023-06-01`; a different version can be set in extra headers. It supports ordinary and streamed answers and tool results without requiring Anthropic-specific beta features.
+
+If the server has no `/models` endpoint, set **Default model** to its exact model ID so **Add and test** can test a minimal completion. The Model gateway keeps its OpenAI-style public API and translates requests when the selected upstream provider uses Messages.
+
 !!! important "Production model access must be configured"
     Production rejects discovery and completions until the allowlist and budget are set. An empty list or a zero budget does not mean unlimited access.
 

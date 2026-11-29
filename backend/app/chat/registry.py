@@ -1,4 +1,4 @@
-"""OpenAI-compatible model providers super admins add for the Hub chat.
+"""OpenAI- and Anthropic-compatible providers super admins add for the Hub chat.
 
 Any service that speaks the Chat Completions API works: hosted (OpenAI, OpenRouter, Groq,
 DeepSeek, Mistral, Gemini, Together, ...), a company gateway, or a local server (Ollama,
@@ -39,10 +39,11 @@ HEADER_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 FORBIDDEN_HEADERS = {"host", "content-length", "content-type", "transfer-encoding", "connection", "cookie",
                      "authorization", "accept", "accept-encoding", "te", "upgrade", "proxy-authorization"}
 AUTH_STYLES = ("bearer", "header", "none")
+PROTOCOLS = ("openai", "anthropic")
 TOKEN_PARAMS = ("max_tokens", "max_completion_tokens", "none")
 TOOL_SCHEMAS = ("full", "basic")
 MAX_MODELS = 500
-FIELDS = {"key", "name", "base_url", "auth_style", "auth_header", "api_key", "clear_api_key", "headers", "token_param",
+FIELDS = {"key", "name", "base_url", "protocol", "auth_style", "auth_header", "api_key", "clear_api_key", "headers", "token_param",
           "tool_schema", "streaming", "default_model", "enabled"}
 
 PRESETS = [
@@ -69,12 +70,15 @@ PRESETS = [
      "hint": "LM Studio's local server."},
     {"key": "custom", "name": "Other OpenAI-compatible", "base_url": "",
      "hint": "Any gateway that serves /chat/completions, for example vLLM, LiteLLM or a self-hosted gateway."},
+    {"key": "custom-anthropic", "name": "Custom Anthropic-compatible", "base_url": "", "protocol": "anthropic",
+     "auth_style": "header", "auth_header": "x-api-key",
+     "hint": "Your Messages API server. Enter the base URL before /messages, usually ending in /v1."},
 ]
 
 
 @dataclass
 class Endpoint:
-    """Everything a conversation needs to call one OpenAI-compatible provider."""
+    """Everything a conversation needs to call one custom model provider."""
 
     label: str
     base_url: str
@@ -82,6 +86,11 @@ class Endpoint:
     token_param: str = "max_tokens"
     tool_schema: str = "full"
     streaming: bool = True
+    protocol: str = "openai"
+
+    @property
+    def completion_path(self) -> str:
+        return "/messages" if self.protocol == "anthropic" else "/chat/completions"
 
 
 def model_settings(settings: Settings) -> Settings:
@@ -112,12 +121,14 @@ def http_client(endpoint: Endpoint, settings: Settings, destination: tuple[str, 
 
 
 async def open_client(endpoint: Endpoint, settings: Settings) -> httpx.AsyncClient:
-    destination = await asyncio.to_thread(resolve, endpoint.base_url + "/chat/completions", settings)
+    destination = await asyncio.to_thread(resolve, endpoint.base_url + endpoint.completion_path, settings)
     return http_client(endpoint, settings, destination)
 
 
 def _auth_headers(row: ModelProvider, settings: Settings) -> dict[str, str]:
     headers = dict(row.headers or {})
+    if row.protocol == "anthropic" and not any(name.lower() == "anthropic-version" for name in headers):
+        headers["anthropic-version"] = "2023-06-01"
     if row.auth_style != "none" and row.api_key_ciphertext:
         secret = decrypt_secret(settings.secret_encryption_key, row.api_key_ciphertext)
         if row.auth_style == "bearer":
@@ -160,7 +171,8 @@ def endpoint_for(db: Session, provider: str, settings: Settings) -> Endpoint | N
         raise HubError("CHAT_NOT_CONFIGURED", "This chat's model provider is missing or turned off. Ask an admin.", 503)
     if row.auth_style != "none" and not row.api_key_ciphertext:
         raise HubError("CHAT_NOT_CONFIGURED", f"{row.name} has no API key yet. Ask an admin to add it.", 503)
-    return Endpoint(row.name, row.base_url, _auth_headers(row, settings), row.token_param, row.tool_schema, row.streaming)
+    return Endpoint(row.name, row.base_url, _auth_headers(row, settings), row.token_param, row.tool_schema, row.streaming,
+                    row.protocol)
 
 
 def ready(db: Session, provider: str, settings: Settings) -> bool:
@@ -187,7 +199,8 @@ def _usage(db: Session) -> dict[str, list[str]]:
 
 
 def view(row: ModelProvider, used_by: list[str] | None = None) -> dict:
-    return {"id": row.id, "key": row.key, "name": row.name, "base_url": row.base_url, "auth_style": row.auth_style,
+    return {"id": row.id, "key": row.key, "name": row.name, "base_url": row.base_url, "protocol": row.protocol,
+            "auth_style": row.auth_style,
             "auth_header": row.auth_header, "api_key_set": bool(row.api_key_ciphertext), "api_key_hint": row.api_key_hint,
             "headers": dict(row.headers or {}), "token_param": row.token_param, "tool_schema": row.tool_schema,
             "streaming": row.streaming, "default_model": row.default_model, "models": list(row.models or []),
@@ -224,15 +237,16 @@ def _text(value, label: str, maximum: int) -> str:
     return value.strip()
 
 
-def _base_url(value, settings: Settings) -> str:
+def _base_url(value, settings: Settings, protocol: str = "openai") -> str:
     url = _text(value, "Base URL", 500).rstrip("/")
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname or parts.query or parts.fragment:
         raise HubError("VALIDATION_FAILED", "Base URL must look like https://api.example.com/v1, without ? or #", 422)
-    if url.endswith("/chat/completions"):
-        url = url[: -len("/chat/completions")]
+    path = "/messages" if protocol == "anthropic" else "/chat/completions"
+    if url.endswith(path):
+        url = url[: -len(path)]
     try:
-        resolve(url + "/chat/completions", settings)
+        resolve(url + path, settings)
     except HubError as exc:
         # An address that does not resolve yet may still be saved; everything else is refused now.
         if exc.code != "CONNECTOR_DNS":
@@ -255,10 +269,14 @@ def _headers(value, auth_header: str) -> dict[str, str]:
 
 
 def _apply(row: ModelProvider, payload: dict, settings: Settings) -> None:
+    if "protocol" in payload:
+        if payload["protocol"] not in PROTOCOLS:
+            raise HubError("VALIDATION_FAILED", "Protocol must be openai or anthropic", 422)
+        row.protocol = payload["protocol"]
     if "name" in payload:
         row.name = _text(payload["name"], "Name", 80)
     if "base_url" in payload:
-        row.base_url = _base_url(payload["base_url"], settings)
+        row.base_url = _base_url(payload["base_url"], settings, row.protocol)
     if "auth_style" in payload:
         if payload["auth_style"] not in AUTH_STYLES:
             raise HubError("VALIDATION_FAILED", "Authentication must be bearer, header or none", 422)
@@ -314,7 +332,10 @@ def create(db: Session, admin: AdminUser, payload, settings: Settings) -> ModelP
         raise HubError("CONFLICT", f"A provider with the key {key} already exists", 409)
     if "name" not in payload or "base_url" not in payload:
         raise HubError("VALIDATION_FAILED", "A provider needs a name and a base URL", 422)
-    row = ModelProvider(key=key, name="", base_url="", auth_style="bearer", auth_header="", api_key_ciphertext="",
+    is_anthropic = payload.get("protocol") == "anthropic"
+    row = ModelProvider(key=key, name="", base_url="", protocol="openai",
+                        auth_style="header" if is_anthropic else "bearer", auth_header="x-api-key" if is_anthropic else "",
+                        api_key_ciphertext="",
                         api_key_hint="", headers={}, token_param="max_tokens", tool_schema="full", streaming=True,
                         default_model="", models=[], enabled=True, status="untested", status_message="",
                         created_by=admin.id, created_at=utcnow(), updated_at=utcnow())
@@ -343,7 +364,7 @@ def save_claude_key(db: Session, admin: AdminUser, payload, settings: Settings) 
         raise HubError("VALIDATION_FAILED", "The API key must be one line of at most 1000 characters", 422)
     row = stored_claude(db)
     if row is None:
-        row = ModelProvider(key=ANTHROPIC, name="Claude (Anthropic)", base_url="https://api.anthropic.com",
+        row = ModelProvider(key=ANTHROPIC, name="Claude (Anthropic)", base_url="https://api.anthropic.com", protocol="anthropic",
                             auth_style="header", auth_header="x-api-key", headers={}, token_param="max_tokens",
                             tool_schema="full", streaming=True, default_model="", models=[], enabled=True,
                             status_message="", created_by=admin.id, created_at=utcnow())
@@ -370,10 +391,11 @@ def clear_claude_key(db: Session, admin: AdminUser, settings: Settings) -> dict:
 def update(db: Session, admin: AdminUser, row: ModelProvider, payload, settings: Settings) -> ModelProvider:
     if not isinstance(payload, dict) or set(payload) - (FIELDS - {"key"}):
         raise HubError("VALIDATION_FAILED", "Provider settings are invalid (the key cannot change)", 422)
-    connection = (row.base_url, row.auth_style, row.auth_header, row.api_key_ciphertext, json.dumps(row.headers or {}))
+    connection = (row.base_url, row.protocol, row.auth_style, row.auth_header, row.api_key_ciphertext, json.dumps(row.headers or {}))
     _apply(row, payload, settings)
-    if connection != (row.base_url, row.auth_style, row.auth_header, row.api_key_ciphertext, json.dumps(row.headers or {})):
+    if connection != (row.base_url, row.protocol, row.auth_style, row.auth_header, row.api_key_ciphertext, json.dumps(row.headers or {})):
         row.status, row.status_message = "untested", ""
+        row.models, row.checked_at = [], None
     row.updated_at = utcnow()
     db.flush()
     _audit(db, admin, "provider.update", row)
@@ -401,7 +423,8 @@ def _error_text(response: httpx.Response) -> str:
 async def test(db: Session, admin: AdminUser, row: ModelProvider, settings: Settings) -> ModelProvider:
     """List the provider's models; if it has no model list, send a one-token chat to the default model."""
 
-    endpoint = Endpoint(row.name, row.base_url, _auth_headers(row, settings), row.token_param)
+    endpoint = Endpoint(row.name, row.base_url, _auth_headers(row, settings), row.token_param, row.tool_schema,
+                        row.streaming, row.protocol)
     status, message, models = "error", "", list(row.models or [])
     try:
         code, found, detail = await _openai_models(endpoint, settings)
@@ -412,10 +435,12 @@ async def test(db: Session, admin: AdminUser, row: ModelProvider, settings: Sett
             message = f"The provider rejected the key ({code}). {detail}".strip()
         elif code in (404, 405) and row.default_model:
             body = {"model": row.default_model, "messages": [{"role": "user", "content": "ping"}]}
-            if row.token_param != "none":
+            if row.protocol == "anthropic":
+                body["max_tokens"] = 1
+            elif row.token_param != "none":
                 body[row.token_param] = 1
             async with await open_client(endpoint, settings) as client:
-                chat = await client.post("/chat/completions", json=body)
+                chat = await client.post(endpoint.completion_path, json=body)
             if chat.status_code < 400:
                 status, message = "ok", f"Connected. This provider has no model list; {row.default_model} answered."
             else:

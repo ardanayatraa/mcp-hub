@@ -317,6 +317,8 @@ def _choice(content: str | None, calls: list[dict], finish: str) -> dict:
 
 
 async def _openai(settings: Settings, endpoint: registry.Endpoint, model: str, request: dict) -> dict:
+    if endpoint.protocol == "anthropic":
+        return await _claude(settings, model, request, endpoint=endpoint)
     body: dict = {"model": model, "messages": request["messages"], "stream": False}
     for message in body["messages"]:
         if message["role"] == "assistant" and not message.get("tool_calls"):
@@ -411,10 +413,10 @@ def _claude_tool_choice(choice):
     return {"type": "tool", "name": choice["function"]["name"]}
 
 
-async def _claude(settings: Settings, model: str, request: dict) -> dict:
+async def _claude(settings: Settings, model: str, request: dict, *, endpoint: registry.Endpoint | None = None) -> dict:
     system, turns = to_anthropic(request["messages"])
     limit = request.get("max_tokens") or settings.chat_max_tokens
-    info = registry.claude_model_info(model)
+    info = registry.claude_model_info(model) if endpoint is None else None
     if info and info.get("max_tokens"):
         limit = min(limit, info["max_tokens"])
     kwargs: dict = {"model": model, "max_tokens": limit, "messages": turns}
@@ -428,6 +430,25 @@ async def _claude(settings: Settings, model: str, request: dict) -> dict:
     for name in ("temperature", "top_p"):
         if name in request:
             kwargs[name] = request[name]
+    if endpoint is not None:
+        from app.chat.anthropic_compatible import request as messages_request
+
+        if endpoint.tool_schema == "basic":
+            for tool in kwargs.get("tools", []):
+                tool["input_schema"] = providers.basic_schema(tool["input_schema"])
+        response = await messages_request(settings, endpoint, kwargs)
+        content = response["content"]
+        text = "".join(block["text"] for block in content if block.get("type") == "text")
+        calls = [{"id": block["id"], "type": "function", "function": {
+            "name": block["name"], "arguments": json.dumps(block["input"])}}
+            for block in content if block.get("type") == "tool_use"]
+        finish = {"tool_use": "tool_calls", "max_tokens": "length", "refusal": "content_filter"}.get(response["stop_reason"], "stop")
+        raw_usage = response.get("usage") or {}
+        counts = {key: value if type(value := raw_usage.get(key)) is int and value >= 0 else 0
+                  for key in ("input_tokens", "output_tokens")}
+        usage = {"prompt_tokens": counts["input_tokens"], "completion_tokens": counts["output_tokens"],
+                 "total_tokens": sum(counts.values())}
+        return {"choices": [_choice(text or None, calls, finish)], "usage": usage}
     client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key, max_retries=2,
                                       timeout=settings.chat_timeout_seconds)
     try:

@@ -24,6 +24,40 @@ def test_code_expects_the_alembic_head():
     assert ScriptDirectory.from_config(Config("alembic.ini")).get_current_head() == SCHEMA_REVISION
 
 
+def test_provider_protocol_upgrade_keeps_existing_keys_and_downgrade_disables_unsupported_protocol(admin, tmp_path, monkeypatch):
+    from tests.integration.test_model_providers import add_provider
+
+    add_provider(admin)
+    with open_session() as db:
+        records = export_metadata(db)["tables"]["model_providers"]
+    url = "sqlite+pysqlite:///" + (tmp_path / "provider-protocol.db").as_posix()
+    monkeypatch.setattr(get_settings(), "database_url", url)
+    config = Config("alembic.ini")
+    command.upgrade(config, "c6e8a0b2d417")
+    engine = create_engine(url)
+    metadata = MetaData()
+    metadata.reflect(engine)
+    table = metadata.tables["model_providers"]
+    with engine.begin() as connection:
+        for record in records:
+            values = {key: value for key, value in record.items() if key in table.columns}
+            for column in table.columns:
+                if isinstance(column.type, DateTime) and isinstance(values.get(column.name), str):
+                    values[column.name] = datetime.fromisoformat(values[column.name])
+            connection.execute(table.insert().values(**values))
+    command.upgrade(config, "head")
+    with engine.begin() as connection:
+        row = connection.execute(text("SELECT protocol, api_key_ciphertext, enabled FROM model_providers WHERE key = 'acme'")).one()
+        assert row.protocol == "openai" and row.api_key_ciphertext == records[0]["api_key_ciphertext"] and row.enabled
+        connection.execute(text("UPDATE model_providers SET protocol = 'anthropic' WHERE key = 'acme'"))
+    command.downgrade(config, "c6e8a0b2d417")
+    with engine.connect() as connection:
+        row = connection.execute(text("SELECT api_key_ciphertext, enabled FROM model_providers WHERE key = 'acme'")).one()
+        assert row.api_key_ciphertext == records[0]["api_key_ciphertext"] and not row.enabled
+        assert "protocol" not in {column["name"] for column in inspect(connection).get_columns("model_providers")}
+    engine.dispose()
+
+
 def test_profile_migration_preserves_keys_and_enrollment_credentials_with_foreign_keys_on(admin, tmp_path, monkeypatch):
     from tests import helpers
     from tests.helpers import api

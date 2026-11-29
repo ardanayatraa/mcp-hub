@@ -147,6 +147,16 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id), "Ev
 
 <template>
   <div class="space-y-6">
+    <div class="card card-pad flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h2 class="section-title">AI model for this Embed</h2>
+        <p class="mt-1 max-w-xl text-sm text-subtle">Choose your provider and model in Chat. You can use a custom OpenAI-compatible or Anthropic-compatible server.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <RouterLink :to="{ path: `/apps/${app.id}`, query: { tab: 'chat' } }" class="btn-secondary">Choose model</RouterLink>
+        <RouterLink to="/providers" class="btn-secondary">Manage AI providers</RouterLink>
+      </div>
+    </div>
     <section class="grid gap-6 lg:grid-cols-3">
       <div class="space-y-6 lg:col-span-2">
         <div v-if="widget && !allDone" class="card card-pad space-y-3">
