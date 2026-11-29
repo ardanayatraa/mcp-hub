@@ -1,10 +1,12 @@
-"""The chat an app embeds in other websites, for the app's own signed-in users only.
+"""The chat an app embeds in other websites, with public or per-user access.
 
 A widget belongs to one app. A visitor signs in to the app inside the widget; the Hub posts the
 sign-in form to the app's login endpoint, keeps the token it returns (encrypted) and gives the
 widget a random session id. Every chat turn then calls the app with that user's token, so the app
 itself decides what each user may read. Admins can preview the widget as a signed-in user from
 the Chat Agent page; those previews are read-only, short-lived and audited as the admin.
+Explicitly published public APIs instead use signed guest sessions, read-only tools and
+per-client quotas, without collecting account credentials or creating stored user links.
 """
 
 import base64
@@ -39,6 +41,8 @@ from app.security.clients import READ_SCOPE, Caller
 from app.security.crypto import decrypt_secret, encrypt_secret
 
 SESSION_PREFIX = "es_"
+GUEST_PREFIX = "eg_"
+GUEST_SECONDS = 86400
 PREVIEW_PREFIX = "sim."
 PREVIEW_SECONDS = 1800
 ACCENT_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -66,6 +70,69 @@ class SignedIn:
     token: str
     name: str | None
     admin_id: str | None = None
+
+
+@dataclass
+class GuestCaller(Caller):
+    visitor: str = ""
+
+    @property
+    def actor_ref(self) -> str:
+        return f"embed-guest:{self.application.id}:{self.visitor}"
+
+    def allows(self, tool_name: str) -> bool:
+        return tool_name not in {"recall_memory", "save_memory", "forget_memory"} and super().allows(tool_name)
+
+
+def public_chat(connector: Connector | None) -> bool:
+    """Public access is an explicit publication choice, separate from the API's credentials."""
+
+    return bool(connector and connector.connector_type == "custom_api" and connector.auth_type == "none"
+                and not signs_in_users(connector) and (connector.custom_spec or {}).get("public_chat") is True)
+
+
+def _guest_digest(settings: Settings, raw: str) -> str:
+    key = hmac.new(settings.session_signing_key.encode(), b"embed-public-guest", hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(hmac.new(key, raw.encode(), hashlib.sha256).digest()).decode().rstrip("=")
+
+
+def guest_claims(widget: EmbedWidget, token: str | None, settings: Settings) -> dict | None:
+    if not isinstance(token, str) or not token.startswith(GUEST_PREFIX) or len(token) > 2048:
+        return None
+    raw, _, digest = token[len(GUEST_PREFIX):].partition(".")
+    if not raw or not hmac.compare_digest(digest.encode(), _guest_digest(settings, raw).encode()):
+        return None
+    try:
+        claims = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    now = int(utcnow().timestamp())
+    if not isinstance(claims, dict) or claims.get("widget") != widget.public_id \
+            or not isinstance(claims.get("visitor"), str) or not re.fullmatch(r"[A-Za-z0-9_-]{16,40}", claims["visitor"]) \
+            or type(claims.get("exp")) is not int or not now < claims["exp"] <= now + GUEST_SECONDS:
+        return None
+    return claims
+
+
+def guest_session(widget: EmbedWidget, settings: Settings, existing: str | None = None) -> str:
+    if guest_claims(widget, existing, settings):
+        return existing
+    claims = {"widget": widget.public_id, "visitor": secrets.token_urlsafe(18),
+              "exp": int(utcnow().timestamp()) + GUEST_SECONDS}
+    raw = base64.urlsafe_b64encode(json.dumps(claims, separators=(",", ":")).encode()).decode().rstrip("=")
+    return f"{GUEST_PREFIX}{raw}.{_guest_digest(settings, raw)}"
+
+
+def guest_caller(application: Application, connector: Connector, widget: EmbedWidget, claims: dict) -> GuestCaller:
+    identity = ServiceIdentity(id="embed-public", name="Public embedded chat", token_hash="", app_id=application.id,
+                               scopes=[READ_SCOPE], allowed_tools=widget.allowed_tools)
+    return GuestCaller(identity, application, connector, visitor=claims["visitor"])
+
+
+def guest_subject(widget: EmbedWidget, client: str, settings: Settings) -> str:
+    # Keep anonymous quotas stable when a browser discards its guest token; never send or log the IP.
+    value = hmac.new(settings.session_signing_key.encode(), f"public-chat:{widget.id}:{client}".encode(), hashlib.sha256).hexdigest()
+    return f"embed-public:{widget.id}:{value}"
 
 
 def _new_public_id() -> str:
@@ -132,7 +199,8 @@ def widget_view(db: Session, widget: EmbedWidget, application: Application, conn
         "title": widget.title, "accent": widget.accent, "position": widget.position, "session_days": widget.session_days,
         "page_url": f"{base}/api/embed/v1/w/{widget.public_id}",
         "snippet": f'<script src="{script}" data-widget="{widget.public_id}" async></script>',
-        "ready": {"user_sign_in": signs_in_users(connector), "chat_enabled": bool(chat and chat.enabled),
+        "ready": {"user_sign_in": signs_in_users(connector), "public_chat": public_chat(connector),
+                  "access_configured": signs_in_users(connector) or public_chat(connector), "chat_enabled": bool(chat and chat.enabled),
                   "app_active": bool(connector and connector.status == "active")},
         "signed_in_users": len(_active_links(db, widget)),
         "allowed_tools": widget.allowed_tools,
@@ -179,9 +247,8 @@ def update_widget(db: Session, admin: AdminUser, widget: EmbedWidget, applicatio
     if "enabled" in payload:
         if type(payload["enabled"]) is not bool:
             raise HubError("VALIDATION_FAILED", "enabled must be true or false", 422)
-        if payload["enabled"] and not signs_in_users(connector):
-            raise HubError("VALIDATION_FAILED", "The embedded chat is for signed-in users: add user_auth to this "
-                           "app's endpoint list first", 422)
+        if payload["enabled"] and not (signs_in_users(connector) or public_chat(connector)):
+            raise HubError("VALIDATION_FAILED", "Choose Public API, API login, or an existing user token in the endpoint list first", 422)
         widget.enabled = payload["enabled"]
     widget.updated_at = utcnow()
     record_audit(db, action="embed.settings", actor_ref=f"admin:{admin.id}", result="success",
@@ -279,7 +346,8 @@ def public_widget(db: Session, public_id: str) -> tuple[EmbedWidget, Application
         raise missing
     application = db.get(Application, widget.app_id)
     connector = db.scalar(select(Connector).where(Connector.app_id == widget.app_id))
-    if application is None or connector is None or connector.status == "archived" or not signs_in_users(connector):
+    if application is None or connector is None or connector.status == "archived" \
+            or not (signs_in_users(connector) or public_chat(connector)):
         raise missing
     return widget, application, connector
 
@@ -299,6 +367,8 @@ def _label(link: EmbedLink, settings: Settings) -> str | None:
 
 def sign_in_form(connector: Connector) -> list[dict]:
     # No form when users arrive with the token their page already has.
+    if not signs_in_users(connector):
+        return []
     fields = connector.custom_spec["user_auth"].get("fields") or []
     secret = ("password", "pin", "secret", "passcode")
     return [{"name": name, "label": name.replace("_", " ").capitalize(),

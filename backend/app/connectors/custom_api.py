@@ -310,6 +310,12 @@ def build_manifest(spec: dict, app_key: str) -> tuple[dict, dict]:
         expected_app_key=app_key, source_managed=True)
     stored: dict = {"resources": clean}
     signin = user_auth(spec.get("user_auth"))
+    if "public_chat" in spec and type(spec["public_chat"]) is not bool:
+        raise _fail("public_chat must be true or false")
+    if spec.get("public_chat") is True:
+        if signin:
+            raise _fail("Choose public chat or user sign-in, not both")
+        stored["public_chat"] = True
     if signin:
         stored["user_auth"] = signin
     if spec.get("auth_header"):

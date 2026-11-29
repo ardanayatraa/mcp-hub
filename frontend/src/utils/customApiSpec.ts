@@ -17,7 +17,7 @@ export interface Endpoint {
 export interface Resource { key: string; name: string; description: string; alias: string; fields: Field[]; endpoints: Endpoint[] }
 /** "token": the page the chat sits on hands over the token its user already has (no login API needed). */
 export interface UserAuth { enabled: boolean; mode: "token" | "form"; login_path: string; fields: string; token_path: string; me_path: string; name_path: string }
-export interface Model { userAuth: UserAuth; resources: Resource[]; authHeader: string | null }
+export interface Model { userAuth: UserAuth; publicChat?: boolean; resources: Resource[]; authHeader: string | null }
 
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -62,6 +62,7 @@ export function fromSpec(spec: unknown): Model {
     return { key, name: text(body.name), description: text(body.description), alias, fields, endpoints };
   });
   return {
+    publicChat: root.public_chat === true,
     userAuth: { enabled: !!auth, mode: auth && typeof auth.login_path === "string" ? "form" : "token", login_path: auth ? text(auth.login_path, "/api/login") : "/api/login", fields: fieldsRaw.join(", "),
                 token_path: auth ? text(auth.token_path, "token") : "token", me_path: auth ? text(auth.me_path) : "",
                 name_path: auth ? text(auth.name_path, "name") : "name" },
@@ -100,6 +101,7 @@ export function toSpec(model: Model): Json {
     resources[resource.key.trim()] = body;
   }
   const spec: Json = { resources };
+  if (model.publicChat) spec.public_chat = true;
   if (model.userAuth.enabled) {
     const auth: Json = model.userAuth.mode === "form"
       ? { login_path: model.userAuth.login_path.trim(), fields: words(model.userAuth.fields), token_path: model.userAuth.token_path.trim() || "token" }

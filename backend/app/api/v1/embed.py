@@ -100,6 +100,8 @@ def preview(connector_id: str, payload: dict, db: Session = Depends(get_db), use
     widget = embed.widget_for(db, application)
     if widget is None or not widget.enabled:
         raise HubError("CONFLICT", "Turn the embedded chat on first", 409)
+    if embed.public_chat(_connector):
+        raise HubError("VALIDATION_FAILED", "Open the public chat directly; it does not need a signed-in user preview", 422)
     link_id = payload.get("link_id") if isinstance(payload, dict) else None
     if not isinstance(link_id, str):
         raise HubError("VALIDATION_FAILED", "Choose a signed-in user", 422)

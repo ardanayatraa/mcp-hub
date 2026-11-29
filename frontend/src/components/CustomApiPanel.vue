@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from "vue";
 
 import CustomApiEditor from "@/components/CustomApiEditor.vue";
+import CustomApiAccess from "@/components/CustomApiAccess.vue";
 import CustomApiSimple from "@/components/CustomApiSimple.vue";
 import CustomApiUserBar from "@/components/CustomApiUserBar.vue";
 import { hub, type AppDetail } from "@/services/hub";
@@ -37,6 +38,7 @@ const error = ref("");
 const saving = ref(false);
 const testLinkId = ref("");
 const signingIn = ref(false);
+watch(() => model.publicChat, (publicChat) => { if (publicChat) { testLinkId.value = ""; signingIn.value = false; } });
 
 // What the editor was last filled from. The app page refreshes itself in the background, and a refresh that
 // brings the same saved list must not wipe what is being typed.
@@ -116,7 +118,8 @@ async function save() {
         </div>
       </div>
 
-      <CustomApiUserBar v-if="mode !== 'json'" v-model="testLinkId" v-model:signing-in="signingIn"
+      <CustomApiAccess v-if="mode !== 'json'" :model="model" :editable="editable" :public-api="app.auth_type === 'none'" />
+      <CustomApiUserBar v-if="mode !== 'json' && !model.publicChat" v-model="testLinkId" v-model:signing-in="signingIn"
                         :connector-id="app.id" :user-auth="model.userAuth" :editable="editable" />
 
       <CustomApiSimple v-if="mode === 'simple'" :model="model" :connector-id="app.id" :editable="editable"
@@ -153,7 +156,7 @@ async function save() {
         <div><dt class="font-medium text-ink">Headers</dt>
           <dd>Fixed, non-secret headers for one endpoint. The API key belongs to the connection (Connection tab), stored encrypted.</dd></div>
         <div><dt class="font-medium text-ink">Data per user</dt>
-          <dd>Tick the box on top, and users sign in with their own account in the embedded chat. The API then decides what each one sees.</dd></div>
+          <dd>Choose public access for public data, or API login / an existing token for each user's own data. The API decides what a signed-in user sees.</dd></div>
       </dl>
       <p class="text-xs text-subtle">Saving applies right away; nothing is redeployed.</p>
     </aside>
