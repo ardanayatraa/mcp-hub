@@ -107,7 +107,12 @@ function retry() {
 }
 
 watch(tab, (value) => {
-  void router.replace({ query: { ...route.query, tab: value === "sources" ? undefined : value } });
+  const queryTab = value === "sources" ? undefined : value;
+  if (route.query.tab !== queryTab) void router.replace({ query: { ...route.query, tab: queryTab } });
+});
+// Links within this app reuse the view, so query navigation must update the visible tab too.
+watch(() => route.query.tab, (value) => {
+  tab.value = TABS.includes(String(value)) ? String(value) : "sources";
 });
 
 function sourceSaved(updated: DataSource) {
