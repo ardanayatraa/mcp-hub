@@ -456,7 +456,7 @@ class GatewayUsage(Base):
 
 
 class ModelProvider(Base):
-    """An OpenAI-compatible model provider a super admin added for the Hub chat.
+    """An OpenAI- or Anthropic-compatible provider a super admin added for the Hub chat.
 
     The API key is encrypted with the Hub key and never returned; extra headers are not secret.
     """
@@ -467,6 +467,7 @@ class ModelProvider(Base):
     key: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
     name: Mapped[str] = mapped_column(String(80), nullable=False)
     base_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    protocol: Mapped[str] = mapped_column(String(16), nullable=False, default="openai", server_default="openai")
     # bearer (Authorization: Bearer), header (a named header such as api-key) or none (local servers).
     auth_style: Mapped[str] = mapped_column(String(16), nullable=False, default="bearer")
     auth_header: Mapped[str] = mapped_column(String(64), nullable=False, default="")

@@ -338,6 +338,10 @@ def start(settings: Settings, config: ChatSetting, *, endpoint: Endpoint | None,
     """
 
     if endpoint is not None:
+        if endpoint.protocol == "anthropic":
+            from app.chat.anthropic_compatible import AnthropicCompatibleConversation
+
+            return AnthropicCompatibleConversation(settings, config, endpoint, system, messages, tools)
         return OpenAICompatibleConversation(settings, config, endpoint, system, messages, tools)
     if not settings.anthropic_api_key:
         raise HubError("CHAT_NOT_CONFIGURED", "The Hub has no Anthropic API key yet. Ask an admin to add it.", 503)

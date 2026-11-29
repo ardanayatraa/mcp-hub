@@ -204,7 +204,7 @@ Content-Type: application/json
                 </select>
                 <RouterLink to="/providers" class="btn-ghost text-xs"><AppIcon name="plus" :size="14" /> Add a provider</RouterLink>
               </div>
-              <span class="hint">Claude, or any OpenAI-compatible provider added under AI providers (OpenAI, OpenRouter, Groq, Gemini, a gateway, Ollama…).</span>
+              <span class="hint">Use Claude or your own OpenAI-compatible or Anthropic-compatible server from AI providers. Embed uses this provider and model too.</span>
             </div>
             <div v-if="claude" class="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Model">
               <label v-for="model in settings.options.models" :key="model.id"

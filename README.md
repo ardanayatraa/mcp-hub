@@ -105,7 +105,8 @@ what the key may call, and every `tools/call` is authorized again from scratch.
 ## Giving an app its own AI chat
 
 Every model key is set under **AI providers**: paste the Claude key on the Claude card, or add any
-OpenAI-compatible provider (OpenAI, OpenRouter, Groq, DeepSeek, Mistral, Gemini, a gateway, Ollama, ...).
+OpenAI-compatible provider (OpenAI, OpenRouter, Groq, DeepSeek, Mistral, Gemini, a gateway, Ollama, ...),
+or a custom Anthropic-compatible Messages API server.
 Keys are stored encrypted and take effect without a restart; `ANTHROPIC_API_KEY` still works as a fallback.
 Then turn the chat on in the app's **Chat** tab, pick the provider and model, and call
 `/chat/v1/turn` from the app's server ([API](docs/API.md#chat-endpoint)). The app designs its own

@@ -265,6 +265,7 @@ export interface ModelProvider {
   key: string;
   name: string;
   base_url: string;
+  protocol: "openai" | "anthropic";
   /** bearer: Authorization header · header: a named header such as api-key · none: local servers */
   auth_style: "bearer" | "header" | "none";
   auth_header: string;
@@ -300,6 +301,7 @@ export interface ProviderPreset {
   name: string;
   base_url: string;
   hint: string;
+  protocol?: ModelProvider["protocol"];
   auth_style?: ModelProvider["auth_style"];
   auth_header?: string;
   token_param?: ModelProvider["token_param"];
@@ -307,7 +309,7 @@ export interface ProviderPreset {
   headers?: Record<string, string>;
 }
 
-export type ProviderDraft = Partial<Pick<ModelProvider, "key" | "name" | "base_url" | "auth_style" | "auth_header" | "headers"
+export type ProviderDraft = Partial<Pick<ModelProvider, "key" | "name" | "base_url" | "protocol" | "auth_style" | "auth_header" | "headers"
   | "token_param" | "tool_schema" | "streaming" | "default_model" | "enabled">> & { api_key?: string; clear_api_key?: boolean };
 
 export interface ModelCatalog {
@@ -340,7 +342,7 @@ export interface ChatSettings {
   fallbacks: boolean;
   updated_at: string | null;
   options: {
-    providers: { id: string; label: string; kind: "anthropic" | "openai_compatible"; ready: boolean; models: string[]; default_model: string }[];
+    providers: { id: string; label: string; kind: "anthropic" | "openai_compatible" | "anthropic_compatible"; ready: boolean; models: string[]; default_model: string }[];
     models: { id: string; label: string; hint: string }[];
     efforts: ChatSettings["effort"][];
     max_steps: [number, number];
