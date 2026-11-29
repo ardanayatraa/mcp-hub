@@ -74,14 +74,14 @@ const statusTone = (status: number) => (status >= 200 && status < 300 ? "text-ok
         Each user signs in with their own account (data per user)
       </label>
       <div v-if="model.userAuth.enabled" class="grid gap-3 sm:grid-cols-2">
-        <label class="sm:col-span-2"><span class="label">How the chat learns who the user is</span>
+        <label class="sm:col-span-2"><span class="label">Metode login pengguna</span>
           <select v-model="model.userAuth.mode" class="input" :disabled="!editable">
-            <option value="token">The page hands over the token its user already has (no login API needed)</option>
-            <option value="form">The chat asks for email and password and posts them to a login API</option>
+            <option value="token">Pakai token yang sudah ada</option>
+            <option value="form">Login via API</option>
           </select>
           <span class="hint">{{ model.userAuth.mode === "token"
-            ? "Add data-token to the snippet on the signed-in page. The API only needs to accept that token."
-            : "The API must return a token from a login request." }}</span></label>
+            ? "Website menyerahkan token pengguna yang sudah login lewat data-token pada snippet Embed. API toko harus menerima token tersebut."
+            : "Widget meminta email/password dan mengirimnya ke API login toko. API harus mengembalikan token pengguna untuk mengakses datanya." }}</span></label>
         <template v-if="model.userAuth.mode === 'form'">
           <label><span class="label">Login path</span><input v-model="model.userAuth.login_path" class="input font-mono" :disabled="!editable" /></label>
           <label><span class="label">Login fields</span><input v-model="model.userAuth.fields" class="input font-mono" placeholder="email, password" :disabled="!editable" />
