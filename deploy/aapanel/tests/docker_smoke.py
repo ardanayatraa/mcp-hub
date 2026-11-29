@@ -56,7 +56,8 @@ def main():
             for key in ('backend','edge','postgres'):
                 document['services'][key]['restart']='unless-stopped'
             run(['docker','update','--restart','unless-stopped',*containers.values()])
-            baseline.write_text(json.dumps(docker.compose_literals(document)))
+            # Compose's config output is already escaped for re-use as input.
+            baseline.write_text(json.dumps(document))
             baseline.chmod(0o600)
             config = {"base": str(base), "project": project, "compose": str(baseline), **containers,
                       "database": "hub", "database_user": "hub", "protected_files": [str(marker), str(protected), str(baseline)]}
@@ -70,6 +71,7 @@ def main():
             prepare(config_file,'https://localhost:18443',ca)
             config=docker.load_config(config_file)
             runtime = docker.DockerRuntime(config)
+            ready_command = runtime.snapshot()[0]["services"]["ready"]["command"]
             before = runtime.inventory()
             volume_ids = run(["docker", "volume", "inspect", project+"_hub-pg", project+"_hub-secrets"])
             admins = runtime.run(["docker", "exec", containers["postgres"], "psql", "-U", "hub", "-d", "hub", "-Atc",
@@ -83,6 +85,15 @@ def main():
             image_checksum=docker.digest(artifacts/'images.tar.gz')
             assert manager.deploy(commit,checksum,image_checksum)['status']=='deployed'
             assert runtime.public_ready(commit)
+            # A second complete deployment must not double dollars in dormant
+            # services. This used to grow ready's command to ~100 MiB in production.
+            with (artifacts/'source.tar.gz').open('rb') as incoming:
+                manager.upload(commit,incoming)
+            with (artifacts/'images.tar.gz').open('rb') as incoming:
+                manager.upload_images(commit,image_checksum,incoming)
+            assert manager.deploy(commit,checksum,image_checksum)['status']=='deployed'
+            assert runtime.snapshot()[0]["services"]["ready"]["command"] == ready_command
+            assert Path(json.loads((base/'shared/docker-state.json').read_text())['compose']).stat().st_size < docker.MAX_COMPOSE_BYTES
             # Alembic reads pyproject.toml as the application's non-root user.
             # Release extraction uses private source-file permissions, so merely
             # starting Uvicorn does not verify migration tooling remains usable.

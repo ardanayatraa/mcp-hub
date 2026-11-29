@@ -55,6 +55,14 @@ The previous Compose document, candidate document, backup and successful release
 state stay on the server with private permissions. They may contain credentials
 and must never be uploaded as CI artifacts.
 
+These Compose documents are resolved JSON with literal dollars escaped once.
+Read them directly and undo that escaping once in memory; escape once when saving.
+Do not pass an already frozen document through `docker compose config` and then
+escape its output again: Compose already escapes dollars for re-use as input.
+Repeating both operations doubles dormant service commands with every release.
+The controller rejects frozen JSON larger than 2 MiB before reading it or touching
+the running services.
+
 Success also requires valid HTTPS responses through the configured public domain:
 `/ready`, `/login`, and `/release-version.json` containing the new commit. An
 unreachable domain, wrong release marker, or unhealthy container triggers rollback.
@@ -203,6 +211,36 @@ private diagnostics locally. Check the current containers, public `/ready`, and
 `/release-version.json` before taking recovery actions. A `Created` edge has not
 started, so empty application logs are expected; it does not prove why Compose
 failed. Avoid retrying a deployment merely because the old release is healthy again.
+
+### Repairing a legacy document with repeated dollar escaping
+
+A production incident left a frozen document at 100,670,011 bytes, of which
+100,663,296 dollars were in the dormant `ready` service's display command.
+Even `docker compose config` then timed out while the running application remained
+healthy. A minimal Compose fixture parsed in 0.17 seconds. The repeating
+render/escape cycle above caused this growth; increasing the command timeout does
+not repair the document.
+
+Install the corrected `docker_deploy.py` and `repair_compose.py` alongside the
+existing `deploy.py` and `image_archive.py`, retaining private root ownership.
+Then run as the server operator:
+
+```sh
+python3 /usr/local/libexec/mcp-hub-docker-deploy/repair_compose.py /www/wwwroot/mcp-hub-deploy
+```
+
+This takes the deployment lock, reads the private document referenced by
+`shared/docker-state.json`, and validates the three known `ready` display variables
+before reducing their dollar runs to one escaped pair each. Custom variables or
+other oversized content require review. It writes a compact private document,
+validates it, backs up the state, and only then switches the state's Compose pointer.
+The original large document remains as the backup of its contents. It does not
+invoke Docker or modify running containers, application secrets, database, images,
+or protected server files. Repeating it reports `already_compact`.
+
+Verify public readiness and the new document size before the next controlled
+deployment. Later releases must retain stable dollar counts; the isolated smoke
+test exercises two consecutive real deployments to check this before rollback.
 
 ## Verification and retention
 

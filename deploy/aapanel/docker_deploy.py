@@ -34,6 +34,7 @@ from deploy import DIGEST, SHA, DeploymentError, Manager, atomic_json, digest, l
 # Archives a deployment uploads, and the image tags `docker load` creates from them.
 ARCHIVE_NAME = re.compile(r'[a-f0-9]{40}(\.images)?\.tar\.gz')
 CI_IMAGE = re.compile(r'mcp-hub-ci-(?:backend|edge):([a-f0-9]{40})')
+MAX_COMPOSE_BYTES = 2 * 1024**2
 
 
 def fingerprint(path):
@@ -165,6 +166,41 @@ def compose_literals(value):
     return value
 
 
+def decode_compose_literals(value):
+    """Undo exactly the escaping used when a resolved Compose JSON is saved.
+
+    `compose config` also escapes dollars in its output. Rendering an already
+    frozen document through it and then calling compose_literals doubles the
+    escaping again on every deployment, including commands of unused services.
+    """
+    if isinstance(value, str):
+        return value.replace("$$", "$")
+    if isinstance(value, list):
+        return [decode_compose_literals(item) for item in value]
+    if isinstance(value, dict):
+        return {key: decode_compose_literals(item) for key, item in value.items()}
+    return value
+
+
+def read_frozen_compose(path, project):
+    file = private_file(path)
+    if file.stat().st_size > MAX_COMPOSE_BYTES:
+        raise DeploymentError("FROZEN_COMPOSE_TOO_LARGE_REPAIR_REQUIRED")
+    try:
+        document = json.loads(file.read_text())
+    except (ValueError, UnicodeError):
+        raise DeploymentError("RESOLVED_COMPOSE_JSON_REQUIRED") from None
+    if (not isinstance(document, dict) or document.get("name") != project
+            or not isinstance(document.get("services"), dict)):
+        raise DeploymentError("COMPOSE_PROJECT_MISMATCH")
+    if "include" in document or any(not isinstance(service, dict) or "extends" in service
+                                   or "env_file" in service
+                                   or not isinstance(service.get("environment", {}), dict)
+                                   for service in document["services"].values()):
+        raise DeploymentError("RESOLVED_COMPOSE_JSON_REQUIRED")
+    return decode_compose_literals(document)
+
+
 class DockerRuntime:
     def __init__(self, config):
         self.config = config
@@ -214,8 +250,7 @@ class DockerRuntime:
         compose = self.config["compose"]
         if state.exists():
             compose = str(private_file(json.loads(private_file(state).read_text())["compose"]))
-        document = json.loads(self.run(["docker", "compose", "--project-name", self.config["project"],
-                                       "--file", compose, "config", "--format", "json"]))
+        document = read_frozen_compose(compose, self.config["project"])
         containers = {key: self.inspect(self.config[key]) for key in ("backend", "edge", "postgres")}
         for key, item in containers.items():
             labels = item["Config"].get("Labels", {})
