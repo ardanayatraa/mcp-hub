@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import claudeLogo from "@/assets/clients/claude.svg";
+import cursorLightLogo from "@/assets/clients/cursor-light.svg";
+import cursorDarkLogo from "@/assets/clients/cursor-dark.svg";
+import vscodeLogo from "@/assets/clients/vscode.svg";
 import CodeBlock from "@/components/CodeBlock.vue";
 import type { AppSummary } from "@/services/hub";
 import { MCP_CLIENTS, mcpClientConfig, mcpSetupNames, type McpClient } from "@/utils/mcpSetup";
@@ -8,6 +12,7 @@ import { MCP_CLIENTS, mcpClientConfig, mcpSetupNames, type McpClient } from "@/u
 const props = withDefaults(defineProps<{ url: string; app?: AppSummary; token?: string; canCreate?: boolean }>(), { canCreate: false });
 const client = defineModel<McpClient>({ default: "claude" });
 const emit = defineEmits<{ createKey: [] }>();
+const logos: Record<McpClient, string> = { claude: claudeLogo, "claude-code": claudeLogo, cursor: cursorLightLogo, vscode: vscodeLogo };
 const selected = computed(() => MCP_CLIENTS.find((item) => item.id === client.value)!);
 const names = computed(() => mcpSetupNames(props.app?.app_key, props.app?.environment));
 const config = computed(() => client.value === "claude" ? "" : mcpClientConfig(client.value, props.url, props.app?.app_key, props.app?.environment));
@@ -26,8 +31,15 @@ const file = computed(() => client.value === "cursor" ? ".cursor/mcp.json" : cli
 
     <div class="grid grid-cols-2 gap-2 lg:grid-cols-4" role="group" aria-label="Choose your AI client">
       <button v-for="item in MCP_CLIENTS" :key="item.id" type="button" :aria-pressed="client === item.id"
-              class="rounded-lg border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+              class="cursor-pointer rounded-lg border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
               :class="client === item.id ? 'border-brand bg-brand-soft' : 'border-line hover:bg-muted'" @click="client = item.id">
+        <span class="mb-3 flex items-center justify-between gap-2" aria-hidden="true">
+          <span class="block h-8 w-8 shrink-0">
+            <img :src="logos[item.id]" alt="" width="32" height="32" class="h-8 w-8 object-contain" :class="{ 'cursor-logo-light': item.id === 'cursor' }" />
+            <img v-if="item.id === 'cursor'" :src="cursorDarkLogo" alt="" width="32" height="32" class="cursor-logo-dark h-8 w-8 object-contain" />
+          </span>
+          <AppIcon v-if="client === item.id" name="check" :size="18" class="text-brand" />
+        </span>
         <span class="block text-sm font-medium">Setup for {{ item.name }}</span>
         <span class="mt-1 block text-xs text-subtle">{{ item.detail }}</span>
       </button>
@@ -36,7 +48,7 @@ const file = computed(() => client.value === "cursor" ? ".cursor/mcp.json" : cli
     <div v-if="requiresUser" class="rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm" role="note">
       <p class="font-medium">This app requires each user to sign in.</p>
       <p class="mt-1">A client key connects the AI to the Hub, but does not carry a store owner's sign-in. This app's API tools cannot run through these client-key setups yet.</p>
-      <RouterLink :to="{ path: `/apps/${app!.id}`, query: { tab: 'embed' } }" class="mt-2 inline-block underline">Use Embed for signed-in users</RouterLink>
+      <RouterLink :to="{ path: `/apps/${app!.id}`, query: { tab: 'embed' } }" class="btn-secondary mt-3">Use Embed for signed-in users <AppIcon name="chevron-right" :size="16" /></RouterLink>
     </div>
     <p v-else-if="app && app.status !== 'active'" class="rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm">Activate this app before using its tools from an AI client.</p>
     <p v-if="client === 'claude'" class="rounded-lg border border-line bg-muted p-3 text-sm">Claude's Request headers feature is in beta and available only to some accounts. Check for it in the custom connector dialog first. If it is missing, choose Claude Code above. The Hub currently uses client keys, so Claude's OAuth sign-in options will not connect it.</p>
@@ -90,3 +102,13 @@ const file = computed(() => client.value === "cursor" ? ".cursor/mcp.json" : cli
     </div>
   </div>
 </template>
+
+<style scoped>
+.cursor-logo-dark { display: none; }
+:global(:root[data-theme="dark"] .cursor-logo-light) { display: none; }
+:global(:root[data-theme="dark"] .cursor-logo-dark) { display: block; }
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"]) .cursor-logo-light) { display: none; }
+  :global(:root:not([data-theme="light"]) .cursor-logo-dark) { display: block; }
+}
+</style>
