@@ -10,12 +10,14 @@
       signOut: "Sign out", working: "Signing in…", type: "Type a message…", unavailable: "This chat is not available right now.",
       failed: "Something went wrong. Try again.", reading: "Reading", read: "Read", failedRead: "Could not read", preview: "Admin preview as %s · read-only",
       signedAs: "Signed in as %s", expired: "Your session ended. Sign in again.", offline: "Can't reach the chat. Check your connection.",
-      hostOnly: "Open this chat from a page where you are signed in.", reconnecting: "Reconnecting…" },
+      hostOnly: "Open this chat from a page where you are signed in.", reconnecting: "Reconnecting…", publicChat: "Public chat", opening: "Opening chat…",
+      publicData: "The requested data is not available publicly." },
     id: { signIn: "Masuk", signInTo: "Masuk ke %s", signInHint: "Gunakan akun %s kamu. Hanya kamu yang bisa melihat datamu.",
       signOut: "Keluar", working: "Sedang masuk…", type: "Ketik pesan…", unavailable: "Chat ini sedang tidak tersedia.",
       failed: "Terjadi kesalahan. Coba lagi.", reading: "Membaca", read: "Dibaca:", failedRead: "Gagal membaca", preview: "Pratinjau admin sebagai %s · hanya baca",
       signedAs: "Masuk sebagai %s", expired: "Sesi kamu berakhir. Silakan masuk lagi.", offline: "Chat tidak bisa dihubungi. Periksa koneksimu.",
-      hostOnly: "Buka chat ini dari halaman tempat kamu sudah login.", reconnecting: "Menyambungkan ulang…" }
+      hostOnly: "Buka chat ini dari halaman tempat kamu sudah login.", reconnecting: "Menyambungkan ulang…", publicChat: "Chat publik", opening: "Membuka chat…",
+      publicData: "Data yang diminta tidak tersedia untuk akses publik." }
   }[lang];
   function t(key, value) { return T[key].replace("%s", value == null ? "" : value); }
 
@@ -28,6 +30,7 @@
   var config = null;
   var history = [];
   var busy = false;
+  var volatileToken = null;
 
   // An admin preview arrives in the fragment (never sent to a server) and lives only in memory.
   var preview = null;
@@ -58,8 +61,8 @@
   }
   function history_replace() { window.history.replaceState(null, "", location.pathname); }
   function stored() { try { return localStorage.getItem(storeKey); } catch (e) { return null; } }
-  function store(value) { try { value ? localStorage.setItem(storeKey, value) : localStorage.removeItem(storeKey); } catch (e) { /* private mode */ } }
-  function token() { return preview || stored(); }
+  function store(value) { volatileToken = value; try { value ? localStorage.setItem(storeKey, value) : localStorage.removeItem(storeKey); } catch (e) { /* private mode */ } }
+  function token() { return preview || volatileToken || stored(); }
   function headers(json) {
     var h = { Accept: "application/json" };
     if (json) h["Content-Type"] = "application/json";
@@ -179,8 +182,7 @@
     main.innerHTML = "";
     main.appendChild(el("p", "muted center", "…"));
     composer.hidden = true;
-    hostSignIn()
-      .then(function () { return fetch(api + "/config", { headers: headers(false) }); })
+    fetch(api + "/config", { headers: headers(false) })
       .then(function (response) { return response.json(); })
       .then(function (body) {
         if (!body || !body.success) throw new Error("config");
@@ -189,10 +191,25 @@
         document.getElementById("title").textContent = config.title;
         document.title = config.title;
         if (!config.available) return message(T.unavailable);
+        if (config.access_mode === "public") {
+          preview = null;
+          if (config.user) return chat();
+          message(T.opening);
+          return fetch(api + "/guest-session", { method: "POST", headers: headers(false) })
+            .then(function (response) { return response.json(); })
+            .then(function (body) {
+              if (!body.success) throw new Error("guest-session");
+              store(body.data.session);
+              return load();
+            });
+        }
+        if (host && !preview && (hostTries === 0 || (!config.user && hostTries < 2))) {
+          if (!config.user) store(null);
+          var before = hostTries;
+          return hostSignIn().then(function () { if (hostTries === before) hostTries++; return load(); });
+        }
         if (!config.user) {
           if (preview) { preview = null; return message(T.expired); }
-          // A stored session the Hub no longer knows: sign in again from the host token once.
-          if (host && hostTries === 0) { hostTries = 1; store(null); return load(); }
           // No form when the page signs users in: wait for it to hand over a token.
           if (!config.sign_in.length) { askHost(); return message(hostError || T.hostOnly); }
           return signInForm(hostError || undefined);
@@ -203,6 +220,7 @@
   }
 
   function message(text) {
+    composer.hidden = true;
     main.innerHTML = "";
     main.appendChild(el("p", "muted center", text));
     document.getElementById("user").textContent = "";
@@ -210,6 +228,7 @@
   }
 
   function signInForm(note) {
+    composer.hidden = true;
     document.getElementById("user").textContent = "";
     signout.hidden = true;
     banner.hidden = true;
@@ -264,10 +283,10 @@
 
   function chat() {
     var name = config.user.name;
-    document.getElementById("user").textContent = name ? t("signedAs", name) : "";
+    document.getElementById("user").textContent = config.access_mode === "public" ? T.publicChat : name ? t("signedAs", name) : "";
     banner.hidden = !config.user.preview;
     banner.textContent = config.user.preview ? t("preview", name || "—") : "";
-    signout.hidden = !!config.user.preview || !!host;
+    signout.hidden = config.access_mode === "public" || !!config.user.preview || !!host;
     signout.textContent = T.signOut;
     main.innerHTML = "";
     if (config.welcome_message) main.appendChild(bubble("bot", config.welcome_message));
@@ -331,7 +350,8 @@
             if (response.status === 401) {
               store(null);
               preview = null;
-              if (host) { message(T.reconnecting); askHost(); } else signInForm(T.expired);
+              if (config.access_mode === "public") { message(T.reconnecting); load(); }
+              else if (host) { message(T.reconnecting); askHost(); } else signInForm(T.expired);
               throw null;
             }
             throw new Error(error.message || T.failed);
@@ -388,6 +408,10 @@
         if (full) history.push({ role: "assistant", text: full });
         // The app refused the user's token: forget it and ask the page for a fresh one.
         if (expired) {
+          if (config.access_mode === "public") {
+            main.appendChild(el("p", "foot", T.publicData));
+            return;
+          }
           store(null);
           try { localStorage.removeItem(storeKey + ":host"); } catch (e) { /* private mode */ }
           if (host) { hostTries = 1; askHost(); } else { signInForm(T.expired); }

@@ -288,10 +288,11 @@ const failed = computed(() => outcome.value.filter((item) => !item.ok));
       <template v-if="customApi">
         <label :class="form.auth_mode === 'header' ? '' : 'sm:col-span-2'"><span class="label">How the API checks the connection</span>
           <select v-model="form.auth_mode" class="input">
-            <option value="none">Nothing: a public API</option>
+            <option value="none">Public API — tanpa API key</option>
             <option value="bearer">Bearer token</option>
             <option value="header">API key in a header</option>
           </select></label>
+        <p v-if="form.auth_mode === 'none'" class="hint sm:col-span-2">Embed baru memakai akses publik tanpa login. Untuk data per pengguna, pilih login atau token di pengaturan endpoint.</p>
         <label v-if="form.auth_mode === 'header'"><span class="label">Header name</span>
           <input v-model="form.auth_header" class="input font-mono" placeholder="X-API-Key" /></label>
         <label v-if="form.auth_mode !== 'none'" class="sm:col-span-2"><span class="label">{{ form.auth_mode === "header" ? "API key" : "Token" }}</span>

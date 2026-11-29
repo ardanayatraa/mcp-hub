@@ -169,7 +169,7 @@ def test_admin_preview_is_read_only_audited_and_short(admin, monkeypatch, model)
         assert chat(client, {"public_id": widget["public_id"]}, token + "x").status_code == 401
 
 
-def test_embedding_needs_user_sign_in_and_valid_settings(admin, monkeypatch):
+def test_legacy_embedding_needs_an_explicit_access_choice_and_valid_settings(admin, monkeypatch):
     helpers.dns(monkeypatch)
     with helpers.source(shop):
         created = api(admin, "POST", "/connectors", {
@@ -177,7 +177,7 @@ def test_embedding_needs_user_sign_in_and_valid_settings(admin, monkeypatch):
             "connector_type": "custom_api", "auth_type": "none"}, expect=201).json()["data"]
         cid = created["id"]
         api(admin, "PUT", f"/connectors/{cid}/custom-api", {"resources": SPEC["resources"]}, expect=200)
-        assert "user_auth" in api(admin, "PUT", f"/connectors/{cid}/embed", {"enabled": True}, expect=422).text
+        assert "Choose Public API" in api(admin, "PUT", f"/connectors/{cid}/embed", {"enabled": True}, expect=422).text
         for bad in ({"allowed_origins": ["partner.test"]}, {"allowed_origins": ["https://*.partner.test"]},
                     {"allowed_origins": ["https://partner.test/path"]}, {"accent": "blue"}, {"position": "top"},
                     {"session_days": 0}, {"unknown": True}):

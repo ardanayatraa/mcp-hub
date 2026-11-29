@@ -47,7 +47,7 @@ onMounted(async () => {
 async function selectApp(value: string) {
   void router.replace({ query: { ...route.query, app: value || undefined } });
   users.value = [];
-  if (value && session.canWrite) {
+  if (value && session.canWrite && !widget.value?.ready.public_chat) {
     try { users.value = await hub.embedUsers(value); } catch { users.value = []; }
   }
   if (viewAs.value) viewAs.value = "";  // reopens through the watcher below
@@ -60,7 +60,7 @@ watch(viewAs, () => void open());
 async function open() {
   error.value = "";
   if (!widget.value) { frameUrl.value = ""; return; }
-  if (!viewAs.value) {
+  if (!viewAs.value || widget.value.ready.public_chat) {
     frameUrl.value = pagePath.value;
     frameKey.value++;
     return;
@@ -86,7 +86,7 @@ async function open() {
   <LoadingSkeleton v-if="!loaded" variant="panel" :count="2" label="Loading embedded chats" />
 
   <EmptyState v-else-if="!usable.length" icon="chat" title="No embedded chat is on yet"
-              text="Open an app connected as a Custom API with user sign-in, then turn the chat on in its Embed tab.">
+              text="Open a Custom API app, choose public access or user sign-in, then turn the chat on in its Embed tab.">
     <RouterLink to="/apps" class="btn-primary">Go to Apps</RouterLink>
   </EmptyState>
 
@@ -98,7 +98,8 @@ async function open() {
             {{ item.app_name }} · {{ item.environment }}</option>
         </select></label>
 
-      <label><span class="label">View as</span>
+      <p v-if="widget?.ready.public_chat" class="rounded-lg bg-muted p-3 text-sm">Public API — visitors can chat without login.</p>
+      <label v-else><span class="label">View as</span>
         <select v-model="viewAs" class="input" :disabled="pending">
           <option value="">A new visitor (sign in yourself)</option>
           <option v-for="user in users" :key="user.id" :value="user.id">

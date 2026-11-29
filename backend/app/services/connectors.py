@@ -157,7 +157,8 @@ def create_connector(db: Session, admin: AdminUser, payload: dict, settings: Set
                           manifest_path=data["manifest_path"], health_path=data["health_path"],
                           auth_type=data["auth_type"], status="draft", tls_verify=data["tls_verify"],
                           timeout_ms=data["timeout_ms"],
-                          custom_spec={"auth_header": data["auth_header"]} if data["auth_type"] == "header" else None)
+                          custom_spec={"auth_header": data["auth_header"]} if data["auth_type"] == "header"
+                          else {"public_chat": True} if custom and data["auth_type"] == "none" else None)
     db.add(connector)
     db.flush()
     generated = not data["delegation_secret"]
@@ -196,7 +197,7 @@ async def test_connector(db: Session, admin: AdminUser, connector: Connector, ap
     category, status_label, latency = None, "ok", None
     custom = connector.connector_type == "custom_api"
     probe = _custom_probe(connector) if custom else None
-    if custom and not connector.custom_spec:
+    if custom and not (connector.custom_spec or {}).get("resources"):
         raise HubError("VALIDATION_FAILED", "Save at least one endpoint before testing the connection", 422)
     try:
         status, body, latency = await execute_request(
@@ -250,6 +251,9 @@ async def save_custom_spec(db: Session, admin: AdminUser, connector: Connector, 
         else:
             payload.pop("auth_header", None)
     spec, _manifest = build_manifest(payload, application.key)
+    if spec.get("public_chat") and connector.auth_type != "none":
+        raise HubError("VALIDATION_FAILED", "Public chat requires a public API with no connection credential. "
+                       "Use user sign-in for this connection.", 422)
     connector.custom_spec = spec
     connector.updated_at = utcnow()
     _audit(db, admin, "connector.custom_spec", application)

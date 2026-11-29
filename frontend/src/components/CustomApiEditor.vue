@@ -68,34 +68,6 @@ const statusTone = (status: number) => (status >= 200 && status < 300 ? "text-ok
 
 <template>
   <div class="space-y-5">
-    <section class="rounded-lg border border-line p-4 space-y-3">
-      <label class="flex items-center gap-3 text-sm font-medium">
-        <input v-model="model.userAuth.enabled" type="checkbox" :disabled="!editable" />
-        Each user signs in with their own account (data per user)
-      </label>
-      <div v-if="model.userAuth.enabled" class="grid gap-3 sm:grid-cols-2">
-        <label class="sm:col-span-2"><span class="label">Metode login pengguna</span>
-          <select v-model="model.userAuth.mode" class="input" :disabled="!editable">
-            <option value="token">Pakai token yang sudah ada</option>
-            <option value="form">Login via API</option>
-          </select>
-          <span class="hint">{{ model.userAuth.mode === "token"
-            ? "Website menyerahkan token pengguna yang sudah login lewat data-token pada snippet Embed. API toko harus menerima token tersebut."
-            : "Widget meminta email/password dan mengirimnya ke API login toko. API harus mengembalikan token pengguna untuk mengakses datanya." }}</span></label>
-        <template v-if="model.userAuth.mode === 'form'">
-          <label><span class="label">Login path</span><input v-model="model.userAuth.login_path" class="input font-mono" :disabled="!editable" /></label>
-          <label><span class="label">Login fields</span><input v-model="model.userAuth.fields" class="input font-mono" placeholder="email, password" :disabled="!editable" />
-            <span class="hint">The form the user fills in, posted as JSON.</span></label>
-          <label><span class="label">Token in the answer</span><input v-model="model.userAuth.token_path" class="input font-mono" :disabled="!editable" />
-            <span class="hint">Where the token sits, such as token or data.access_token.</span></label>
-        </template>
-        <label><span class="label">Who am I path (optional)</span><input v-model="model.userAuth.me_path" class="input font-mono" :disabled="!editable" />
-          <span class="hint">Only gives the user's name, and checks the token early.</span></label>
-        <label v-if="model.userAuth.me_path"><span class="label">Name in that answer</span><input v-model="model.userAuth.name_path" class="input font-mono" :disabled="!editable" /></label>
-      </div>
-      <p v-if="model.authHeader" class="text-xs text-subtle">The connection sends its API key in the <span class="code">{{ model.authHeader }}</span> header.</p>
-    </section>
-
     <section v-for="(resource, index) in model.resources" :key="index" class="rounded-lg border border-line">
       <header class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-muted/40 px-4 py-3">
         <h3 class="text-sm font-semibold">{{ resource.name || resource.key || "New resource" }}</h3>

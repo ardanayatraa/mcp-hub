@@ -12,7 +12,7 @@ Provider credentials stay in the Hub. Application servers use scoped client keys
 
 Add a provider under AI providers, save its key, test the connection, then select the application's chat provider and model. Set its gateway model allowlist and monthly budget. Enable chat when using Hub chat, then call the API from the application server with actor context.
 
-For an embedded chat, open **Embed → Choose model** or **Connect AI → Set up a custom model**. The provider and model saved on the application's **Chat** tab also run that Embed. User sign-in and the application's data permissions still apply.
+For an embedded chat, open **Embed → Choose model** or **Connect AI → Set up a custom model**. The provider and model saved on the application's **Chat** tab also run that Embed. The application's access mode and data permissions still apply.
 
 Custom providers support these protocols:
 
@@ -27,6 +27,20 @@ If the server has no `/models` endpoint, set **Default model** to its exact mode
 
 !!! important "Production model access must be configured"
     Production rejects discovery and completions until the allowlist and budget are set. An empty list or a zero budget does not mean unlimited access.
+
+## Embed access
+
+Choose **Metode akses Embed** in the endpoint editor (Simple or Advanced):
+
+| Mode | Visitor experience | API credentials |
+|---|---|---|
+| Public API — tanpa login | Chat opens immediately | Public endpoints, without a connection key or user token |
+| Pakai token yang sudah ada | The host page supplies its signed-in user's token with `data-token` | That user's token |
+| Login via API | The visitor signs in using the configured API login form | The token returned by the login API |
+
+New Custom API connections created with **Public API — tanpa API key** start with public Embed access selected. Save the endpoints, test and activate the app, configure its model, then enable Embed. For an existing app, explicitly choose the access mode and save endpoints. Existing private or unconfigured endpoint lists are never published automatically.
+
+The JSON endpoint list represents public access with `"public_chat": true`. It cannot be combined with `user_auth` or a connection credential. Public visitors receive a temporary guest session automatically; no login form, account token, or stored user link is needed. Public chat can only read the configured tools and fields, cannot use user memory, and retains per-client message limits when a visitor reopens the chat. Turning Embed off or rotating the widget invalidates access. A public endpoint returning 401 is an API configuration problem, so the widget does not ask the visitor to sign in.
 
 ## History and memory
 

@@ -70,7 +70,9 @@ const steps = computed(() => {
   if (!value) return [];
   return [
     { done: appTools.value.length > 0, text: "Register at least one endpoint (below, or in the Endpoints tab).", action: "endpoints" },
-    { done: value.ready.user_sign_in, text: "Turn on user sign-in in the endpoint list, so each user sees only their own data.", action: "endpoints" },
+    { done: !!(value.ready.access_configured ?? value.ready.user_sign_in), text: value.ready.public_chat
+      ? "Public API: visitors can chat without signing in."
+      : "Choose Public API, API login, or an existing user token in the endpoint list.", action: "endpoints" },
     { done: value.ready.app_active, text: "Test the connection and activate the app (buttons at the top).", action: "" },
     { done: value.ready.chat_enabled, text: "Turn the chat on in the Chat tab (its model, instructions and welcome message are used here too).", action: "" },
     { done: value.allowed_origins.length > 0, text: "List the websites that may show it.", action: "" },
@@ -80,7 +82,7 @@ const steps = computed(() => {
 const allDone = computed(() => steps.value.every((step) => step.done));
 const blocking = computed(() => {
   const value = widget.value?.ready;
-  return !!value && (!value.user_sign_in || !value.app_active || !value.chat_enabled);
+  return !!value && (!(value.access_configured ?? value.user_sign_in) || !value.app_active || !value.chat_enabled);
 });
 
 async function save() {
@@ -177,7 +179,8 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id), "Ev
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 class="section-title">Embedded chat</h2>
-              <p class="text-sm text-subtle">A chat button other websites can show. Users sign in with their {{ app.name }} account
+              <p v-if="widget?.ready.public_chat" class="text-sm text-subtle">Public API: visitors can chat immediately without login. The assistant reads the public endpoints you selected and never changes data.</p>
+              <p v-else class="text-sm text-subtle">A chat button other websites can show. Users sign in with their {{ app.name }} account
                 and the assistant reads only what {{ app.name }} lets them see. It never changes data.</p>
             </div>
             <RouterLink v-if="widget?.enabled" :to="{ path: '/chat-agent', query: { app: app.id } }" class="btn-secondary btn-sm">
@@ -196,7 +199,7 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id), "Ev
                 <input v-model="form.accent" class="input font-mono" maxlength="7" /></span></label>
             <label><span class="label">Button side</span>
               <select v-model="form.position" class="input"><option value="right">Right</option><option value="left">Left</option></select></label>
-            <label><span class="label">Stay signed in (days)</span>
+            <label v-if="!widget?.ready.public_chat"><span class="label">Stay signed in (days)</span>
               <input v-model.number="form.session_days" class="input" type="number" min="1" max="90" /></label>
             <label class="sm:col-span-2"><span class="label">Websites that may show it</span>
               <textarea v-model="form.origins" class="input font-mono text-xs" rows="3" placeholder="https://www.example.com" />
@@ -263,7 +266,7 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id), "Ev
         </div>
       </div>
 
-      <aside v-if="editable" class="card card-pad space-y-3 self-start">
+      <aside v-if="editable && !widget?.ready.public_chat" class="card card-pad space-y-3 self-start">
         <div class="flex items-center justify-between gap-2">
           <h2 class="section-title">Signed-in users</h2>
           <span class="badge-neutral">{{ users.length }}</span>
