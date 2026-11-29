@@ -15,6 +15,7 @@ from docker_deploy import (
     compose_literals,
     fingerprint,
     private_file,
+    read_frozen_compose,
     runtime_boundary,
 )
 
@@ -42,21 +43,7 @@ def prepare(config_path, public_url, probe_ca=None):
             else {}
         )
         compose = state.get("compose", config["compose"])
-        previous = json.loads(
-            runtime.run(
-                [
-                    "docker",
-                    "compose",
-                    "--project-name",
-                    config["project"],
-                    "--file",
-                    compose,
-                    "config",
-                    "--format",
-                    "json",
-                ]
-            )
-        )
+        previous = read_frozen_compose(compose, config["project"])
         before = {
             key: runtime.inspect(config[key]) for key in ("backend", "edge", "postgres")
         }

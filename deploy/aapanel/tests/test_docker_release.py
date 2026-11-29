@@ -1,6 +1,7 @@
 """Docker deployment boundary tests; never connect to a real Docker daemon."""
 
 import copy
+import contextlib
 import json
 import sys
 import tempfile
@@ -9,6 +10,7 @@ import io
 import hashlib
 import tarfile
 import gzip
+import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -75,6 +77,43 @@ class ComposeTest(unittest.TestCase):
             file.write_text('SCHEMA_REVISION = __import__("os").getcwd()')
             with self.assertRaises(ValueError):
                 docker.target_schema(release)
+
+
+class CommandDiagnosticsTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        (self.root / "shared").mkdir()
+        self.runtime = docker.DockerRuntime({"base": str(self.root)})
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_timeout_is_reported_without_exposing_private_output(self):
+        command = ["docker", "inspect", "container"]
+        error = subprocess.TimeoutExpired(command, 30, output=b"private-stdout", stderr=b"private-stderr")
+        with patch.object(docker.subprocess, "run", side_effect=error):
+            with self.assertRaisesRegex(docker.DeploymentError, "^DOCKER_OPERATION_TIMED_OUT_CHECK_SERVER$"):
+                self.runtime.run(command)
+        saved = json.loads((self.root / "shared" / self.runtime.last_command_error).read_text())
+        self.assertEqual(command, saved["command"])
+        self.assertEqual("private-stderr", saved["stderr"])
+        self.assertEqual(30, saved["timeout"])
+        if docker.os.name == "posix":
+            self.assertEqual(0o600, (self.root / "shared" / self.runtime.last_command_error).stat().st_mode & 0o777)
+
+    def test_command_failures_keep_distinct_server_diagnostics(self):
+        with patch.object(docker.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, b"", b"private-value")):
+            for _ in range(2):
+                with self.assertRaisesRegex(docker.DeploymentError, "^DOCKER_OPERATION_FAILED_CHECK_SERVER$"):
+                    self.runtime.run(["docker", "inspect", "container"])
+        self.assertEqual(2, len(list((self.root / "shared").glob("docker-command-error-*.json"))))
+
+    def test_diagnostic_write_failure_does_not_mask_original_failure(self):
+        with patch.object(docker.subprocess, "run", side_effect=subprocess.TimeoutExpired([], 30)), \
+                patch.object(docker, "atomic_json", side_effect=OSError("disk full")):
+            with self.assertRaisesRegex(docker.DeploymentError, "DOCKER_OPERATION_TIMED_OUT"):
+                self.runtime.run(["docker", "inspect", "container"])
 
 
 class FakeRuntime:
@@ -244,12 +283,72 @@ class ActivationTest(unittest.TestCase):
             runtime.migrate(Path("/srv/candidate.json"), docker.start_command(COMMAND), "a1c3e5f70912", downgrade=True)
         upgrade, downgrade = (call.args[0] for call in run.call_args_list)
         self.assertEqual(["docker", "compose", "--project-name", "mcp-hub-local", "--file", str(Path("/srv/candidate.json")),
-                          "run", "--rm", "--no-deps", "-T", "backend", "sh", "-c"], upgrade[:13])
-        self.assertTrue(upgrade[13].startswith(". /secrets/env && export DATABASE_URL=") and upgrade[13].endswith("alembic upgrade head"))
-        self.assertTrue(downgrade[13].endswith("alembic downgrade a1c3e5f70912"))
+                          "run", "--rm", "--no-deps", "-T"], upgrade[:10])
+        self.assertEqual(["backend", "sh", "-c"], upgrade[-4:-1])
+        self.assertTrue(upgrade[-1].startswith(". /secrets/env && export DATABASE_URL=") and upgrade[-1].endswith("alembic upgrade head"))
+        self.assertTrue(downgrade[-1].endswith("alembic downgrade a1c3e5f70912"))
+        self.assertIn("PGOPTIONS=-c lock_timeout=5s -c statement_timeout=120s", upgrade)
+        self.assertIn("PGCONNECT_TIMEOUT=10", upgrade)
+        self.assertNotEqual(upgrade[upgrade.index("--name") + 1], downgrade[downgrade.index("--name") + 1])
         for bad in ("head; rm -rf /", "../x"):
             with self.assertRaises(docker.DeploymentError):
                 runtime.migrate(Path("/srv/c.json"), docker.start_command(COMMAND), bad)
+
+    def test_timed_out_migration_removes_only_its_own_container(self):
+        runtime = docker.DockerRuntime({"project": "mcp-hub-local", "base": str(self.root)})
+        failure = docker.DeploymentError("DOCKER_OPERATION_TIMED_OUT_CHECK_SERVER")
+        with patch.object(runtime, "run", side_effect=[failure, b""]) as run:
+            with self.assertRaisesRegex(docker.DeploymentError, "DOCKER_OPERATION_TIMED_OUT"):
+                runtime.migrate(self.root / "candidate.json", docker.start_command(COMMAND))
+        launch, cleanup = (call.args[0] for call in run.call_args_list)
+        name = launch[launch.index("--name") + 1]
+        self.assertTrue(name.startswith("mcp-hub-local-migration-"))
+        self.assertEqual(["docker", "rm", "--force", name], cleanup)
+
+    def test_migration_cleanup_failure_cannot_claim_live_release_was_untouched(self):
+        self.at_older_schema()
+        self.runtime.migrate = MagicMock(side_effect=docker.DeploymentError("MIGRATION_CLEANUP_FAILED_OPERATOR_RECOVERY_REQUIRED"))
+        with self.assertRaisesRegex(docker.DeploymentError, "MIGRATION_CLEANUP_FAILED_OPERATOR_RECOVERY_REQUIRED"):
+            self.deploy()
+        self.assertEqual([], self.runtime.activations)
+
+    def test_timeout_during_activation_rolls_back_and_keeps_private_trace(self):
+        original = self.runtime.activate
+        def activate(file):
+            original(file)
+            if len(self.runtime.activations) == 1:
+                raise subprocess.TimeoutExpired(["private-command"], 180, output=b"private-output")
+        self.runtime.activate = activate
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            with self.assertRaisesRegex(docker.DeploymentError, "RELEASE_FAILED_PREVIOUS_IMAGES_RESTORED"):
+                self.deploy()
+        self.assertNotIn("private-command", output.getvalue())
+        self.assertNotIn("private-output", output.getvalue())
+        self.assertEqual(2, len(self.runtime.activations))
+        errors = [json.loads(file.read_text()) for file in self.manager.shared.glob("docker-phase-error-*.json")]
+        self.assertEqual("activation", errors[0]["phase"])
+        self.assertIn("TimeoutExpired", errors[0]["traceback"])
+        self.assertEqual("rollback_health", json.loads((self.manager.shared / "docker-progress.json").read_text())["phase"])
+
+    def test_rollback_timeout_reports_operator_recovery(self):
+        original = self.runtime.activate
+        def activate(file):
+            original(file)
+            if len(self.runtime.activations) == 2:
+                raise docker.DeploymentError("DOCKER_OPERATION_TIMED_OUT_CHECK_SERVER")
+        self.runtime.activate = activate
+        self.runtime.probes = [False]
+        with self.assertRaisesRegex(docker.DeploymentError, "^ROLLBACK_FAILED_OPERATOR_RECOVERY_REQUIRED$"):
+            self.deploy()
+        self.assertFalse((self.manager.shared / "docker-state.json").exists())
+
+    def test_disconnected_progress_output_does_not_prevent_rollback(self):
+        self.runtime.probes = [False, True]
+        with patch("builtins.print", side_effect=BrokenPipeError("SSH disconnected")):
+            with self.assertRaisesRegex(docker.DeploymentError, "RELEASE_FAILED_PREVIOUS_IMAGES_RESTORED"):
+                self.deploy()
+        self.assertEqual(2, len(self.runtime.activations))
 
     def test_failed_health_restores_previous_immutable_images(self):
         self.runtime.probes = [False, True]
@@ -348,15 +447,24 @@ class ActivationTest(unittest.TestCase):
         self.assertEqual(2, len(self.runtime.activations))
 
     def test_compose_only_recreates_two_application_services(self):
-        runtime = docker.DockerRuntime({"base": str(self.root), "project": "mcp-hub-local"})
+        runtime = docker.DockerRuntime({"base": str(self.root), "project": "mcp-hub-local", "backend": "backend-live", "edge": "edge-live"})
         with patch.object(runtime, "run") as run:
             runtime.activate(self.root/"candidate.json")
-        command = run.call_args.args[0]
+        command = run.call_args_list[0].args[0]
         self.assertEqual(["backend", "edge"], command[-2:])
+        self.assertIn("--no-start", command)
         self.assertIn("--no-deps", command)
         self.assertIn("--no-build", command)
         self.assertNotIn("--volumes", command)
         self.assertNotIn("down", command)
+        self.assertEqual(["docker", "start", "backend-live", "edge-live"], run.call_args_list[1].args[0])
+
+    def test_failed_recreation_does_not_start_partially_recreated_containers(self):
+        runtime = docker.DockerRuntime({"base": str(self.root), "project": "mcp-hub-local", "backend": "backend-live", "edge": "edge-live"})
+        with patch.object(runtime, "run", side_effect=docker.DeploymentError("DOCKER_OPERATION_TIMED_OUT_CHECK_SERVER")) as run:
+            with self.assertRaisesRegex(docker.DeploymentError, "DOCKER_OPERATION_TIMED_OUT"):
+                runtime.activate(self.root / "candidate.json")
+        self.assertEqual(1, run.call_count)
 
     def test_manual_network_membership_is_restored_without_creating_networks(self):
         runtime = docker.DockerRuntime({"base": str(self.root), "backend": "backend", "edge": "edge"})
