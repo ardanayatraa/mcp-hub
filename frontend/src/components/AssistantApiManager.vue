@@ -111,7 +111,7 @@ async function save() {
       <span class="badge-neutral">{{ audience === 'admin' ? 'Login admin wajib' : 'Hanya baca' }}</span>
     </header>
 
-    <fieldset :disabled="!editable || saving" class="space-y-5">
+    <fieldset :disabled="!editable || saving" class="min-w-0 space-y-5">
       <section class="space-y-3 rounded-lg border border-line p-4">
         <h3 class="text-sm font-semibold">1. Koneksi API</h3>
         <label class="block"><span class="label">API yang digunakan</span>

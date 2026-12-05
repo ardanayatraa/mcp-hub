@@ -155,7 +155,7 @@ const tone = (status: number) => (status >= 200 && status < 300 ? "text-ok" : "t
               <span v-if="locked(resource, name)" title="Looks sensitive: always blocked from AI">🔒</span>
             </label>
           </div>
-          <form v-if="editable" class="mt-2 flex items-center gap-2" @submit.prevent="addField(resource)">
+          <form v-if="editable" class="mt-2 flex flex-wrap items-center gap-2" @submit.prevent="addField(resource)">
             <input :value="draft[indexOf(resource)]?.name ?? ''" class="input w-44 font-mono" placeholder="add a field by hand"
                    aria-label="New field name" @input="draft[indexOf(resource)] = { name: ($event.target as HTMLInputElement).value, type: draft[indexOf(resource)]?.type ?? 'string' }" />
             <select :value="draft[indexOf(resource)]?.type ?? 'string'" class="input w-32" aria-label="New field type"
