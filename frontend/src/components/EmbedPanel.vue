@@ -13,6 +13,10 @@ const props = defineProps<{ app: AppDetail; editable: boolean }>();
 const emit = defineEmits<{ (event: "saved"): void }>();
 const toast = useToast();
 const route = useRoute();
+const assistantTabs = [
+  { key: "customer", label: "Customer Service" },
+  { key: "admin", label: "Admin Assistant" },
+] as const;
 
 const audience = ref<"customer" | "admin">(route.query.audience === "admin" ? "admin" : "customer");
 watch(audience, () => { confirming.value = ""; void load(); });
@@ -158,7 +162,14 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audi
 
 <template>
   <div class="space-y-6">
-    <label class="block max-w-sm"><span class="label">Assistant</span><select v-model="audience" class="input" :disabled="!!pending || loading"><option value="customer">Customer service - visitor/member</option><option value="admin">Admin assistant - owner/admin</option></select></label>
+    <nav class="segmented" role="tablist" aria-label="Embed assistant">
+      <button v-for="tab in assistantTabs" :id="`embed-assistant-${tab.key}`" :key="tab.key" type="button"
+              role="tab" class="segmented-item" :aria-selected="audience === tab.key"
+              :aria-controls="`embed-assistant-panel-${tab.key}`" :disabled="!!pending || loading"
+              @click="audience = tab.key">{{ tab.label }}</button>
+    </nav>
+    <div :id="`embed-assistant-panel-${audience}`" role="tabpanel" :aria-labelledby="`embed-assistant-${audience}`"
+         :aria-busy="loading" class="space-y-6">
     <div class="card card-pad flex flex-wrap items-start justify-between gap-4">
       <div>
         <h2 class="section-title">AI model for this Embed</h2>
@@ -307,5 +318,6 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audi
     </section>
 
     <CustomApiPanel v-if="editingEndpoints && editable" :app="app" :editable="editable" @saved="endpointsSaved" />
+    </div>
   </div>
 </template>
