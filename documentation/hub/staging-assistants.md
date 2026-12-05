@@ -59,15 +59,19 @@ new admin widgets and data actions start disabled.
 
 ## Setup
 
-1. In **Endpoints**, configure customer access as before. Add **Additional API
-   sources** only when the application uses different API addresses.
-2. Enable **Admin assistant authentication** and configure the identity endpoint,
-   role response path and accepted roles. Choose an authentication source if the
-   identity endpoint belongs to another API.
-3. Select **Customer only**, **Admin only** or **Customer and admin** for each
-   resource. Choose its API source. Add the HTTP method and input parameters of
-   action endpoints. The Send probe only sends GET requests; it cannot execute a
-   mutation while configuring the application.
+1. In **Endpoints** or **Embed**, open **Customer Service** or **Admin Assistant**.
+   Each tab has three steps: API connection, access, and endpoints. Use the main
+   application API, an existing source, or enter another API URL.
+2. Customer Service offers public access, a member token, or API login, and only
+   GET endpoints. Admin Assistant requires token/API login, an identity endpoint,
+   role response path and accepted roles (for example `owner, admin`).
+3. Add endpoints in the assistant's own tab; their audience and selected API
+   source are assigned automatically. Save each assistant separately. Unsaved
+   drafts survive switching assistant tabs. Existing shared resources remain
+   available under **resource lama dipakai bersama**; **Editor lanjutan** retains
+   the combined editor for shared resources and per-resource source overrides.
+   For a new API URL, save before using Send. The Send probe only sends GET
+   requests; it cannot execute a mutation while configuring the application.
 4. In **Embed**, select the assistant. Save its separate instructions, allowed
    skills/tools and permitted website origins. Admin data actions start disabled;
    enable them deliberately when ready. Both assistants inherit the application's

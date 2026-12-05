@@ -4,10 +4,12 @@ import { useRoute } from "vue-router";
 
 import CodeBlock from "@/components/CodeBlock.vue";
 import CustomApiPanel from "@/components/CustomApiPanel.vue";
+import AssistantApiManager from "@/components/AssistantApiManager.vue";
 import ToggleSwitch from "@/components/ToggleSwitch.vue";
 import { hub, type AppDetail, type EmbedUser, type EmbedWidget, type ToolSwitchRow } from "@/services/hub";
 import { useToast } from "@/stores/toast";
 import { dateTime, errorMessage, timeAgo } from "@/utils/format";
+import { fromSpec } from "@/utils/customApiSpec";
 
 const props = defineProps<{ app: AppDetail; editable: boolean }>();
 const emit = defineEmits<{ (event: "saved"): void }>();
@@ -34,6 +36,7 @@ const toolRows = ref<ToolSwitchRow[]>([]);
 const toolMode = ref<"all" | "some">("all");
 const picked = ref<string[]>([]);
 const editingEndpoints = ref(false);
+const apiBusy = ref(false);
 
 function fill(value: EmbedWidget) {
   widget.value = value;
@@ -49,11 +52,16 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const [value, tools] = await Promise.all([hub.embed(props.app.id, target), hub.toolSwitches(props.app.id)]);
+    const [value, tools, definitions] = await Promise.all([hub.embed(props.app.id, target), hub.toolSwitches(props.app.id), hub.tools()]);
     const members = props.editable ? await hub.embedUsers(props.app.id, target) : [];
     if (target !== audience.value) return;
     fill(value);
-    toolRows.value = tools.tools.filter((row) => (target === "admin" || !row.write) && row.kind !== "memory");
+    const moduleFor = new Map(definitions.filter(tool => tool.connector_id === props.app.id).map(tool => [tool.id, tool.module_key]));
+    const resources = new Map(fromSpec(props.app.custom_spec).resources.map(resource => [resource.key, resource.audience || "both"]));
+    toolRows.value = tools.tools.filter(row => {
+      const audience = row.tool_id ? resources.get(moduleFor.get(row.tool_id) || "") || "both" : "both";
+      return (target === "admin" || !row.write) && row.kind !== "memory" && (audience === "both" || audience === target);
+    });
     users.value = members;
   } catch (exc) {
     error.value = errorMessage(exc);
@@ -132,6 +140,11 @@ function toggle(name: string, on: boolean) {
   picked.value = on ? [...new Set([...picked.value, name])] : picked.value.filter((item) => item !== name);
 }
 
+function focusApi() {
+  if (props.app.connector_type !== "custom_api") { editingEndpoints.value = true; return; }
+  document.getElementById(`assistant-api-${audience.value}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 async function endpointsSaved() {
   emit("saved");
   await load();
@@ -165,11 +178,12 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audi
     <nav class="segmented" role="tablist" aria-label="Embed assistant">
       <button v-for="tab in assistantTabs" :id="`embed-assistant-${tab.key}`" :key="tab.key" type="button"
               role="tab" class="segmented-item" :aria-selected="audience === tab.key"
-              :aria-controls="`embed-assistant-panel-${tab.key}`" :disabled="!!pending || loading"
+              :aria-controls="`embed-assistant-panel-${tab.key}`" :disabled="!!pending || loading || apiBusy"
               @click="audience = tab.key">{{ tab.label }}</button>
     </nav>
     <div :id="`embed-assistant-panel-${audience}`" role="tabpanel" :aria-labelledby="`embed-assistant-${audience}`"
          :aria-busy="loading" class="space-y-6">
+    <KeepAlive><AssistantApiManager v-if="app.connector_type === 'custom_api'" :key="audience" :app="app" :editable="editable" :audience="audience" @saved="endpointsSaved" @advanced="editingEndpoints = true" @busy="apiBusy = $event" /></KeepAlive>
     <div class="card card-pad flex flex-wrap items-start justify-between gap-4">
       <div>
         <h2 class="section-title">AI model for this Embed</h2>
@@ -191,7 +205,7 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audi
                 <AppIcon v-if="step.done" name="check" :size="12" /><template v-else>{{ index + 1 }}</template></span>
               <span :class="step.done ? 'text-subtle line-through' : ''">{{ step.text }}</span>
               <button v-if="!step.done && step.action === 'endpoints' && editable" type="button" class="btn-ghost btn-sm ml-auto"
-                      @click="editingEndpoints = true">Open</button>
+                      @click="focusApi">Buka pengaturan API</button>
             </li>
           </ol>
         </div>
@@ -216,20 +230,21 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audi
             <label class="flex items-center gap-3 sm:col-span-2"><ToggleSwitch v-model="form.enabled" label="Embedded chat on" />
               Embedded chat on</label>
             <label class="sm:col-span-2"><span class="label">Instructions for this assistant</span><textarea v-model="form.instructions" class="input" rows="4" maxlength="4000" /></label>
-            <label class="flex items-center gap-2 sm:col-span-2"><input v-model="form.allSkills" type="checkbox" /> Allow every available skill</label>
-            <label v-if="!form.allSkills" class="sm:col-span-2"><span class="label">Allowed skill keys (one per line)</span><textarea v-model="form.skills" class="input font-mono" rows="3" placeholder="data_overview" /><span class="hint">An empty list disables skills for this assistant.</span></label>
             <label v-if="audience === 'admin'" class="flex items-center gap-3 sm:col-span-2"><ToggleSwitch v-model="form.allow_actions" label="Enable confirmed data actions" /> Enable confirmed data actions (POST, PUT, PATCH, DELETE)</label>
             <label><span class="label">Title</span><input v-model="form.title" class="input" maxlength="80" /></label>
-            <label><span class="label">Colour</span>
-              <span class="flex gap-2"><input v-model="form.accent" type="color" class="h-10 w-12 rounded border border-line" aria-label="Colour picker" />
-                <input v-model="form.accent" class="input font-mono" maxlength="7" /></span></label>
-            <label><span class="label">Button side</span>
-              <select v-model="form.position" class="input"><option value="right">Right</option><option value="left">Left</option></select></label>
-            <label v-if="!widget?.ready.public_chat"><span class="label">Stay signed in (days)</span>
-              <input v-model.number="form.session_days" class="input" type="number" min="1" max="90" /></label>
             <label class="sm:col-span-2"><span class="label">Websites that may show it</span>
               <textarea v-model="form.origins" class="input font-mono text-xs" rows="3" placeholder="https://www.example.com" />
               <span class="hint">One per line, scheme and host only. Browsers refuse to show the chat on any other site.</span></label>
+            <details class="sm:col-span-2 rounded-lg border border-line p-3">
+              <summary class="cursor-pointer text-sm font-medium">Skill, tampilan, dan sesi (lanjutan)</summary>
+              <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                <label class="flex items-center gap-2 sm:col-span-2"><input v-model="form.allSkills" type="checkbox" /> Gunakan semua skill yang tersedia</label>
+                <label v-if="!form.allSkills" class="sm:col-span-2"><span class="label">Skill yang diizinkan (satu key per baris)</span><textarea v-model="form.skills" class="input font-mono" rows="3" placeholder="data_overview" /><span class="hint">Daftar kosong menonaktifkan skill untuk asisten ini.</span></label>
+                <label><span class="label">Warna</span><span class="flex gap-2"><input v-model="form.accent" type="color" class="h-10 w-12 rounded border border-line" aria-label="Colour picker" /><input v-model="form.accent" class="input font-mono" maxlength="7" /></span></label>
+                <label><span class="label">Posisi tombol</span><select v-model="form.position" class="input"><option value="right">Kanan</option><option value="left">Kiri</option></select></label>
+                <label v-if="!widget?.ready.public_chat"><span class="label">Durasi sesi (hari)</span><input v-model.number="form.session_days" class="input" type="number" min="1" max="90" /></label>
+              </div>
+            </details>
           </fieldset>
           <p v-if="error" role="alert" class="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{{ error }}</p>
           <div v-if="editable" class="flex justify-end border-t border-line pt-4">
@@ -237,16 +252,17 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audi
           </div>
         </form>
 
-        <div v-if="widget" class="card card-pad space-y-4">
+        <details v-if="widget" class="card card-pad space-y-4">
+          <summary class="cursor-pointer text-sm font-semibold">Batasi tools asisten ini (lanjutan)</summary>
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 class="section-title">What the chat may use</h2>
+              <h2 class="section-title">Tools yang boleh dipakai asisten ini</h2>
               <p class="text-sm text-subtle">Each endpoint is a tool. Choose which ones this chat may call; the others stay
                 available to your own AI clients.</p>
             </div>
             <button v-if="editable" type="button" class="btn-secondary btn-sm" @click="editingEndpoints = !editingEndpoints">
               <AppIcon :name="editingEndpoints ? 'x' : 'plus'" :size="14" />
-              {{ editingEndpoints ? "Close endpoints" : "Register or edit endpoints" }}</button>
+              {{ editingEndpoints ? "Tutup editor lanjutan" : "Editor endpoint gabungan" }}</button>
           </div>
 
           <fieldset :disabled="!editable || !!pending" class="space-y-3">
@@ -277,7 +293,7 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audi
             <button type="button" class="btn-primary" :disabled="!!pending || !toolsChanged" @click="saveTools">
               <span v-if="pending === 'tools'" class="spinner" /> Save tool choice</button>
           </div>
-        </div>
+        </details>
 
         <div v-if="widget" class="card card-pad space-y-3">
           <h2 class="section-title">Add it to a website</h2>
@@ -317,7 +333,7 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audi
       </aside>
     </section>
 
-    <CustomApiPanel v-if="editingEndpoints && editable" :app="app" :editable="editable" @saved="endpointsSaved" />
+    <CustomApiPanel v-if="editingEndpoints && editable" :app="app" :editable="editable" advanced-only @saved="endpointsSaved" />
     </div>
   </div>
 </template>

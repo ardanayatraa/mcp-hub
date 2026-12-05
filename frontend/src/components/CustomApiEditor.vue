@@ -7,7 +7,7 @@ import { useToast } from "@/stores/toast";
 import { errorMessage } from "@/utils/format";
 import { emptyEndpoint, emptyResource, FIELD_TYPES, slug, type Endpoint, type Field, type Model, type Resource } from "@/utils/customApiSpec";
 
-const props = defineProps<{ model: Model; connectorId: string; editable: boolean; linkId?: string }>();
+const props = defineProps<{ model: Model; connectorId: string; editable: boolean; linkId?: string; defaultAudience?: "customer" | "admin"; defaultSource?: string }>();
 const emit = defineEmits<{ (event: "signIn"): void }>();
 const toast = useToast();
 
@@ -18,13 +18,18 @@ const slot = (resource: Resource, endpoint: Endpoint) => `${resource.key}/${endp
 
 function addResource() {
   const resource = emptyResource();
+  resource.audience = props.defaultAudience || "both";
+  resource.source = props.defaultSource || "";
   props.model.resources.push(resource);
 }
 function removeResource(index: number) { props.model.resources.splice(index, 1); }
 function addEndpoint(resource: Resource) { resource.endpoints.push(emptyEndpoint()); }
 function removeEndpoint(resource: Resource, index: number) { resource.endpoints.splice(index, 1); }
 function addField(resource: Resource) { resource.fields.push({ name: "", type: "string", nullable: false, maxLength: null }); }
-function nameResource(resource: Resource) { if (!resource.key || resource.key === slug(resource.name.slice(0, -1))) resource.key = slug(resource.name); }
+function nameResource(resource: Resource) {
+  const key = (name: string) => props.defaultAudience ? `${props.defaultAudience}_${slug(name)}`.slice(0, 40) : slug(name);
+  if (!resource.key || resource.key === key(resource.name.slice(0, -1))) resource.key = key(resource.name);
+}
 
 async function send(resource: Resource, endpoint: Endpoint) {
   if (endpoint.method !== "GET") return;
@@ -76,7 +81,7 @@ const statusTone = (status: number) => (status >= 200 && status < 300 ? "text-ok
         <button v-if="editable" type="button" class="btn-ghost btn-sm text-bad" @click="removeResource(index)">Remove resource</button>
       </header>
       <div class="space-y-5 p-4">
-        <CustomApiResourceAccess :model="model" :resource="resource" :editable="editable" />
+        <CustomApiResourceAccess v-if="!defaultAudience" :model="model" :resource="resource" :editable="editable" />
         <div class="grid gap-3 sm:grid-cols-3">
           <label><span class="label">Name</span><input v-model="resource.name" class="input" placeholder="Products" :disabled="!editable" @input="nameResource(resource)" /></label>
           <label><span class="label">Key</span><input v-model="resource.key" class="input font-mono" placeholder="products" :disabled="!editable" />
@@ -110,7 +115,7 @@ const statusTone = (status: number) => (status >= 200 && status < 300 ? "text-ok
 
           <article v-for="(endpoint, e) in resource.endpoints" :key="e" class="space-y-3 rounded-lg border border-line p-3">
             <div class="flex flex-wrap items-center gap-2">
-              <select v-model="endpoint.method" class="input w-28 font-mono" :disabled="!editable" aria-label="HTTP method"><option v-for="method in ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']" :key="method" :value="method">{{ method }}</option></select>
+              <select v-model="endpoint.method" class="input w-28 font-mono" :disabled="!editable" aria-label="HTTP method"><option v-for="method in defaultAudience === 'customer' ? ['GET'] : ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']" :key="method" :value="method">{{ method }}</option></select>
               <input v-model="endpoint.path" class="input min-w-[14rem] flex-1 font-mono" placeholder="/products/search" :disabled="!editable" aria-label="Path" />
               <button type="button" class="btn-primary btn-sm" :disabled="results[slot(resource, endpoint)]?.busy || endpoint.method !== 'GET'" @click="send(resource, endpoint)">
                 <span v-if="results[slot(resource, endpoint)]?.busy" class="spinner" /> Send</button>

@@ -6,14 +6,18 @@ import CustomApiAccess from "@/components/CustomApiAccess.vue";
 import CustomApiSources from "@/components/CustomApiSources.vue";
 import CustomApiSimple from "@/components/CustomApiSimple.vue";
 import CustomApiUserBar from "@/components/CustomApiUserBar.vue";
+import AssistantApiManager from "@/components/AssistantApiManager.vue";
 import { hub, type AppDetail } from "@/services/hub";
 import { useToast } from "@/stores/toast";
 import { errorMessage } from "@/utils/format";
 import { emptyResource, fromSpec, problems, toSpec, type Model } from "@/utils/customApiSpec";
 
-const props = defineProps<{ app: AppDetail; editable: boolean }>();
+const props = defineProps<{ app: AppDetail; editable: boolean; advancedOnly?: boolean }>();
 const emit = defineEmits<{ (event: "saved"): void }>();
 const toast = useToast();
+const assistant = ref<"customer" | "admin">("customer");
+const assistantBusy = ref(false);
+const advanced = ref(!!props.advancedOnly);
 
 const EXAMPLE = {
   resources: {
@@ -102,7 +106,19 @@ async function save() {
 </script>
 
 <template>
-  <section class="grid gap-6 xl:grid-cols-3">
+  <section v-if="!advancedOnly" v-show="!advanced" class="space-y-5">
+    <header class="flex flex-wrap items-center justify-between gap-3">
+      <nav class="segmented" role="tablist" aria-label="API assistant">
+        <button type="button" role="tab" class="segmented-item" :aria-selected="assistant === 'customer'" :disabled="assistantBusy" @click="assistant = 'customer'">Customer Service</button>
+        <button type="button" role="tab" class="segmented-item" :aria-selected="assistant === 'admin'" :disabled="assistantBusy" @click="assistant = 'admin'">Admin Assistant</button>
+      </nav>
+      <button type="button" class="btn-ghost btn-sm" :disabled="assistantBusy" @click="advanced = true">Editor lanjutan</button>
+    </header>
+    <KeepAlive><AssistantApiManager :key="assistant" :app="app" :editable="editable" :audience="assistant" @saved="emit('saved')" @advanced="advanced = true" @busy="assistantBusy = $event" /></KeepAlive>
+  </section>
+  <section v-if="advanced" class="space-y-4">
+    <button v-if="!advancedOnly" type="button" class="btn-secondary btn-sm" @click="advanced = false">Kembali ke pengelolaan asisten</button>
+    <section class="grid gap-6 xl:grid-cols-3">
     <form class="card card-pad space-y-4 xl:col-span-2" @submit.prevent="save">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -162,5 +178,6 @@ async function save() {
       </dl>
       <p class="text-xs text-subtle">Saving applies right away; nothing is redeployed.</p>
     </aside>
+    </section>
   </section>
 </template>

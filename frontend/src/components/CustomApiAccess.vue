@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import type { Model } from "@/utils/customApiSpec";
 
-const props = defineProps<{ model: Model; editable: boolean; publicApi: boolean }>();
+const props = defineProps<{ model: Model; editable: boolean; publicApi: boolean; compact?: boolean }>();
 const mode = computed({
   get: () => props.model.userAuth.enabled ? props.model.userAuth.mode : props.model.publicChat ? "public" : "",
   set: (value: string) => {
@@ -29,7 +29,7 @@ const mode = computed({
     <p v-else class="text-sm text-subtle">Pilih Public API untuk chat tanpa login, atau atur cara setiap pengguna masuk ke akunnya.</p>
     <p v-if="!publicApi" class="text-xs text-subtle">Mode Public API memerlukan koneksi API tanpa credential. Koneksi ini memakai credential; pilih login pengguna atau token.</p>
     <div v-if="model.userAuth.enabled" class="grid gap-3 sm:grid-cols-2">
-      <label><span class="label">Authentication API source</span><select v-model="model.userAuth.source" class="input" :disabled="!editable"><option value="">Main connection API</option><option v-for="source in model.sources.filter(item => item.auth === 'user_token')" :key="source.key" :value="source.key">{{ source.key }}</option></select></label>
+      <label v-if="!compact"><span class="label">Authentication API source</span><select v-model="model.userAuth.source" class="input" :disabled="!editable"><option value="">Main connection API</option><option v-for="source in model.sources.filter(item => item.auth === 'user_token')" :key="source.key" :value="source.key">{{ source.key }}</option></select></label>
       <template v-if="mode === 'form'">
         <label><span class="label">Login path</span><input v-model="model.userAuth.login_path" class="input font-mono" :disabled="!editable" /></label>
         <label><span class="label">Login fields</span><input v-model="model.userAuth.fields" class="input font-mono" placeholder="email, password" :disabled="!editable" />

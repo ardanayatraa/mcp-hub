@@ -6,7 +6,7 @@ import { hub, type CustomApiProbe } from "@/services/hub";
 import { errorMessage } from "@/utils/format";
 import { emptyEndpoint, FIELD_TYPES, slug, type Field, type Model, type Resource } from "@/utils/customApiSpec";
 
-const props = defineProps<{ model: Model; connectorId: string; editable: boolean; linkId?: string }>();
+const props = defineProps<{ model: Model; connectorId: string; editable: boolean; linkId?: string; defaultAudience?: "customer" | "admin"; defaultSource?: string }>();
 const emit = defineEmits<{ (event: "advanced"): void; (event: "signIn"): void }>();
 
 type Probe = CustomApiProbe & { error?: string; busy?: boolean };
@@ -23,13 +23,15 @@ const indexOf = (resource: Resource) => props.model.resources.indexOf(resource);
 function add() {
   const endpoint = emptyEndpoint();
   endpoint.name = "get";
-  props.model.resources.push({ key: "", name: "", description: "", alias: "", source: "", audience: "both", fields: [], endpoints: [endpoint] });
+  props.model.resources.push({ key: "", name: "", description: "", alias: "", source: props.defaultSource || "", audience: props.defaultAudience || "both",
+    fields: props.defaultAudience ? [{ name: "id", type: "integer", nullable: false, maxLength: null }] : [], endpoints: [endpoint] });
 }
 
 function rename(resource: Resource) {
   // The key follows the name until it has been set by hand.
-  if (!resource.key || resource.key === slug(resource.name.slice(0, -1)) || resource.key === slug(resource.name.slice(0, -2))) {
-    resource.key = slug(resource.name);
+  const key = (name: string) => props.defaultAudience ? `${props.defaultAudience}_${slug(name)}`.slice(0, 40) : slug(name);
+  if (!resource.key || resource.key === key(resource.name.slice(0, -1)) || resource.key === key(resource.name.slice(0, -2))) {
+    resource.key = key(resource.name);
   }
 }
 
@@ -112,14 +114,14 @@ const tone = (status: number) => (status >= 200 && status < 300 ? "text-ok" : "t
         <div class="flex flex-wrap items-center gap-2">
           <input v-model="resource.name" class="input w-44 font-medium" placeholder="Name, e.g. My orders" :disabled="!editable"
                  aria-label="Endpoint name" @input="rename(resource)" />
-          <select v-model="resource.endpoints[0].method" class="input w-28 font-mono" :disabled="!editable" aria-label="HTTP method"><option v-for="method in ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']" :key="method" :value="method">{{ method }}</option></select>
+          <select v-model="resource.endpoints[0].method" class="input w-28 font-mono" :disabled="!editable" aria-label="HTTP method"><option v-for="method in defaultAudience === 'customer' ? ['GET'] : ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']" :key="method" :value="method">{{ method }}</option></select>
           <input v-model="resource.endpoints[0].path" class="input min-w-[12rem] flex-1 font-mono" placeholder="/api/pesanan" :disabled="!editable" aria-label="Address" />
           <button type="button" class="btn-primary btn-sm" :disabled="resource.endpoints[0].method !== 'GET' || probes[indexOf(resource)]?.busy || !resource.endpoints[0].path.startsWith('/')" @click="send(resource)">
             <span v-if="probes[indexOf(resource)]?.busy" class="spinner" /> Send</button>
           <button v-if="editable" type="button" class="btn-ghost btn-sm text-bad" aria-label="Remove endpoint" @click="model.resources.splice(indexOf(resource), 1)">✕</button>
         </div>
 
-        <CustomApiResourceAccess :model="model" :resource="resource" :editable="editable" />
+        <CustomApiResourceAccess v-if="!defaultAudience" :model="model" :resource="resource" :editable="editable" />
         <p v-if="resource.endpoints[0].method !== 'GET'" class="text-xs text-subtle">Action parameters become the request body. Review and confirm actions in the admin chat. Send only probes GET requests.</p>
         <input v-model="resource.endpoints[0].description" class="input" placeholder="What does it return? e.g. The signed-in user's orders" :disabled="!editable" aria-label="Description" />
 
