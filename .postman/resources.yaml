@@ -1,0 +1,7 @@
+localResources:
+  collections:
+    - ../postman/collections/embed-assistants
+  specs:
+    - ../postman/specs/embed-assistants.yaml
+workspace:
+  id: ''

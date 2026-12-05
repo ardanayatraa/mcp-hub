@@ -1,0 +1,21 @@
+$kind: http-request
+name: Cancel without writing
+order: 10000
+url: '{{baseUrl}}/api/embed/v1/w/{{adminId}}/actions/{{cancelId}}'
+method: POST
+headers:
+- key: Authorization
+  value: Bearer {{adminSession}}
+- key: Content-Type
+  value: application/json
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Cancelled", () => pm.expect(pm.response.json().data.status).to.eql("cancelled"));'
+body:
+  type: json
+  content: '{"decision": "cancel"}'

@@ -21,6 +21,8 @@ class Caller:
     application: Application
     connector: Connector | None
     profile: McpAccessProfile | None = None
+    audience: str | None = None
+    allowed_skills: list[str] | None = None
 
     @property
     def actor_ref(self) -> str:
@@ -35,6 +37,10 @@ class Caller:
         return (allowed is None or tool_name in allowed) and (self.profile is None or tool_name in (self.profile.tools or []))
 
     def allows_module(self, module_key: str) -> bool:
+        if self.audience and self.connector:
+            resource = ((self.connector.custom_spec or {}).get("resources") or {}).get(module_key, {})
+            if resource.get("audience", "both") not in {"both", self.audience}:
+                return False
         return self.profile is None or module_key in (self.profile.modules or [])
 
 

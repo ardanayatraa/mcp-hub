@@ -77,6 +77,8 @@ class Route:
     workflow: str = "direct"
     result_path: str | None = None
     headers: dict = field(default_factory=dict)
+    user_token_context: bool = False
+    allow_empty_receipt: bool = False
 
     @classmethod
     def of(cls, route: dict, mapping: RestToolMapping | None = None, *, timeout_ms: int = 5000) -> "Route":
@@ -92,6 +94,8 @@ class Route:
             workflow=route.get("workflow", "direct"),
             result_path=route.get("result_path"),
             headers=route.get("headers") or {},
+            user_token_context=route.get("user_token_context") is True,
+            allow_empty_receipt=route.get("allow_empty_receipt") is True,
         )
 
 
@@ -144,17 +148,23 @@ def record_outcome(connector: Connector, settings: Settings, error: HubError | N
 
 async def call_source(source: Source, route: Route, arguments: dict, delegation: dict | None, settings: Settings, *,
                       trace_id: str, write: bool = False, timeout_ms: int | None = None) -> tuple[int, bytes]:
-    base_url = source.connector.base_url
+    api_source = (source.module.manifest_json or {}).get("api_source")
+    base_url = api_source["base_url"] if api_source else source.connector.base_url
     path, remaining = render_path(route.path_template, arguments)
     url = join_url(base_url, path)
     if urlsplit(url).netloc != urlsplit(base_url).netloc:
         raise HubError("SSRF_BLOCKED", "Resolved URL escaped the connector origin", 422)
-    if user_credential.signs_in_users(source.connector):
+    if ((api_source and api_source["auth"] == "user_token") or route.user_token_context
+            or (not api_source and user_credential.signs_in_users(source.connector))
+            or (not api_source and user_credential.current() and (source.connector.custom_spec or {}).get("admin_auth"))):
         # Read as the signed-in user: the app's own permissions decide what comes back.
         user_token = user_credential.current()
         if not user_token:
             raise HubError("SIGN_IN_REQUIRED", "This app answers signed-in users only. Sign in to it in its chat.", 401)
         credential = {"Authorization": f"Bearer {user_token}"}
+    elif api_source:
+        # Credentials for the primary connection never travel to an additional origin.
+        credential = {}
     else:
         credential = auth_headers(source.connector.auth_type, source.api_secret,
                                   (source.connector.custom_spec or {}).get("auth_header"))
@@ -170,7 +180,7 @@ async def call_source(source: Source, route: Route, arguments: dict, delegation:
         ).hexdigest()
 
     def headers() -> dict[str, str]:
-        if delegation is None:
+        if delegation is None or api_source:
             return base_headers
         # A fresh assertion per attempt: its jti lets the application refuse any replay.
         return {**base_headers, "X-Hub-Assertion": sign_payload(source.delegation_secret, {
@@ -182,7 +192,8 @@ async def call_source(source: Source, route: Route, arguments: dict, delegation:
         params=remaining if in_query else None, json_body=None if in_query else remaining,
         timeout_ms=min(route.timeout_ms, timeout_ms) if timeout_ms else route.timeout_ms,
         max_bytes=min(route.max_payload_bytes, settings.max_payload_bytes),
-        tls_verify=source.connector.tls_verify, retries=2 if route.method == "GET" else 0, write=write)
+        tls_verify=source.connector.tls_verify, retries=2 if route.method == "GET" else 0, write=write,
+        allow_empty_response=route.allow_empty_receipt)
     return status, raw
 
 
@@ -316,13 +327,13 @@ def parse_rows(status: int, raw: bytes, route: Route, *, max_rows: int) -> tuple
         document = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise HubError("SCHEMA_MISMATCH", "Upstream response was not valid JSON", 502) from exc
-    if route.result_path is not None:
-        rows, meta = _plain_rows(document, route.result_path, max_rows)
-        return fit_rows(rows, route.output_schema), meta
     if isinstance(document, dict) and document.get("success") is False:
         error = document.get("error") if isinstance(document.get("error"), dict) else {}
         code = error.get("code") if error.get("code") in SAFE_UPSTREAM_CODES else "UPSTREAM_ERROR"
         raise HubError(code, "The connected application rejected the request", 422)
+    if route.result_path is not None:
+        rows, meta = _plain_rows(document, route.result_path, max_rows)
+        return fit_rows(rows, route.output_schema), meta
     if not isinstance(document, dict) or "data" not in document:
         raise HubError("SCHEMA_MISMATCH", "Upstream response must use the reviewed JSON envelope", 502)
     data = document.get("data")
@@ -457,8 +468,8 @@ async def report_pipeline(db: Session, *, module: ModuleDefinition, route: Route
 async def write_pipeline(*, route: Route, operation: str, allow_fields: list[str], output_schema: dict,
                          arguments: dict, fetch: Fetch, tenant_id: str, trace_id: str) -> dict:
     status, raw = await fetch(arguments)
-    rows, meta = parse_rows(status, raw, route, max_rows=50)
-    kept, _ = apply_tenant(rows, {}, route.tenant_field, tenant_id)
+    rows, meta = ([{}], {}) if status == 204 and route.allow_empty_receipt else parse_rows(status, raw, route, max_rows=50)
+    kept = rows if route.user_token_context else apply_tenant(rows, {}, route.tenant_field, tenant_id)[0]
     if len(kept) != len(rows):
         raise HubError("SCHEMA_MISMATCH", "The application's receipt does not match the user context", 502)
     receipt = guard_receipt(kept, allow_fields)
@@ -527,7 +538,9 @@ async def execute_tool(db: Session, *, tool: ToolDefinition, arguments: dict, ac
         raise HubError("VALIDATION_FAILED", "This mapping is not an approved read-only query", 422)
     source = load_source(db, connector, application, module, settings)
     delegation = delegation_from_header(delegation_header, source.delegation_secret, application.key)
-    if route.requires_user_context and delegation is None:
+    token_authorized = (route.user_token_context and connector.connector_type == "custom_api"
+                        and bool(user_credential.current()))
+    if route.requires_user_context and delegation is None and not token_authorized:
         raise HubError("PERMISSION_DENIED", NO_SIGNED_IN_USER, 403)
     tenant_id = delegation["tenant_id"] if delegation else None
     fetch = live_fetch(source, route, delegation, settings, trace_id, write=tool.template in WRITE_TEMPLATES)

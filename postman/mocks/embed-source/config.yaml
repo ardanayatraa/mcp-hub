@@ -1,0 +1,12 @@
+version: 1
+id: 7ba50686-9567-474c-9771-1e0f755c8a30
+name: embed-source
+slug: embed-source
+protocol: http
+port: 4500
+scenarios:
+  - name: default
+    path: ./default.js
+    default: true
+
+interceptRequests: true

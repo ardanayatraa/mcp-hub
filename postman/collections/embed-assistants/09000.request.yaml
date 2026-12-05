@@ -1,0 +1,21 @@
+$kind: http-request
+name: Replaying confirmation is refused
+order: 9000
+url: '{{baseUrl}}/api/embed/v1/w/{{adminId}}/actions/{{actionId}}'
+method: POST
+headers:
+- key: Authorization
+  value: Bearer {{adminSession}}
+- key: Content-Type
+  value: application/json
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 409", () => pm.response.to.have.status(409));
+
+    '
+body:
+  type: json
+  content: '{"decision": "confirm"}'

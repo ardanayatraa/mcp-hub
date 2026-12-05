@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive } from "vue";
 
+import CustomApiResourceAccess from "@/components/CustomApiResourceAccess.vue";
 import { hub, type CustomApiProbe } from "@/services/hub";
 import { errorMessage } from "@/utils/format";
 import { emptyEndpoint, FIELD_TYPES, slug, type Field, type Model, type Resource } from "@/utils/customApiSpec";
@@ -22,7 +23,7 @@ const indexOf = (resource: Resource) => props.model.resources.indexOf(resource);
 function add() {
   const endpoint = emptyEndpoint();
   endpoint.name = "get";
-  props.model.resources.push({ key: "", name: "", description: "", alias: "", fields: [], endpoints: [endpoint] });
+  props.model.resources.push({ key: "", name: "", description: "", alias: "", source: "", audience: "both", fields: [], endpoints: [endpoint] });
 }
 
 function rename(resource: Resource) {
@@ -33,6 +34,7 @@ function rename(resource: Resource) {
 }
 
 async function send(resource: Resource) {
+  if (resource.endpoints[0].method !== "GET") return;
   const at = indexOf(resource);
   const endpoint = resource.endpoints[0];
   probes[at] = { status: 0, elapsed_ms: 0, json: false, needs_user_sign_in: false, busy: true };
@@ -48,7 +50,7 @@ async function send(resource: Resource) {
       }
     }
     const found = await hub.probeCustomApi(props.connectorId, {
-      path: endpoint.path.trim(), params, headers, ...(props.linkId ? { link_id: props.linkId } : {}),
+      path: endpoint.path.trim(), params, headers, ...(resource.source ? { source: resource.source } : {}), ...(props.linkId ? { link_id: props.linkId } : {}),
     });
     probes[at] = { ...found, busy: false };
     if (found.fields && Object.keys(found.fields).length) {
@@ -110,13 +112,15 @@ const tone = (status: number) => (status >= 200 && status < 300 ? "text-ok" : "t
         <div class="flex flex-wrap items-center gap-2">
           <input v-model="resource.name" class="input w-44 font-medium" placeholder="Name, e.g. My orders" :disabled="!editable"
                  aria-label="Endpoint name" @input="rename(resource)" />
-          <span class="badge-neutral font-mono">GET</span>
+          <select v-model="resource.endpoints[0].method" class="input w-28 font-mono" :disabled="!editable" aria-label="HTTP method"><option v-for="method in ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']" :key="method" :value="method">{{ method }}</option></select>
           <input v-model="resource.endpoints[0].path" class="input min-w-[12rem] flex-1 font-mono" placeholder="/api/pesanan" :disabled="!editable" aria-label="Address" />
-          <button type="button" class="btn-primary btn-sm" :disabled="probes[indexOf(resource)]?.busy || !resource.endpoints[0].path.startsWith('/')" @click="send(resource)">
+          <button type="button" class="btn-primary btn-sm" :disabled="resource.endpoints[0].method !== 'GET' || probes[indexOf(resource)]?.busy || !resource.endpoints[0].path.startsWith('/')" @click="send(resource)">
             <span v-if="probes[indexOf(resource)]?.busy" class="spinner" /> Send</button>
           <button v-if="editable" type="button" class="btn-ghost btn-sm text-bad" aria-label="Remove endpoint" @click="model.resources.splice(indexOf(resource), 1)">✕</button>
         </div>
 
+        <CustomApiResourceAccess :model="model" :resource="resource" :editable="editable" />
+        <p v-if="resource.endpoints[0].method !== 'GET'" class="text-xs text-subtle">Action parameters become the request body. Review and confirm actions in the admin chat. Send only probes GET requests.</p>
         <input v-model="resource.endpoints[0].description" class="input" placeholder="What does it return? e.g. The signed-in user's orders" :disabled="!editable" aria-label="Description" />
 
         <template v-if="probes[indexOf(resource)] && !probes[indexOf(resource)].busy">

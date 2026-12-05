@@ -37,7 +37,7 @@ from app.persistence.models import (
     ServiceIdentity,
 )
 from app.security.audit import record_audit
-from app.security.clients import READ_SCOPE, Caller
+from app.security.clients import READ_SCOPE, WRITE_SCOPE, Caller
 from app.security.crypto import decrypt_secret, encrypt_secret
 
 SESSION_PREFIX = "es_"
@@ -126,7 +126,8 @@ def guest_session(widget: EmbedWidget, settings: Settings, existing: str | None 
 def guest_caller(application: Application, connector: Connector, widget: EmbedWidget, claims: dict) -> GuestCaller:
     identity = ServiceIdentity(id="embed-public", name="Public embedded chat", token_hash="", app_id=application.id,
                                scopes=[READ_SCOPE], allowed_tools=widget.allowed_tools)
-    return GuestCaller(identity, application, connector, visitor=claims["visitor"])
+    return GuestCaller(identity, application, connector, audience="customer", allowed_skills=widget.allowed_skills,
+                       visitor=claims["visitor"])
 
 
 def guest_subject(widget: EmbedWidget, client: str, settings: Settings) -> str:
@@ -167,15 +168,47 @@ def _origin(value, settings: Settings) -> str:
 
 # ---- widgets (admin) ------------------------------------------------------------------------------
 
-def widget_for(db: Session, application: Application) -> EmbedWidget | None:
-    return db.scalar(select(EmbedWidget).where(EmbedWidget.app_id == application.id))
+def audience_value(value: str) -> str:
+    if value not in {"customer", "admin"}:
+        raise HubError("VALIDATION_FAILED", "Audience must be customer or admin", 422)
+    return value
 
 
-def ensure_widget(db: Session, application: Application) -> EmbedWidget:
-    widget = widget_for(db, application)
+def auth_for(widget: EmbedWidget, connector: Connector) -> dict:
+    return (connector.custom_spec or {}).get("admin_auth" if widget.audience == "admin" else "user_auth") or {}
+
+
+def _auth_url(connector: Connector, auth: dict, path: str) -> str:
+    key = auth.get("source")
+    source = ((connector.custom_spec or {}).get("sources") or {}).get(key) if isinstance(key, str) else None
+    if key and (source is None or source.get("auth") != "user_token"):
+        raise HubError("PERMISSION_DENIED", "The authentication API source is not configured", 403)
+    return join_url(source["base_url"] if source else connector.base_url, path)
+
+
+def is_public(widget: EmbedWidget, connector: Connector) -> bool:
+    return widget.audience == "customer" and public_chat(connector)
+
+
+def access_configured(widget: EmbedWidget, connector: Connector | None) -> bool:
+    if connector is None:
+        return False
+    if widget.audience == "admin":
+        auth = auth_for(widget, connector)
+        return bool(auth.get("me_path") and auth.get("role_path") and auth.get("admin_roles"))
+    return signs_in_users(connector) or public_chat(connector)
+
+
+def widget_for(db: Session, application: Application, audience: str = "customer") -> EmbedWidget | None:
+    return db.scalar(select(EmbedWidget).where(EmbedWidget.app_id == application.id,
+                                              EmbedWidget.audience == audience_value(audience)))
+
+
+def ensure_widget(db: Session, application: Application, audience: str = "customer") -> EmbedWidget:
+    widget = widget_for(db, application, audience)
     if widget is None:
-        widget = EmbedWidget(id=new_id(), app_id=application.id, public_id=_new_public_id(), enabled=False,
-                             allowed_origins=[], title=application.name[:80])
+        widget = EmbedWidget(id=new_id(), app_id=application.id, audience=audience, public_id=_new_public_id(), enabled=False,
+                             allowed_origins=[], title=(application.name + (" · Admin" if audience == "admin" else ""))[:80])
         db.add(widget)
         db.flush()
     return widget
@@ -196,11 +229,13 @@ def widget_view(db: Session, widget: EmbedWidget, application: Application, conn
     script = f"{base}/api/embed/v1/embed.js"
     return {
         "public_id": widget.public_id, "enabled": widget.enabled, "allowed_origins": list(widget.allowed_origins or []),
+        "audience": widget.audience, "instructions": widget.instructions, "allowed_skills": widget.allowed_skills,
+        "allow_actions": widget.allow_actions,
         "title": widget.title, "accent": widget.accent, "position": widget.position, "session_days": widget.session_days,
         "page_url": f"{base}/api/embed/v1/w/{widget.public_id}",
         "snippet": f'<script src="{script}" data-widget="{widget.public_id}" async></script>',
-        "ready": {"user_sign_in": signs_in_users(connector), "public_chat": public_chat(connector),
-                  "access_configured": signs_in_users(connector) or public_chat(connector), "chat_enabled": bool(chat and chat.enabled),
+        "ready": {"user_sign_in": bool(connector and auth_for(widget, connector)), "public_chat": bool(connector and is_public(widget, connector)),
+                  "access_configured": access_configured(widget, connector), "chat_enabled": bool(chat and chat.enabled),
                   "app_active": bool(connector and connector.status == "active")},
         "signed_in_users": len(_active_links(db, widget)),
         "allowed_tools": widget.allowed_tools,
@@ -212,9 +247,28 @@ def update_widget(db: Session, admin: AdminUser, widget: EmbedWidget, applicatio
                   connector: Connector | None, payload, settings: Settings) -> None:
     if not isinstance(payload, dict):
         raise HubError("VALIDATION_FAILED", "Request body must be an object", 422)
-    unknown = set(payload) - {"enabled", "allowed_origins", "title", "accent", "position", "session_days", "allowed_tools"}
+    unknown = set(payload) - {"enabled", "allowed_origins", "title", "accent", "position", "session_days", "allowed_tools",
+                              "instructions", "allowed_skills", "allow_actions"}
     if unknown:
         raise HubError("VALIDATION_FAILED", f"Unknown setting: {sorted(unknown)[0]}", 422)
+    if "instructions" in payload:
+        value = payload["instructions"]
+        if not isinstance(value, str) or len(value) > 4000:
+            raise HubError("VALIDATION_FAILED", "Assistant instructions must be at most 4000 characters", 422)
+        from app.privacy.pii_inspector import tree_contains_pii
+        if tree_contains_pii(value):
+            raise HubError("PII_DETECTED", "Assistant instructions contain personal data or a credential", 422)
+        widget.instructions = value.strip()
+    if "allowed_skills" in payload:
+        value = payload["allowed_skills"]
+        if value is not None and (not isinstance(value, list) or len(value) > 100
+                                  or not all(isinstance(key, str) and re.fullmatch(r"[a-z][a-z0-9_]{1,63}", key) for key in value)):
+            raise HubError("VALIDATION_FAILED", "Allowed skills must list skill keys or be null", 422)
+        widget.allowed_skills = None if value is None else sorted(set(value))
+    if "allow_actions" in payload:
+        if type(payload["allow_actions"]) is not bool or (payload["allow_actions"] and widget.audience != "admin"):
+            raise HubError("VALIDATION_FAILED", "Only the admin assistant may enable actions", 422)
+        widget.allow_actions = payload["allow_actions"]
     if "allowed_origins" in payload:
         origins = payload["allowed_origins"]
         if not isinstance(origins, list) or len(origins) > MAX_ORIGINS:
@@ -247,8 +301,9 @@ def update_widget(db: Session, admin: AdminUser, widget: EmbedWidget, applicatio
     if "enabled" in payload:
         if type(payload["enabled"]) is not bool:
             raise HubError("VALIDATION_FAILED", "enabled must be true or false", 422)
-        if payload["enabled"] and not (signs_in_users(connector) or public_chat(connector)):
-            raise HubError("VALIDATION_FAILED", "Choose Public API, API login, or an existing user token in the endpoint list first", 422)
+        if payload["enabled"] and not access_configured(widget, connector):
+            hint = "Configure admin authentication with me_path, role_path and admin_roles first" if widget.audience == "admin" else "Choose Public API, API login, or an existing user token in the endpoint list first"
+            raise HubError("VALIDATION_FAILED", hint, 422)
         widget.enabled = payload["enabled"]
     widget.updated_at = utcnow()
     record_audit(db, action="embed.settings", actor_ref=f"admin:{admin.id}", result="success",
@@ -347,7 +402,7 @@ def public_widget(db: Session, public_id: str) -> tuple[EmbedWidget, Application
     application = db.get(Application, widget.app_id)
     connector = db.scalar(select(Connector).where(Connector.app_id == widget.app_id))
     if application is None or connector is None or connector.status == "archived" \
-            or not (signs_in_users(connector) or public_chat(connector)):
+            or not access_configured(widget, connector):
         raise missing
     return widget, application, connector
 
@@ -365,11 +420,12 @@ def _label(link: EmbedLink, settings: Settings) -> str | None:
         return None
 
 
-def sign_in_form(connector: Connector) -> list[dict]:
+def sign_in_form(connector: Connector, widget: EmbedWidget | None = None) -> list[dict]:
     # No form when users arrive with the token their page already has.
-    if not signs_in_users(connector):
+    auth = auth_for(widget, connector) if widget else (connector.custom_spec or {}).get("user_auth") or {}
+    if not auth:
         return []
-    fields = connector.custom_spec["user_auth"].get("fields") or []
+    fields = auth.get("fields") or []
     secret = ("password", "pin", "secret", "passcode")
     return [{"name": name, "label": name.replace("_", " ").capitalize(),
              "type": "password" if any(word in name.lower() for word in secret)
@@ -383,7 +439,7 @@ def _clean_name(value) -> str | None:
 async def _sign_in_form(db: Session, widget: EmbedWidget, application: Application, connector: Connector, form,
                         settings: Settings, *, auth: dict | None = None,
                         actor_ref: str | None = None) -> tuple[EmbedLink, dict]:
-    auth = connector.custom_spec["user_auth"] if auth is None else auth
+    auth = auth_for(widget, connector) if auth is None else auth
     if "login_path" not in auth:
         raise HubError("VALIDATION_FAILED", "This chat opens from a page where you are already signed in", 422)
     if not isinstance(form, dict):
@@ -395,7 +451,7 @@ async def _sign_in_form(db: Session, widget: EmbedWidget, application: Applicati
             raise HubError("VALIDATION_FAILED", "Fill in every field of the sign-in form", 422)
         body[name] = value
     status, raw, _ = await execute_request(
-        method="POST", url=join_url(connector.base_url, auth["login_path"]), settings=settings,
+        method="POST", url=_auth_url(connector, auth, auth["login_path"]), settings=settings,
         headers={"Accept": "application/json"}, json_body=body, timeout_ms=connector.timeout_ms,
         tls_verify=connector.tls_verify, retries=0)
     if status in {400, 401, 403, 404, 422}:
@@ -410,7 +466,10 @@ async def _sign_in_form(db: Session, widget: EmbedWidget, application: Applicati
         token = None
     if not isinstance(token, str) or not 8 <= len(token) <= 4096:
         raise HubError("SCHEMA_MISMATCH", f"{application.name} signed you in but returned no token where expected", 502)
-    name = await _display_name(connector, token, settings, auth=auth)
+    if widget.audience == "admin":
+        name = await verify_admin(widget, connector, token, settings)
+    else:
+        name = await _display_name(connector, token, settings, auth=auth)
     return _open_session(db, widget, application, token, name, settings, "embed.sign_in", actor_ref=actor_ref)
 
 
@@ -425,16 +484,19 @@ async def sign_in(db: Session, widget: EmbedWidget, application: Application, co
 async def _sign_in_token(db: Session, widget: EmbedWidget, application: Application, connector: Connector, token,
                          settings: Settings, *, auth: dict | None = None, label: str | None = None,
                          actor_ref: str | None = None) -> tuple[EmbedLink, dict]:
-    auth = connector.custom_spec["user_auth"] if auth is None else auth
+    auth = auth_for(widget, connector) if auth is None else auth
     if not isinstance(token, str) or not 8 <= len(token) <= 4096 or not token.isprintable():
         raise HubError("VALIDATION_FAILED", "The sign-in token is not valid", 422)
     fallback_name = _clean_name(label)
+    if widget.audience == "admin":
+        name = await verify_admin(widget, connector, token, settings)
+        return _open_session(db, widget, application, token, name, settings, "embed.admin_sign_in", actor_ref=actor_ref)
     if "me_path" not in auth:
         # Nothing to ask the app: a wrong token simply fails when the chat reads, and the widget asks for a new one.
         return _open_session(db, widget, application, token, fallback_name, settings, "embed.sign_in_host",
                              actor_ref=actor_ref)
     status, raw, _ = await execute_request(
-        method="GET", url=join_url(connector.base_url, auth["me_path"]), settings=settings,
+        method="GET", url=_auth_url(connector, auth, auth["me_path"]), settings=settings,
         headers={"Accept": "application/json", "Authorization": f"Bearer {token}"},
         timeout_ms=connector.timeout_ms, tls_verify=connector.tls_verify, retries=0)
     if status in {401, 403, 404}:
@@ -511,7 +573,7 @@ async def _display_name(connector: Connector, token: str, settings: Settings, *,
         return None
     try:
         status, raw, _ = await execute_request(
-            method="GET", url=join_url(connector.base_url, auth["me_path"]), settings=settings,
+            method="GET", url=_auth_url(connector, auth, auth["me_path"]), settings=settings,
             headers={"Accept": "application/json", "Authorization": f"Bearer {token}"},
             timeout_ms=connector.timeout_ms, tls_verify=connector.tls_verify, retries=0)
         value = _dig(json.loads(raw.decode("utf-8")), auth["name_path"]) if status < 400 else None
@@ -571,6 +633,34 @@ def caller_for(application: Application, connector: Connector, session: SignedIn
                widget: EmbedWidget | None = None) -> EmbedCaller:
     # Read-only always: an embedded chat never changes data, whoever is signed in. The widget may narrow the
     # tools further; the same list also hides the rest from the model.
+    can_write = bool(widget and widget.audience == "admin" and widget.allow_actions and session.admin_id is None)
     identity = ServiceIdentity(id="embed", name="Embedded chat", token_hash="", app_id=application.id,
-                               scopes=[READ_SCOPE], allowed_tools=widget.allowed_tools if widget else None)
-    return EmbedCaller(identity, application, connector, link_id=session.link.id, admin_id=session.admin_id)
+                               scopes=[READ_SCOPE, WRITE_SCOPE] if can_write else [READ_SCOPE],
+                               allowed_tools=widget.allowed_tools if widget else None)
+    return EmbedCaller(identity, application, connector, audience=widget.audience if widget else "customer",
+                       allowed_skills=widget.allowed_skills if widget else None,
+                       link_id=session.link.id, admin_id=session.admin_id)
+
+
+async def verify_admin(widget: EmbedWidget, connector: Connector, token: str, settings: Settings) -> str | None:
+    """Only the application's own authenticated identity response grants an admin role."""
+    auth = auth_for(widget, connector)
+    if not access_configured(widget, connector):
+        raise HubError("PERMISSION_DENIED", "Admin identity verification is not configured", 403)
+    status, raw, _ = await execute_request(
+        method="GET", url=_auth_url(connector, auth, auth["me_path"]), settings=settings,
+        headers={"Accept": "application/json", "Authorization": f"Bearer {token}"},
+        timeout_ms=connector.timeout_ms, tls_verify=connector.tls_verify, retries=0)
+    if status in {401, 403, 404}:
+        raise HubError("SIGN_IN_FAILED", "The application did not accept this administrator", 401)
+    if status >= 400:
+        raise HubError("UPSTREAM_ERROR", "Administrator identity could not be verified", 502)
+    try:
+        document = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise HubError("SCHEMA_MISMATCH", "The application returned an invalid identity response", 502) from None
+    role = _dig(document, auth["role_path"])
+    roles = [role] if isinstance(role, str) else role if isinstance(role, list) else []
+    if not any(isinstance(item, str) and item in auth["admin_roles"] for item in roles):
+        raise HubError("PERMISSION_DENIED", "This assistant requires an owner or administrator account", 403)
+    return _clean_name(_dig(document, auth.get("name_path", "name")))

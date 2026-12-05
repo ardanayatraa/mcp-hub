@@ -1,0 +1,156 @@
+openapi: 3.0.3
+info:
+  title: Hub Embed Assistants
+  version: 1.2.0-staging
+  description: Customer and verified admin widgets with session-bound confirmed actions.
+servers:
+  - url: http://127.0.0.1:8000
+tags:
+  - name: Embed
+    description: Configure assistants and confirm prepared actions.
+paths:
+  /api/admin/v1/connectors/{connector_id}/embed:
+    parameters:
+      - name: connector_id
+        in: path
+        required: true
+        schema: {type: string}
+      - name: audience
+        in: query
+        schema: {type: string, enum: [customer, admin], default: customer}
+    get:
+      operationId: getEmbedAssistant
+      tags: [Embed]
+      summary: Read an assistant's settings and snippet
+      security: [{adminCookie: [], csrfToken: []}]
+      responses:
+        '200':
+          description: Assistant configuration.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, enum: [true]}
+                  data: {$ref: '#/components/schemas/Widget'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+    put:
+      operationId: updateEmbedAssistant
+      tags: [Embed]
+      summary: Configure one customer or admin assistant
+      security: [{adminCookie: [], csrfToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WidgetSettings'}
+      responses:
+        '200':
+          description: Saved configuration; existing customer snippets stay valid.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: {type: boolean, enum: [true]}
+                  data: {$ref: '#/components/schemas/Widget'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+  /api/embed/v1/w/{public_id}/actions/{action_id}:
+    parameters:
+      - {name: public_id, in: path, required: true, schema: {type: string}}
+      - {name: action_id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: decideEmbedAction
+      tags: [Embed]
+      summary: Confirm or cancel the exact prepared action in its originating session
+      description: Requires a live admin role and current tool permissions. The action is consumed before the write; replay returns 409. No browser-supplied method, path or arguments are accepted.
+      security: [{embedSession: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision]
+              properties:
+                decision: {type: string, enum: [confirm, cancel]}
+      responses:
+        '200':
+          description: Action completed or cancelled.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success: {type: boolean, enum: [true]}
+                  data:
+                    type: object
+                    required: [id, status]
+                    properties:
+                      id: {type: string}
+                      status: {type: string, enum: [completed, cancelled]}
+                      result: {type: object, description: Reviewed upstream receipt when completed.}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '404': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '422': {$ref: '#/components/responses/Error'}
+        '429': {$ref: '#/components/responses/Error'}
+        '502': {$ref: '#/components/responses/Error'}
+        '504': {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    adminCookie: {type: apiKey, in: cookie, name: hub_session}
+    csrfToken: {type: apiKey, in: header, name: X-CSRF-Token}
+    embedSession: {type: http, scheme: bearer, description: Opaque es_ session returned by this admin widget's sign-in endpoint.}
+  responses:
+    Error:
+      description: Request denied, expired, invalid, or an upstream operation failed. A consumed action is never automatically retried.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, error]
+            properties:
+              success: {type: boolean, enum: [false]}
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: {type: string}
+                  message: {type: string}
+  schemas:
+    WidgetSettings:
+      type: object
+      additionalProperties: false
+      properties:
+        enabled: {type: boolean}
+        allowed_origins: {type: array, maxItems: 20, items: {type: string}}
+        title: {type: string, maxLength: 80}
+        accent: {type: string, pattern: '^#[0-9a-fA-F]{6}$'}
+        position: {type: string, enum: [left, right]}
+        session_days: {type: integer, minimum: 1, maximum: 90}
+        instructions: {type: string, maxLength: 4000}
+        allowed_tools: {type: array, nullable: true, items: {type: string}}
+        allowed_skills: {type: array, nullable: true, items: {type: string}}
+        allow_actions: {type: boolean, default: false, description: Can only be enabled for the admin audience.}
+    Widget:
+      type: object
+      required: [public_id, audience, enabled, allow_actions, instructions, allowed_skills]
+      properties:
+        public_id: {type: string}
+        audience: {type: string, enum: [customer, admin]}
+        enabled: {type: boolean}
+        allow_actions: {type: boolean}
+        instructions: {type: string}
+        allowed_skills: {type: array, nullable: true, items: {type: string}}
+        snippet: {type: string}
+        page_url: {type: string}

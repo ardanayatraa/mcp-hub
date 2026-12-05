@@ -1,0 +1,21 @@
+$kind: http-request
+name: Confirm exact prepared action
+order: 8000
+url: '{{baseUrl}}/api/embed/v1/w/{{adminId}}/actions/{{actionId}}'
+method: POST
+headers:
+- key: Authorization
+  value: Bearer {{adminSession}}
+- key: Content-Type
+  value: application/json
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Completed", () => pm.expect(pm.response.json().data.status).to.eql("completed"));'
+body:
+  type: json
+  content: '{"decision": "confirm"}'

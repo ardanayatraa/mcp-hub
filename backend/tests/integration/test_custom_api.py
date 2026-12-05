@@ -80,15 +80,15 @@ def test_unknown_input_and_missing_required_are_rejected(admin, monkeypatch):
                     {"q": "x", "host": "evil.test"}).json()["result"]["isError"] is True
 
 
-def test_only_get_and_valid_shapes_are_accepted(admin, monkeypatch):
+def test_only_supported_methods_and_valid_shapes_are_accepted(admin, monkeypatch):
     helpers.dns(monkeypatch)
     created = api(admin, "POST", "/connectors", {
         "name": "Dummy", "app_key": "dummy", "environment": "dev", "base_url": "http://dummyjson.test",
         "connector_type": "custom_api", "auth_type": "none"}, expect=201).json()["data"]
     url = f"/connectors/{created['id']}/custom-api"
     post = {"resources": {"product": {"fields": {"id": "integer"},
-                                      "endpoints": [{"name": "tambah", "method": "POST", "path": "/products/add"}]}}}
-    assert "only GET" in api(admin, "PUT", url, post, expect=422).json()["error"]["message"]
+                                      "endpoints": [{"name": "tambah", "method": "TRACE", "path": "/products/add"}]}}}
+    assert "use GET" in api(admin, "PUT", url, post, expect=422).json()["error"]["message"]
     for bad in ({}, {"resources": {}}, {"resources": {"Bad Key": {}}},
                 {"resources": {"p": {"fields": {"id": "object"}, "endpoints": [{"name": "a", "path": "/a"}]}}},
                 {"resources": {"p": {"fields": {"id": "integer"}, "endpoints": [{"name": "a", "path": "no-slash"}]}}},

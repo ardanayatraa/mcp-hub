@@ -2,7 +2,7 @@
 
 The admin names the resources and read endpoints of any HTTP API; the Hub validates them and
 builds a source-managed contract, so permissions, field policy, privacy checks, tool switches
-and audit work exactly as they do for a published manifest. Only GET is supported for now.
+and audit work exactly as they do for a published manifest.
 """
 
 import re
@@ -113,8 +113,9 @@ def _endpoint(resource: str, raw, fields: dict[str, dict], app_key: str, label: 
     if not isinstance(name, str) or not NAME_PART.match(name):
         raise _fail(f"Endpoint names in '{resource}' must be lowercase words, digits or underscores")
     method = str(body.get("method") or "GET").upper()
-    if method != "GET":
-        raise _fail(f"Endpoint '{name}': only GET is supported for now")
+    if method not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
+        raise _fail(f"Endpoint '{name}': use GET, POST, PUT, PATCH or DELETE")
+    write = method != "GET"
     path = body.get("path")
     if not isinstance(path, str) or not path.startswith("/"):
         raise _fail(f"Endpoint '{name}' needs a path that starts with /")
@@ -126,10 +127,12 @@ def _endpoint(resource: str, raw, fields: dict[str, dict], app_key: str, label: 
     if not isinstance(explicit, list) or not set(explicit) <= set(properties):
         raise _fail(f"Endpoint '{name}' required must list its own params")
     required = list(dict.fromkeys(required + list(explicit)))
-    description = body.get("description") or f"Read {label} through the {name} endpoint."
+    description = body.get("description") or f"{'Change' if write else 'Read'} {label} through the {name} endpoint."
     headers = static_headers(body.get("headers"), name)
     return {
-        "method": "GET", "path_template": path, "result_path": result_path,
+        "method": method, "path_template": path, "result_path": result_path,
+        **({"operation": {"POST": "create", "PUT": "update", "PATCH": "update", "DELETE": "delete"}[method],
+            "user_token_context": True, "allow_empty_receipt": True} if write else {}),
         **({"headers": headers} if headers else {}),
         "tool_key": f"{app_key}.{resource}.{name}",
         "description": clean_description(description),
@@ -137,7 +140,7 @@ def _endpoint(resource: str, raw, fields: dict[str, dict], app_key: str, label: 
         "output_schema": {"type": "array", "maxItems": 50,
                           "items": {"type": "object", "additionalProperties": False, "properties": fields}},
         # An API with no per-user data: the whole response is the answer, so no tenant filter applies.
-        "requires_user_context": False, "public_aggregate": True,
+        "requires_user_context": write, "public_aggregate": not write,
     }
 
 
@@ -177,6 +180,8 @@ def user_auth(raw) -> dict | None:
             if not isinstance(name_path, str) or not name_path or not RESULT_PATH_RE.match(name_path):
                 raise _fail("user_auth name_path must be dotted names such as name or data.name")
             result["name_path"] = name_path
+        if body.get("source"):
+            result["source"] = body["source"]
         return result
     fields = body.get("fields") or ["email", "password"]
     if (not isinstance(fields, list) or not 1 <= len(fields) <= 4 or len(set(fields)) != len(fields)
@@ -193,6 +198,8 @@ def user_auth(raw) -> dict | None:
         if not isinstance(name_path, str) or not name_path or not RESULT_PATH_RE.match(name_path):
             raise _fail("user_auth name_path must be dotted names such as name or data.name")
         result["name_path"] = name_path
+    if body.get("source"):
+        result["source"] = body["source"]
     return result
 
 
@@ -282,6 +289,29 @@ def build_manifest(spec: dict, app_key: str) -> tuple[dict, dict]:
     resources = _object(_object(spec, "Endpoint list").get("resources"), "resources")
     if not 1 <= len(resources) <= MAX_RESOURCES:
         raise _fail(f"Add between 1 and {MAX_RESOURCES} resources")
+    sources = _object(spec.get("sources") or {}, "sources")
+    if len(sources) > 10:
+        raise _fail("Add at most 10 API sources")
+    clean_sources = {}
+    from urllib.parse import urlsplit
+    for name, source in sources.items():
+        if not isinstance(name, str) or not NAME_PART.fullmatch(name):
+            raise _fail("Source keys must be lowercase identifiers")
+        source = _object(source, "API source")
+        url = source.get("base_url")
+        try:
+            parts = urlsplit(url) if isinstance(url, str) else None
+            if parts is not None:
+                _ = parts.port
+        except ValueError:
+            raise _fail(f"Source '{name}' has an invalid base URL") from None
+        if (parts is None or parts.scheme not in {"http", "https"} or not parts.hostname
+                or parts.username or parts.password or parts.query or parts.fragment):
+            raise _fail(f"Source '{name}' needs a base URL without credentials, query or fragment")
+        auth = source.get("auth", "none")
+        if not isinstance(auth, str) or auth not in {"none", "user_token"}:
+            raise _fail(f"Source '{name}' auth must be none or user_token")
+        clean_sources[name] = {"base_url": url.rstrip("/"), "auth": auth}
     clean: dict = {}
     modules = []
     for key, raw in resources.items():
@@ -294,21 +324,52 @@ def build_manifest(spec: dict, app_key: str) -> tuple[dict, dict]:
             raise _fail(f"Resource '{key}' needs between 1 and {MAX_ENDPOINTS} endpoints")
         label = _label(body, key)
         routes = [_endpoint(key, item, fields, app_key, label) for item in endpoints]
+        source = body.get("source")
+        if source is not None and (not isinstance(source, str) or source not in clean_sources):
+            raise _fail(f"Resource '{key}' names an unknown source")
+        audience = body.get("audience", "both")
+        if not isinstance(audience, str) or audience not in {"customer", "admin", "both"}:
+            raise _fail(f"Resource '{key}' audience must be customer, admin or both")
+        reads = [route for route in routes if route["method"] == "GET"]
+        writes = [route for route in routes if route["method"] != "GET"]
+        if writes and source and clean_sources[source]["auth"] != "user_token":
+            raise _fail(f"Resource '{key}' action source must use user_token authentication")
         names = [route["tool_key"] for route in routes]
         if len(names) != len(set(names)):
             raise _fail(f"Endpoint names in '{key}' must be unique")
         modules.append({
             "key": key, "name": label, "description": str(body.get("description") or "")[:500],
-            "supported_operations": ["read"], "readable_fields": list(fields), "writable_fields": [],
-            "max_page_size": 50, "read_endpoints": routes,
+            "supported_operations": (["read"] if reads else []) + list(dict.fromkeys(r["operation"] for r in writes)),
+            "readable_fields": list(fields),
+            "writable_fields": list(dict.fromkeys(name for route in writes for name in route["input_schema"]["properties"])),
+            "max_page_size": 50, "read_endpoints": reads, "write_endpoints": writes,
+            **({"api_source": {"key": source, **clean_sources[source]}} if source else {}),
+            **({"audience": audience} if audience != "both" else {}),
         })
         clean[key] = {"name": str(body.get("name") or key)[:200], "description": str(body.get("description") or "")[:500],
                       "alias": body.get("alias") or [], "fields": body["fields"], "endpoints": endpoints}
+        if source:
+            clean[key]["source"] = source
+        if audience != "both":
+            clean[key]["audience"] = audience
     manifest = validate_manifest(
         {"contract_version": "1.0", "application": app_key, "managed_by": "application",
          "manifest_version": "custom", "modules": modules},
         expected_app_key=app_key, source_managed=True)
     stored: dict = {"resources": clean}
+    if clean_sources:
+        stored["sources"] = clean_sources
+    if spec.get("admin_auth") is not None:
+        raw_admin = _object(spec["admin_auth"], "admin_auth")
+        auth = user_auth(raw_admin)
+        roles = raw_admin.get("admin_roles")
+        role_path = raw_admin.get("role_path")
+        if not auth or not auth.get("me_path") or not isinstance(role_path, str) or not role_path or not RESULT_PATH_RE.fullmatch(role_path):
+            raise _fail("admin_auth requires me_path and role_path to verify the administrator")
+        if (not isinstance(roles, list) or not 1 <= len(roles) <= 20
+                or not all(isinstance(role, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", role) for role in roles)):
+            raise _fail("admin_auth admin_roles must list the accepted owner/admin role values")
+        stored["admin_auth"] = {**auth, "role_path": role_path, "admin_roles": list(dict.fromkeys(roles))}
     signin = user_auth(spec.get("user_auth"))
     if "public_chat" in spec and type(spec["public_chat"]) is not bool:
         raise _fail("public_chat must be true or false")
@@ -318,6 +379,11 @@ def build_manifest(spec: dict, app_key: str) -> tuple[dict, dict]:
         stored["public_chat"] = True
     if signin:
         stored["user_auth"] = signin
+    for auth in (stored.get("user_auth"), stored.get("admin_auth")):
+        if auth and auth.get("source"):
+            key = auth["source"]
+            if not isinstance(key, str) or key not in clean_sources or clean_sources[key]["auth"] != "user_token":
+                raise _fail("Authentication source must name a saved user_token API source")
     if spec.get("auth_header"):
         stored["auth_header"] = header_name(spec["auth_header"], "The API key header")
     return stored, manifest

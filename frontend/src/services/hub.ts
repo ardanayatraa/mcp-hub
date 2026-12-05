@@ -65,6 +65,10 @@ export interface CustomApiProbe {
 }
 
 export interface EmbedWidget {
+  audience: "customer" | "admin";
+  instructions: string;
+  allowed_skills: string[] | null;
+  allow_actions: boolean;
   public_id: string;
   enabled: boolean;
   allowed_origins: string[];
@@ -704,13 +708,13 @@ export const hub = {
   probeCustomApi: (id: string, body: unknown) => post<CustomApiProbe>(`/connectors/${id}/custom-api/probe`, body),
   signInCustomApi: (id: string, body: unknown) => post<EmbedUser>(`/connectors/${id}/custom-api/sign-in`, body),
   saveCustomApi: (id: string, body: unknown) => api<AppSummary>(`/connectors/${id}/custom-api`, { method: "PUT", ...json(body) }),
-  embed: (id: string) => api<EmbedWidget>(`/connectors/${id}/embed`),
-  updateEmbed: (id: string, body: Partial<EmbedWidget>) => api<EmbedWidget>(`/connectors/${id}/embed`, { method: "PUT", ...json(body) }),
-  rotateEmbed: (id: string) => post<EmbedWidget>(`/connectors/${id}/embed/rotate`),
-  embedUsers: (id: string) => api<EmbedUser[]>(`/connectors/${id}/embed/users`),
-  revokeEmbedUser: (id: string, linkId: string) => remove<{ revoked: number }>(`/connectors/${id}/embed/users/${linkId}`),
-  revokeEmbedUsers: (id: string) => remove<{ revoked: number }>(`/connectors/${id}/embed/users`),
-  embedPreview: (id: string, linkId: string) => post<{ token: string; expires_in: number }>(`/connectors/${id}/embed/preview`, { link_id: linkId }),
+  embed: (id: string, audience: "customer" | "admin" = "customer") => api<EmbedWidget>(`/connectors/${id}/embed?audience=${audience}`),
+  updateEmbed: (id: string, body: Partial<EmbedWidget>, audience: "customer" | "admin" = "customer") => api<EmbedWidget>(`/connectors/${id}/embed?audience=${audience}`, { method: "PUT", ...json(body) }),
+  rotateEmbed: (id: string, audience: "customer" | "admin" = "customer") => post<EmbedWidget>(`/connectors/${id}/embed/rotate?audience=${audience}`),
+  embedUsers: (id: string, audience: "customer" | "admin" = "customer") => api<EmbedUser[]>(`/connectors/${id}/embed/users?audience=${audience}`),
+  revokeEmbedUser: (id: string, linkId: string, audience: "customer" | "admin" = "customer") => remove<{ revoked: number }>(`/connectors/${id}/embed/users/${linkId}?audience=${audience}`),
+  revokeEmbedUsers: (id: string, audience: "customer" | "admin" = "customer") => remove<{ revoked: number }>(`/connectors/${id}/embed/users?audience=${audience}`),
+  embedPreview: (id: string, linkId: string, audience: "customer" | "admin" = "customer") => post<{ token: string; expires_in: number }>(`/connectors/${id}/embed/preview?audience=${audience}`, { link_id: linkId }),
   embedWidgets: () => api<EmbedListed[]>("/embed/widgets"),
   testApp: (id: string) => post<Health>(`/connectors/${id}/test`),
   syncApp: (id: string) => post<{ modules: { id: string; module_key: string; name: string; change: string; enabled: boolean }[] }>(`/connectors/${id}/discover`),

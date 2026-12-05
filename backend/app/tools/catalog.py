@@ -290,7 +290,8 @@ def data_sources(db: Session, application_id: str, caller: Caller | None = None)
                 elif classification == "aggregate_only":
                     fields.append({"name": name, "aggregate_only": True})
         listed.append({"source": module.module_key, "name": module.name, "description": module.description,
-                       "operations": list(setting.operations_enabled or []), "reportable": route is not None,
+                       "operations": [op for op in (setting.operations_enabled or [])
+                                      if caller is None or caller.can_write or op == "read"], "reportable": route is not None,
                        "fields": fields})
     if tree_contains_pii(listed):
         raise HubError("PII_DETECTED", "Data source metadata is blocked by privacy policy", 422)

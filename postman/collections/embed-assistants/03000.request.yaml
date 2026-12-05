@@ -1,0 +1,23 @@
+$kind: http-request
+name: Customer cannot enable actions
+order: 3000
+url: '{{baseUrl}}/api/admin/v1/connectors/{{connectorId}}/embed'
+method: PUT
+headers:
+- key: Cookie
+  value: hub_session={{adminCookie}}
+- key: X-CSRF-Token
+  value: '{{csrf}}'
+- key: Content-Type
+  value: application/json
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 422", () => pm.response.to.have.status(422));
+
+    '
+body:
+  type: json
+  content: '{"allow_actions": true}'

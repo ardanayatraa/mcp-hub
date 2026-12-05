@@ -1,0 +1,21 @@
+$kind: http-request
+name: Another admin session cannot confirm
+order: 7000
+url: '{{baseUrl}}/api/embed/v1/w/{{adminId}}/actions/{{actionId}}'
+method: POST
+headers:
+- key: Authorization
+  value: Bearer {{otherSession}}
+- key: Content-Type
+  value: application/json
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 404", () => pm.response.to.have.status(404));
+
+    '
+body:
+  type: json
+  content: '{"decision": "confirm"}'

@@ -17,10 +17,14 @@
   var hostToken = script.getAttribute("data-token");
   var frame = null;
   var hub = window.HubChat = window.HubChat || {};
-  hub.setToken = function (token) {
+  hub.widgets = hub.widgets || {};
+  var control = hub.widgets[id] = hub.widgets[id] || {};
+  hub.forWidget = function (widgetId) { return hub.widgets[widgetId]; };
+  control.setToken = function (token) {
     hostToken = typeof token === "string" && token ? token : null;
     if (frame && frame.contentWindow && hostToken) frame.contentWindow.postMessage({ hubEmbedToken: hostToken, widget: id }, base);
   };
+  if (!hub.setToken) hub.setToken = control.setToken;
 
   function start(config) {
     var accent = /^#[0-9a-fA-F]{6}$/.test(config.accent || "") ? config.accent : "#2563eb";
@@ -61,11 +65,12 @@
     }
     button.addEventListener("click", function () { toggle(!panel.classList.contains("o")); });
     window.addEventListener("message", function (event) {
-      if (event.origin !== base || !event.data || event.data.hubEmbed !== id) return;
+      if (event.origin !== base || !frame || event.source !== frame.contentWindow || !event.data || event.data.hubEmbed !== id) return;
       if (event.data.action === "close") toggle(false);
       // The chat found its token expired: ask the page for a new one, if the page said how.
-      if (event.data.action === "need-token" && typeof hub.getToken === "function") {
-        Promise.resolve(hub.getToken()).then(function (token) { if (token) hub.setToken(token); }).catch(function () {});
+      var getToken = control.getToken || hub.getToken;
+      if (event.data.action === "need-token" && typeof getToken === "function") {
+        Promise.resolve(getToken()).then(function (token) { if (token) control.setToken(token); }).catch(function () {});
       }
     });
     (document.body || document.documentElement).appendChild(host);

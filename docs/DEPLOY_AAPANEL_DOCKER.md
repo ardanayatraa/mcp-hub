@@ -6,11 +6,26 @@ Installing repository files alone does not enable automatic deployment.
 
 ## Release behavior
 
-After a push to `main`, CI checks the backend, frontend, dependencies, Docker
+After a push to `staging`, CI checks the backend, frontend, dependencies, Docker
 application startup, and a real Docker deployment/rollback on a disposable stack.
 Only then can the existing guarded SSH workflow deliver the tested commit.
 The environment remains `aapanel-production`, deployment is serialized, and
-superseded main commits are skipped.
+superseded staging commits are skipped. CI still tests other branches and pull
+requests, but they cannot deploy to this server. This selects a branch for the
+existing installation; it does not create a separate staging server or database.
+
+The GitHub environment `aapanel-production` must permit the `staging` branch in
+its deployment branch policies. Keep its existing deployment secrets. Updating
+the workflows locally does not switch a running installation: commit and push
+the reviewed branch before expecting its successful CI run to deploy.
+
+When moving an existing server from `main`, first turn
+`AAPANEL_DEPLOY_ENABLED=false`, change the environment's selected deployment
+branches to **only `staging`**, then push the reviewed `staging` branch. Re-enable
+the switch and run CI on `staging`. Restricting the environment also blocks old
+workflows still stored on `main`; changing only the workflow on the new branch
+does not modify the workflow file on another branch. Do not dispatch an old
+`main` run to activate this change.
 
 The Docker controller accepts `status`, `upload <commit>`,
 `upload-images <commit> <image-sha256>` and `deploy-images <commit> <source-sha256> <image-sha256>`.

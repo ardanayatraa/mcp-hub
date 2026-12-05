@@ -1,0 +1,16 @@
+$kind: http-request
+name: Admin has no guest access
+order: 5000
+url: '{{baseUrl}}/api/embed/v1/w/{{adminId}}/guest-session'
+method: POST
+headers:
+- key: Content-Type
+  value: application/json
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 401", () => pm.response.to.have.status(401));
+
+    '

@@ -163,6 +163,6 @@ jobs:
 
   deploy-aapanel:
     needs: [docker-smoke, docker-deploy-smoke]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AAPANEL_DEPLOY_ENABLED == 'true'
+    if: github.ref == 'refs/heads/staging' && github.event_name != 'pull_request' && vars.AAPANEL_DEPLOY_ENABLED == 'true'
     uses: ./.github/workflows/deploy-aapanel.yml
     secrets: inherit

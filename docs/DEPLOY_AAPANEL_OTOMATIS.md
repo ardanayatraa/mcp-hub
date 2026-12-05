@@ -197,10 +197,13 @@ hasil `ssh-keyscan` tanpa membandingkan fingerprint terlebih dahulu.
 
 ## 3. GitHub Environment dan aktivasi
 
-Buat environment `aapanel-production` dan batasi deployment branch ke `main`.
+Buat environment `aapanel-production` dan batasi deployment branch ke `staging`.
 Untuk deploy tanpa klik approval setiap push, jangan menambahkan required
 reviewer pada environment tersebut. Tetap gunakan branch protection/review PR
-pada `main`. [Pengaturan environment GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
+pada branch yang akan di-deploy. CI tetap menguji branch lain, tetapi deployment
+server ini hanya menerima `staging`. Nama environment dan secret yang sudah ada
+tetap dipakai; ini bukan instalasi staging dengan database terpisah.
+[Pengaturan environment GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
 
 Tambahkan **Environment Secrets**:
 

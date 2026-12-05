@@ -1,0 +1,19 @@
+$kind: http-request
+name: Member cannot sign in as admin
+order: 4000
+url: '{{baseUrl}}/api/embed/v1/w/{{adminId}}/sign-in-token'
+method: POST
+headers:
+- key: Content-Type
+  value: application/json
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 403", () => pm.response.to.have.status(403));
+
+    '
+body:
+  type: json
+  content: '{"token": "fixture_member_token_12345678"}'

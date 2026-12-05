@@ -66,6 +66,7 @@ async def _execute_request(
     retries: int = 2,
     tls_verify: bool = True,
     write: bool = False,
+    allow_empty_response: bool = False,
 ) -> tuple[int, bytes, int]:
     _last_retries.set(0)
     allowed = {"GET", "POST", "PUT", "PATCH", "DELETE"} if write else {"GET", "POST"}
@@ -100,7 +101,8 @@ async def _execute_request(
                         if response.status_code in {301, 302, 303, 307, 308}:
                             raise HubError("SSRF_BLOCKED", "Redirects are not allowed for connector calls", 422)
                         content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-                        if response.is_success and content_type != "application/json" and not content_type.endswith("+json"):
+                        empty_receipt = allow_empty_response and write and response.status_code == 204
+                        if response.is_success and not empty_receipt and content_type != "application/json" and not content_type.endswith("+json"):
                             raise HubError("SCHEMA_MISMATCH", "Upstream response must use a JSON content type", 502)
                         parts = []
                         size = 0

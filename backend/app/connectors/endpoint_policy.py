@@ -106,7 +106,8 @@ def normalize_write_endpoints(raw, *, operations: list[str], readable_fields: li
                 raise HubError("SCHEMA_MISMATCH", "Write inputs must be declared, non-sensitive module fields", 422)
         if route.get("requires_user_context", True) is not True:
             raise HubError("SCHEMA_MISMATCH", "Write endpoints must require verified user context", 422)
-        tenant = _tenant_field(route, required=True)
+        token_context = route.get("user_token_context") is True
+        tenant = _tenant_field(route, required=not token_context)
         output = route.get("output_schema", {})
         fields = _output_fields(output)
         if not fields or any(is_sensitive_path(field) for field in fields):
@@ -118,6 +119,11 @@ def normalize_write_endpoints(raw, *, operations: list[str], readable_fields: li
         entry = {"operation": operation, "method": method, "path_template": path,
                  "input_schema": schema, "output_schema": output, "requires_user_context": True,
                  "tenant_field": tenant, "safe_query": False, "public_aggregate": False}
+        if token_context:
+            entry["user_token_context"] = True
+        for key in ("result_path", "headers", "allow_empty_receipt"):
+            if key in route:
+                entry[key] = route[key]
         if workflow == "proposal":
             receipt = output["items"]["properties"]
             required = {"proposal_ref", "status", "operation", "requires_confirmation", "expires_at"}

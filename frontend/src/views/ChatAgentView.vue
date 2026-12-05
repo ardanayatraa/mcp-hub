@@ -16,7 +16,7 @@ const session = useSession();
 const widgets = ref<EmbedListed[]>([]);
 const loaded = ref(false);
 const error = ref("");
-const chosen = ref(String(route.query.app || ""));
+const chosen = ref(String(route.query.app || "") + ":" + String(route.query.audience || "customer"));
 const users = ref<EmbedUser[]>([]);
 // "" = a new visitor who signs in themselves; otherwise the id of a signed-in user to preview as.
 const viewAs = ref("");
@@ -25,7 +25,7 @@ const frameUrl = ref("");
 const frameKey = ref(0);
 const pending = ref(false);
 
-const widget = computed(() => widgets.value.find((item) => item.connector_id === chosen.value));
+const widget = computed(() => widgets.value.find((item) => `${item.connector_id}:${item.audience}` === chosen.value));
 const usable = computed(() => widgets.value.filter((item) => item.enabled));
 const asUser = computed(() => users.value.find((user) => user.id === viewAs.value));
 // Same origin as this console, so the page's frame-ancestors 'self' lets it show here.
@@ -34,7 +34,7 @@ const pagePath = computed(() => (widget.value ? `/api/embed/v1/w/${widget.value.
 onMounted(async () => {
   try {
     widgets.value = await hub.embedWidgets();
-    const start = widget.value?.enabled ? chosen.value : usable.value[0]?.connector_id ?? "";
+    const start = widget.value?.enabled ? chosen.value : (usable.value[0] ? `${usable.value[0].connector_id}:${usable.value[0].audience}` : "");
     if (start === chosen.value) await selectApp(start);
     else chosen.value = start;
   } catch (exc) {
@@ -45,10 +45,10 @@ onMounted(async () => {
 });
 
 async function selectApp(value: string) {
-  void router.replace({ query: { ...route.query, app: value || undefined } });
+  void router.replace({ query: { ...route.query, app: widget.value?.connector_id, audience: widget.value?.audience } });
   users.value = [];
   if (value && session.canWrite && !widget.value?.ready.public_chat) {
-    try { users.value = await hub.embedUsers(value); } catch { users.value = []; }
+    try { users.value = await hub.embedUsers(widget.value!.connector_id, widget.value!.audience); } catch { users.value = []; }
   }
   if (viewAs.value) viewAs.value = "";  // reopens through the watcher below
   else await open();
@@ -68,7 +68,7 @@ async function open() {
   pending.value = true;
   try {
     // A short read-only token, recorded in Activity as you. It travels in the fragment, never to a server log.
-    const { token } = await hub.embedPreview(widget.value.connector_id, viewAs.value);
+    const { token } = await hub.embedPreview(widget.value.connector_id, viewAs.value, widget.value.audience);
     frameUrl.value = `${pagePath.value}#preview=${encodeURIComponent(token)}`;
     frameKey.value++;
   } catch (exc) {
@@ -94,8 +94,8 @@ async function open() {
     <aside class="card card-pad space-y-4 self-start">
       <label><span class="label">Application</span>
         <select v-model="chosen" class="input">
-          <option v-for="item in usable" :key="item.connector_id" :value="item.connector_id">
-            {{ item.app_name }} · {{ item.environment }}</option>
+          <option v-for="item in usable" :key="item.public_id" :value="`${item.connector_id}:${item.audience}`">
+            {{ item.app_name }} - {{ item.audience === "admin" ? "Admin" : "Customer" }} - {{ item.environment }}</option>
         </select></label>
 
       <p v-if="widget?.ready.public_chat" class="rounded-lg bg-muted p-3 text-sm">Public API — visitors can chat without login.</p>
@@ -122,7 +122,7 @@ async function open() {
 
       <div v-if="widget" class="space-y-1 border-t border-line pt-3 text-xs text-subtle">
         <p>Allowed sites: <span class="font-mono">{{ widget.allowed_origins.join(", ") || "none yet" }}</span></p>
-        <RouterLink :to="{ path: `/apps/${widget.connector_id}`, query: { tab: 'embed' } }" class="font-medium underline">
+        <RouterLink :to="{ path: `/apps/${widget.connector_id}`, query: { tab: 'embed', audience: widget.audience } }" class="font-medium underline">
           Embed settings</RouterLink>
       </div>
     </aside>

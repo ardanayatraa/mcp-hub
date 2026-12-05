@@ -24,6 +24,44 @@ def test_code_expects_the_alembic_head():
     assert ScriptDirectory.from_config(Config("alembic.ini")).get_current_head() == SCHEMA_REVISION
 
 
+def test_embed_profiles_migration_keeps_customer_sessions_with_foreign_keys_enabled(tmp_path, monkeypatch):
+    url = "sqlite+pysqlite:///" + (tmp_path / "embed-profiles.db").as_posix()
+    monkeypatch.setattr(get_settings(), "database_url", url)
+    config = Config("alembic.ini")
+    command.upgrade(config, "d7f9a1c3e528")
+    engine = create_engine(url)
+    metadata = MetaData()
+    metadata.reflect(engine)
+    now = utcnow()
+    with engine.begin() as connection:
+        connection.execute(text("PRAGMA foreign_keys=ON"))
+        connection.execute(metadata.tables["applications"].insert().values(
+            id="app", key="shop", name="Shop", environment="dev", status="active", created_at=now))
+        connection.execute(metadata.tables["embed_widgets"].insert().values(
+            id="customer", app_id="app", public_id="w_original_customer", enabled=True, allowed_origins=[],
+            created_at=now, updated_at=now))
+        connection.execute(metadata.tables["embed_links"].insert().values(
+            id="member", widget_id="customer", session_hash="a" * 64, token_ciphertext="original-encrypted-token",
+            created_at=now, expires_at=now + timedelta(days=1)))
+
+    def foreign_keys_on(dbapi_connection, _record):
+        import sqlite3
+        if isinstance(dbapi_connection, sqlite3.Connection):
+            dbapi_connection.execute("PRAGMA foreign_keys=ON")
+
+    event.listen(Engine, "connect", foreign_keys_on)
+    try:
+        for operation, revision in ((command.upgrade, "head"), (command.downgrade, "d7f9a1c3e528"), (command.upgrade, "head")):
+            operation(config, revision)
+            with engine.connect() as connection:
+                assert connection.scalar(text("SELECT public_id FROM embed_widgets WHERE id = 'customer'")) == "w_original_customer"
+                assert connection.scalar(text("SELECT token_ciphertext FROM embed_links WHERE id = 'member'")) == "original-encrypted-token"
+                assert connection.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+    finally:
+        event.remove(Engine, "connect", foreign_keys_on)
+        engine.dispose()
+
+
 def test_provider_protocol_upgrade_keeps_existing_keys_and_downgrade_disables_unsupported_protocol(admin, tmp_path, monkeypatch):
     from tests.integration.test_model_providers import add_provider
 

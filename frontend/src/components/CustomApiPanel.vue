@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from "vue";
 
 import CustomApiEditor from "@/components/CustomApiEditor.vue";
 import CustomApiAccess from "@/components/CustomApiAccess.vue";
+import CustomApiSources from "@/components/CustomApiSources.vue";
 import CustomApiSimple from "@/components/CustomApiSimple.vue";
 import CustomApiUserBar from "@/components/CustomApiUserBar.vue";
 import { hub, type AppDetail } from "@/services/hub";
@@ -108,7 +109,7 @@ async function save() {
           <h2 class="section-title">API of {{ app.base_url }}</h2>
           <p class="text-sm text-subtle">
             Describe the requests AI may send, like in an API client. Each endpoint becomes a tool named
-            <span class="code">{{ app.app_key }}__resource__endpoint</span>. Only reading (GET) is supported for now.
+            <span class="code">{{ app.app_key }}__resource__endpoint</span>. Customer chat reads data; admin chat can request confirmed actions.
           </p>
         </div>
         <div class="inline-flex rounded-lg border border-line p-0.5 text-sm" role="tablist" aria-label="Editor mode">
@@ -119,6 +120,7 @@ async function save() {
       </div>
 
       <CustomApiAccess v-if="mode !== 'json'" :model="model" :editable="editable" :public-api="app.auth_type === 'none'" />
+      <CustomApiSources v-if="mode !== 'json'" :model="model" :editable="editable" />
       <CustomApiUserBar v-if="mode !== 'json' && !model.publicChat" v-model="testLinkId" v-model:signing-in="signingIn"
                         :connector-id="app.id" :user-auth="model.userAuth" :editable="editable" />
 
@@ -152,7 +154,7 @@ async function save() {
         <div><dt class="font-medium text-ink">Fields AI may see</dt>
           <dd>Only these reach AI, whatever else the API returns. Names such as email or password are always blocked.</dd></div>
         <div><dt class="font-medium text-ink">Parameters</dt>
-          <dd>Query values the question can fill in. <span class="code">{id}</span> in the path becomes a required one. The test value is only for Send and is not saved.</dd></div>
+          <dd>Query values for GET/DELETE, or JSON body fields for POST/PUT/PATCH. <span class="code">{id}</span> in the path becomes a required parameter. Test values are only used by Send and are not saved.</dd></div>
         <div><dt class="font-medium text-ink">Headers</dt>
           <dd>Fixed, non-secret headers for one endpoint. The API key belongs to the connection (Connection tab), stored encrypted.</dd></div>
         <div><dt class="font-medium text-ink">Data per user</dt>

@@ -276,7 +276,8 @@ def _visible(db: Session, caller: Caller) -> list[Skill]:
     callable_names = {tool.name for tool in catalog.visible_tools(db, caller)}
     skills = db.scalars(select(Skill).where(Skill.app_id == caller.application.id, Skill.enabled.is_(True))
                         .order_by(Skill.key))
-    return [skill for skill in skills if set(skill.tools) <= callable_names]
+    return [skill for skill in skills if set(skill.tools) <= callable_names
+            and (caller.allowed_skills is None or skill.key in caller.allowed_skills)]
 
 
 def visible_prompts(db: Session, caller: Caller) -> list[Prompt]:

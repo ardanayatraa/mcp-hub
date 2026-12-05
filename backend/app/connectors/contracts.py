@@ -91,6 +91,9 @@ def validate_manifest(document: dict, *, expected_app_key: str, source_managed: 
         if writes:
             # Added only when present so existing manifests keep their hash.
             entry["write_endpoints"] = writes
+        for extra in ("api_source", "audience"):
+            if extra in module:
+                entry[extra] = module[extra]
         normalized.append(entry)
     if source_managed:
         keys = [route["tool_key"] for module in normalized

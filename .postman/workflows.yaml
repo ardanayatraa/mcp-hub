@@ -1,0 +1,4 @@
+workflows:
+  syncSpecToCollection:
+    - spec: ../postman/specs/embed-assistants.yaml
+      collection: ../postman/collections/embed-assistants

@@ -14,6 +14,10 @@ Add a provider under AI providers, save its key, test the connection, then selec
 
 For an embedded chat, open **Embed → Choose model** or **Connect AI → Set up a custom model**. The provider and model saved on the application's **Chat** tab also run that Embed. The application's access mode and data permissions still apply.
 
+On the staging branch, an application may also configure separate customer and
+admin assistants, additional API sources and confirmed data actions. See
+[customer service and admin assistants](staging-assistants.md).
+
 Custom providers support these protocols:
 
 | API protocol | Base URL example | Completion endpoint | Default authentication |

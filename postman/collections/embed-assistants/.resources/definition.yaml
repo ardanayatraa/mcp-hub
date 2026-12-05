@@ -1,0 +1,7 @@
+$kind: collection
+name: Embed assistants local regression
+description: Run against the disposable Hub created by scripts/verify_embed_staging.py.
+  Never target production. Derived from postman/specs/embed-assistants.yaml.
+variables:
+- key: baseUrl
+  value: http://127.0.0.1:8000

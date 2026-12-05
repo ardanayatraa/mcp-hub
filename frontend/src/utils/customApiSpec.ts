@@ -7,6 +7,7 @@ export interface Field { name: string; type: FieldType; nullable: boolean; maxLe
 export interface Param { name: string; type: FieldType; required: boolean; test: string }
 export interface Header { name: string; value: string }
 export interface Endpoint {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   name: string;
   path: string;
   result_path: string;
@@ -14,10 +15,12 @@ export interface Endpoint {
   params: Param[];
   headers: Header[];
 }
-export interface Resource { key: string; name: string; description: string; alias: string; fields: Field[]; endpoints: Endpoint[] }
+export interface Resource { key: string; name: string; description: string; alias: string; fields: Field[]; endpoints: Endpoint[]; source?: string; audience?: string }
 /** "token": the page the chat sits on hands over the token its user already has (no login API needed). */
-export interface UserAuth { enabled: boolean; mode: "token" | "form"; login_path: string; fields: string; token_path: string; me_path: string; name_path: string }
-export interface Model { userAuth: UserAuth; publicChat?: boolean; resources: Resource[]; authHeader: string | null }
+export interface UserAuth { enabled: boolean; mode: "token" | "form"; login_path: string; fields: string; token_path: string; me_path: string; name_path: string; source?: string }
+export interface ApiSource { key: string; base_url: string; auth: "none" | "user_token" }
+export interface AdminAuth extends UserAuth { role_path: string; admin_roles: string }
+export interface Model { userAuth: UserAuth; adminAuth: AdminAuth; sources: ApiSource[]; publicChat?: boolean; resources: Resource[]; authHeader: string | null }
 
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -27,11 +30,11 @@ const fieldType = (value: unknown): FieldType => (FIELD_TYPES.includes(value as 
 export const slug = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
 
 export function emptyEndpoint(): Endpoint {
-  return { name: "", path: "/", result_path: "", description: "", params: [], headers: [] };
+  return { method: "GET", name: "", path: "/", result_path: "", description: "", params: [], headers: [] };
 }
 
 export function emptyResource(): Resource {
-  return { key: "", name: "", description: "", alias: "", fields: [{ name: "id", type: "integer", nullable: false, maxLength: null }],
+  return { key: "", name: "", description: "", alias: "", source: "", audience: "both", fields: [{ name: "id", type: "integer", nullable: false, maxLength: null }],
            endpoints: [emptyEndpoint()] };
 }
 
@@ -45,6 +48,7 @@ function fieldFrom(name: string, raw: unknown): Field {
 export function fromSpec(spec: unknown): Model {
   const root = isObject(spec) ? spec : {};
   const auth = isObject(root.user_auth) ? root.user_auth : null;
+  const admin = isObject(root.admin_auth) ? root.admin_auth : {};
   const fieldsRaw = auth && Array.isArray(auth.fields) ? auth.fields.filter((item): item is string => typeof item === "string") : ["email", "password"];
   const resources: Resource[] = Object.entries(isObject(root.resources) ? root.resources : {}).map(([key, value]) => {
     const body = isObject(value) ? value : {};
@@ -55,17 +59,26 @@ export function fromSpec(spec: unknown): Model {
       const entries: [string, unknown][] = Array.isArray(rawParams) ? rawParams.map((name) => [String(name), "string"])
         : Object.entries(isObject(rawParams) ? rawParams : {});
       const headers = isObject(item.headers) ? Object.entries(item.headers).map(([name, value]) => ({ name, value: text(value) })) : [];
-      return { name: text(item.name), path: text(item.path, "/"), result_path: text(item.result_path), description: text(item.description),
+      return { method: (text(item.method, "GET") as Endpoint["method"]), name: text(item.name), path: text(item.path, "/"), result_path: text(item.result_path), description: text(item.description),
                params: entries.map(([name, type]) => ({ name, type: fieldType(type), required: required.has(name), test: "" })), headers };
     });
     const alias = Array.isArray(body.alias) ? body.alias.map(String).join(", ") : "";
-    return { key, name: text(body.name), description: text(body.description), alias, fields, endpoints };
+    return { key, name: text(body.name), description: text(body.description), alias, fields, endpoints,
+             source: text(body.source), audience: text(body.audience, "both") };
   });
   return {
     publicChat: root.public_chat === true,
+    sources: Object.entries(isObject(root.sources) ? root.sources : {}).map(([key, raw]) => {
+      const source = isObject(raw) ? raw : {};
+      return { key, base_url: text(source.base_url), auth: source.auth === "user_token" ? "user_token" : "none" };
+    }),
+    adminAuth: { enabled: !!root.admin_auth, mode: admin.login_path ? "form" : "token",
+                 login_path: text(admin.login_path, "/api/login"), fields: Array.isArray(admin.fields) ? admin.fields.join(", ") : "email, password",
+                 token_path: text(admin.token_path, "token"), me_path: text(admin.me_path, "/api/me"), name_path: text(admin.name_path, "name"),
+                 role_path: text(admin.role_path, "role"), admin_roles: Array.isArray(admin.admin_roles) ? admin.admin_roles.join(", ") : "owner, admin", source: text(admin.source) },
     userAuth: { enabled: !!auth, mode: auth && typeof auth.login_path === "string" ? "form" : "token", login_path: auth ? text(auth.login_path, "/api/login") : "/api/login", fields: fieldsRaw.join(", "),
                 token_path: auth ? text(auth.token_path, "token") : "token", me_path: auth ? text(auth.me_path) : "",
-                name_path: auth ? text(auth.name_path, "name") : "name" },
+                name_path: auth ? text(auth.name_path, "name") : "name", source: auth ? text(auth.source) : "" },
     resources,
     authHeader: typeof root.auth_header === "string" ? root.auth_header : null,
   };
@@ -88,6 +101,7 @@ export function toSpec(model: Model): Json {
       const headers: Json = {};
       for (const header of endpoint.headers.filter((item) => item.name.trim())) headers[header.name.trim()] = header.value;
       const out: Json = { name: endpoint.name.trim(), path: endpoint.path.trim() };
+      if (endpoint.method && endpoint.method !== "GET") out.method = endpoint.method;
       if (endpoint.result_path.trim()) out.result_path = endpoint.result_path.trim();
       if (endpoint.description.trim()) out.description = endpoint.description.trim();
       if (Object.keys(params).length) out.params = params;
@@ -96,11 +110,20 @@ export function toSpec(model: Model): Json {
       return out;
     });
     const body: Json = { name: resource.name.trim() || resource.key, fields, endpoints };
+    if (resource.source) body.source = resource.source;
+    if (resource.audience && resource.audience !== "both") body.audience = resource.audience;
     if (resource.description.trim()) body.description = resource.description.trim();
     if (words(resource.alias).length) body.alias = resource.alias.split(",").map((item) => item.trim()).filter(Boolean);
     resources[resource.key.trim()] = body;
   }
   const spec: Json = { resources };
+  if (model.sources.length) spec.sources = Object.fromEntries(model.sources.map((source) => [source.key.trim(), { base_url: source.base_url.trim(), auth: source.auth }]));
+  if (model.adminAuth.enabled) {
+    const admin = model.adminAuth;
+    spec.admin_auth = { ...(admin.mode === "form" ? { login_path: admin.login_path.trim(), fields: words(admin.fields), token_path: admin.token_path.trim() } : {}),
+                        me_path: admin.me_path.trim(), name_path: admin.name_path.trim() || "name", role_path: admin.role_path.trim(), admin_roles: words(admin.admin_roles),
+                        ...(admin.source ? { source: admin.source } : {}) };
+  }
   if (model.publicChat) spec.public_chat = true;
   if (model.userAuth.enabled) {
     const auth: Json = model.userAuth.mode === "form"
@@ -111,6 +134,7 @@ export function toSpec(model: Model): Json {
       auth.name_path = model.userAuth.name_path.trim() || "name";
     }
     spec.user_auth = auth;
+    if (model.userAuth.source) auth.source = model.userAuth.source;
   }
   if (model.authHeader) spec.auth_header = model.authHeader;
   return spec;

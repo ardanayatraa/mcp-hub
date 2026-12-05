@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, ref } from "vue";
 
+import CustomApiResourceAccess from "@/components/CustomApiResourceAccess.vue";
 import { hub, type CustomApiProbe } from "@/services/hub";
 import { useToast } from "@/stores/toast";
 import { errorMessage } from "@/utils/format";
@@ -26,6 +27,7 @@ function addField(resource: Resource) { resource.fields.push({ name: "", type: "
 function nameResource(resource: Resource) { if (!resource.key || resource.key === slug(resource.name.slice(0, -1))) resource.key = slug(resource.name); }
 
 async function send(resource: Resource, endpoint: Endpoint) {
+  if (endpoint.method !== "GET") return;
   const key = slot(resource, endpoint);
   results[key] = { status: 0, elapsed_ms: 0, json: false, busy: true } as never;
   try {
@@ -39,7 +41,7 @@ async function send(resource: Resource, endpoint: Endpoint) {
     }
     results[key] = {
       ...(await hub.probeCustomApi(props.connectorId, {
-        path: endpoint.path.trim(), params, headers, ...(props.linkId ? { link_id: props.linkId } : {}),
+        path: endpoint.path.trim(), params, headers, ...(resource.source ? { source: resource.source } : {}), ...(props.linkId ? { link_id: props.linkId } : {}),
       })),
       busy: false,
     };
@@ -74,6 +76,7 @@ const statusTone = (status: number) => (status >= 200 && status < 300 ? "text-ok
         <button v-if="editable" type="button" class="btn-ghost btn-sm text-bad" @click="removeResource(index)">Remove resource</button>
       </header>
       <div class="space-y-5 p-4">
+        <CustomApiResourceAccess :model="model" :resource="resource" :editable="editable" />
         <div class="grid gap-3 sm:grid-cols-3">
           <label><span class="label">Name</span><input v-model="resource.name" class="input" placeholder="Products" :disabled="!editable" @input="nameResource(resource)" /></label>
           <label><span class="label">Key</span><input v-model="resource.key" class="input font-mono" placeholder="products" :disabled="!editable" />
@@ -107,9 +110,9 @@ const statusTone = (status: number) => (status >= 200 && status < 300 ? "text-ok
 
           <article v-for="(endpoint, e) in resource.endpoints" :key="e" class="space-y-3 rounded-lg border border-line p-3">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="badge-neutral font-mono">GET</span>
+              <select v-model="endpoint.method" class="input w-28 font-mono" :disabled="!editable" aria-label="HTTP method"><option v-for="method in ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']" :key="method" :value="method">{{ method }}</option></select>
               <input v-model="endpoint.path" class="input min-w-[14rem] flex-1 font-mono" placeholder="/products/search" :disabled="!editable" aria-label="Path" />
-              <button type="button" class="btn-primary btn-sm" :disabled="results[slot(resource, endpoint)]?.busy" @click="send(resource, endpoint)">
+              <button type="button" class="btn-primary btn-sm" :disabled="results[slot(resource, endpoint)]?.busy || endpoint.method !== 'GET'" @click="send(resource, endpoint)">
                 <span v-if="results[slot(resource, endpoint)]?.busy" class="spinner" /> Send</button>
               <button v-if="editable" type="button" class="btn-ghost btn-sm text-bad" aria-label="Remove endpoint" @click="removeEndpoint(resource, e)">✕</button>
             </div>

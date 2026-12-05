@@ -178,14 +178,16 @@ def create_connector(db: Session, admin: AdminUser, payload: dict, settings: Set
     return body
 
 
-def _custom_probe(connector: Connector) -> str | None:
+def _custom_probe(connector: Connector) -> tuple[str, str, bool, bool] | None:
     """The first saved endpoint that needs no input: a real read is the honest health check."""
 
     for resource in ((connector.custom_spec or {}).get("resources") or {}).values():
+        source = ((connector.custom_spec or {}).get("sources") or {}).get(resource.get("source"))
         for endpoint in resource.get("endpoints") or []:
             path = endpoint.get("path") or ""
-            if "{" not in path and not endpoint.get("required"):
-                return path
+            if endpoint.get("method", "GET").upper() == "GET" and "{" not in path and not endpoint.get("required"):
+                return (source["base_url"] if source else connector.base_url, path,
+                        bool(source), bool(source and source["auth"] == "user_token"))
     return None
 
 
@@ -200,12 +202,14 @@ async def test_connector(db: Session, admin: AdminUser, connector: Connector, ap
     if custom and not (connector.custom_spec or {}).get("resources"):
         raise HubError("VALIDATION_FAILED", "Save at least one endpoint before testing the connection", 422)
     try:
+        base, path = (probe[0], probe[1]) if probe else (connector.base_url, "/" if custom else connector.health_path)
+        credential = {} if probe and probe[2] else auth_headers(connector.auth_type, secret, (connector.custom_spec or {}).get("auth_header"))
         status, body, latency = await execute_request(
-            method="GET", url=join_url(connector.base_url, (probe or "/") if custom else connector.health_path), settings=settings,
-            headers={**auth_headers(connector.auth_type, secret, (connector.custom_spec or {}).get("auth_header")),
-                     "Accept": "application/json"},
+            method="GET", url=join_url(base, path), settings=settings,
+            headers={**credential, "Accept": "application/json"},
             timeout_ms=connector.timeout_ms, tls_verify=connector.tls_verify, retries=0)
-        if status in {401, 403} and custom and signs_in_users(connector):
+        if status in {401, 403} and custom and (signs_in_users(connector) or (probe and probe[3])
+                                                or (connector.custom_spec or {}).get("admin_auth")):
             pass  # reachable and protected: each user signs in with their own account
         elif status in {401, 403}:
             status_label, category = "fail", "authorization"
@@ -251,6 +255,8 @@ async def save_custom_spec(db: Session, admin: AdminUser, connector: Connector, 
         else:
             payload.pop("auth_header", None)
     spec, _manifest = build_manifest(payload, application.key)
+    for source in spec.get("sources", {}).values():
+        validate_destination(source["base_url"] + "/", settings)
     if spec.get("public_chat") and connector.auth_type != "none":
         raise HubError("VALIDATION_FAILED", "Public chat requires a public API with no connection credential. "
                        "Use user sign-in for this connection.", 422)
@@ -285,7 +291,15 @@ async def probe_custom_endpoint(db: Session, admin: AdminUser, connector: Connec
         query[name] = value
     extra = static_headers(body.get("headers"), "the test request")
     link_id = body.get("link_id")
-    used_user = link_id is not None and link_id != ""
+    source_key = body.get("source")
+    api_source = None
+    if source_key:
+        if not isinstance(source_key, str):
+            raise HubError("VALIDATION_FAILED", "Choose an API source", 422)
+        api_source = ((connector.custom_spec or {}).get("sources") or {}).get(source_key)
+        if api_source is None:
+            raise HubError("VALIDATION_FAILED", "Save this API source before sending a test request", 422)
+    used_user = link_id is not None and link_id != "" and (not api_source or api_source["auth"] == "user_token")
     credential = {}
     if used_user:
         if not isinstance(link_id, str):
@@ -293,11 +307,13 @@ async def probe_custom_endpoint(db: Session, admin: AdminUser, connector: Connec
         from app.services import embed
 
         credential = {"Authorization": f"Bearer {embed.user_token_for_link(db, application, link_id, settings)}"}
-    elif not signs_in_users(connector):
+    elif api_source and api_source["auth"] == "user_token":
+        raise HubError("SIGN_IN_REQUIRED", "Sign in as a user before testing this API source", 401)
+    elif not api_source and not signs_in_users(connector):
         secret = decrypt_secret(settings.secret_encryption_key, connector_secret(db, connector.id).secret_ciphertext)
         credential = auth_headers(connector.auth_type, secret, (connector.custom_spec or {}).get("auth_header"))
     status, raw, elapsed = await execute_request(
-        method="GET", url=join_url(connector.base_url, rendered), settings=settings, params=query or None,
+        method="GET", url=join_url(api_source["base_url"] if api_source else connector.base_url, rendered), settings=settings, params=query or None,
         headers={"Accept": "application/json", **extra, **credential}, timeout_ms=connector.timeout_ms,
         max_bytes=262_144, tls_verify=connector.tls_verify, retries=0)
     try:

@@ -1,0 +1,22 @@
+$kind: http-request
+name: Admin profile is separate
+order: 2000
+url: '{{baseUrl}}/api/admin/v1/connectors/{{connectorId}}/embed?audience=admin'
+method: GET
+headers:
+- key: Cookie
+  value: hub_session={{adminCookie}}
+- key: X-CSRF-Token
+  value: '{{csrf}}'
+- key: Content-Type
+  value: application/json
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Admin profile", () => { const w=pm.response.json().data; pm.expect(w.audience).to.eql("admin");
+    pm.expect(w.allow_actions).to.eql(true); pm.expect(w.public_id).not.to.eql(pm.variables.get("customerId"));
+    });'

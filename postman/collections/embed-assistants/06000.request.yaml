@@ -1,0 +1,21 @@
+$kind: http-request
+name: Customer cannot confirm an admin action
+order: 6000
+url: '{{baseUrl}}/api/embed/v1/w/{{customerId}}/actions/{{actionId}}'
+method: POST
+headers:
+- key: Authorization
+  value: Bearer {{guestSession}}
+- key: Content-Type
+  value: application/json
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 401", () => pm.response.to.have.status(401));
+
+    '
+body:
+  type: json
+  content: '{"decision": "confirm"}'

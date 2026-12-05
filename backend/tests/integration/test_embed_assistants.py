@@ -1,0 +1,277 @@
+"""Customer/admin isolation, per-user authorization and confirmed writes through real Hub routes."""
+
+import copy
+import json
+from datetime import timedelta
+
+import httpx
+import pytest
+from app.chat import providers
+from app.ids import utcnow
+from app.persistence.models import EmbedAction
+from app.persistence.session import open_session
+from tests import helpers
+from tests.helpers import api
+from tests.integration.test_switches_and_chat import enable_chat, events, model  # noqa: F401
+
+TOKEN = "tok_admin_verified_0123456789"
+MEMBER = "tok_member_verified_0123456789"
+SPEC = {
+    "public_chat": True,
+    "admin_auth": {"me_path": "/api/me", "name_path": "name", "role_path": "role", "admin_roles": ["owner", "admin"]},
+    "sources": {"public_api": {"base_url": "http://public.test", "auth": "none"},
+                "admin_api": {"base_url": "http://admin.test", "auth": "user_token"}},
+    "resources": {
+        "products": {"source": "public_api", "audience": "both", "fields": {"id": "integer", "title": "string"},
+                     "endpoints": [{"name": "list", "path": "/products"}]},
+        "management": {"source": "admin_api", "audience": "admin", "fields": {"id": "integer", "status": "string"},
+                       "endpoints": [{"name": "list", "path": "/records"},
+                                     {"name": "create", "method": "POST", "path": "/records", "params": {"status": "string"}, "required": ["status"]},
+                                     {"name": "replace", "method": "PUT", "path": "/records/{id}", "params": {"id": "integer", "status": "string"}},
+                                     {"name": "update", "method": "PATCH", "path": "/records/{id}", "params": {"id": "integer", "status": "string"}},
+                                     {"name": "delete", "method": "DELETE", "path": "/records/{id}", "params": {"id": "integer"}}]},
+    },
+}
+
+
+def setup(admin, **widget_settings):
+    created = api(admin, "POST", "/connectors", {"name": "Shop", "app_key": "shop", "environment": "dev",
+                  "base_url": "http://shop.test", "connector_type": "custom_api", "auth_type": "none"}, expect=201).json()["data"]
+    cid = created["id"]
+    api(admin, "PUT", f"/connectors/{cid}/custom-api", SPEC, expect=200)
+    api(admin, "POST", f"/connectors/{cid}/test", expect=200)
+    api(admin, "POST", f"/connectors/{cid}/activate", expect=200)
+    enable_chat(admin, cid)
+    customer = api(admin, "PUT", f"/connectors/{cid}/embed", {"enabled": True, "allowed_origins": ["https://shop.test"]}, expect=200).json()["data"]
+    owner = api(admin, "PUT", f"/connectors/{cid}/embed?audience=admin",
+                {"enabled": True, "allowed_origins": ["https://admin.shop.test"], "allow_actions": True,
+                 "instructions": "Help the owner manage inventory.", **widget_settings}, expect=200).json()["data"]
+    return cid, customer, owner
+
+
+@pytest.fixture
+def upstream(monkeypatch):
+    helpers.dns(monkeypatch)
+    state = {"role": "owner", "calls": [], "fail_write": False}
+
+    def handler(request):
+        state["calls"].append(request)
+        token = request.headers.get("authorization", "").removeprefix("Bearer ")
+        if request.url.path == "/api/me":
+            if token not in {TOKEN, MEMBER}:
+                return httpx.Response(401)
+            return httpx.Response(200, json={"name": "Owner" if token == TOKEN else "Member", "role": state["role"] if token == TOKEN else "member"})
+        if request.url.path == "/products":
+            return httpx.Response(200, json=[{"id": 1, "title": "Coffee"}])
+        if token != TOKEN:
+            return httpx.Response(403)
+        if request.method == "GET":
+            return httpx.Response(200, json=[{"id": 1, "status": "active"}])
+        if state["fail_write"]:
+            return httpx.Response(503)
+        if request.method == "DELETE":
+            return httpx.Response(204)
+        return httpx.Response(200, json={"id": 1, "status": "updated"})
+
+    with helpers.source(handler):
+        yield state
+
+
+def endpoint(widget):
+    return f"/api/embed/v1/w/{widget['public_id']}"
+
+
+def sign_in(client, widget, token=TOKEN):
+    return client.post(endpoint(widget) + "/sign-in-token", json={"token": token})
+
+
+def request_turn(client, widget, session, **body):
+    return client.post(endpoint(widget) + "/turn", headers={"Authorization": f"Bearer {session}"}, json={"message": "Ubah status record", **body})
+
+
+def decision(client, widget, session, action, value="confirm"):
+    return client.post(endpoint(widget) + f"/actions/{action}", headers={"Authorization": f"Bearer {session}"}, json={"decision": value})
+
+
+def pending(client, owner, session, script, tool="update", arguments=None):
+    script[:] = [providers.Step(calls=[providers.ToolCall("a1", f"shop__management__{tool}", arguments or {"id": 1, "status": "active"})]),
+               providers.Step(text="Review the action card.")]
+    response = request_turn(client, owner, session)
+    assert response.status_code == 200, response.text
+    return next(data for event, data in events(response) if event == "action")
+
+
+def writes(upstream):
+    return [request for request in upstream["calls"] if request.method != "GET"]
+
+
+def test_distinct_widgets_and_member_cannot_become_admin(admin, upstream):
+    cid, customer, owner = setup(admin)
+    client = admin["client"]
+    assert customer["public_id"] != owner["public_id"]
+    assert sign_in(client, owner, MEMBER).status_code == 403
+    assert sign_in(client, owner, "tok_invalid_0123456789").status_code == 401
+    assert client.post(endpoint(owner) + "/guest-session").status_code == 401
+    assert api(admin, "PUT", f"/connectors/{cid}/embed", {"allow_actions": True}, expect=422)
+    assert api(admin, "GET", f"/connectors/{cid}/embed?audience=invalid", expect=422)
+    session = sign_in(client, owner).json()["data"]["session"]
+    config = client.get(endpoint(owner) + "/config", headers={"Authorization": f"Bearer {session}"}).json()["data"]
+    assert config["audience"] == "admin" and config["access_mode"] == "token"
+    assert client.get(endpoint(owner) + "/config", headers={"Origin": "https://admin.shop.test"}).headers["access-control-allow-origin"] == "https://admin.shop.test"
+    assert "access-control-allow-origin" not in client.get(endpoint(owner) + "/config", headers={"Origin": "https://shop.test"}).headers
+    upstream["role"] = "member"
+    assert request_turn(client, owner, session).status_code == 403
+
+
+def test_customer_tools_reports_and_skills_cannot_reach_admin_source(admin, upstream, model):  # noqa: F811
+    script, record = model
+    cid, customer, owner = setup(admin)
+    client = admin["client"]
+    guest = client.post(endpoint(customer) + "/guest-session").json()["data"]["session"]
+    script[:] = [providers.Step(calls=[providers.ToolCall("a", "run_report", {"source": "management"}),
+                                     providers.ToolCall("b", "shop__management__list", {})]), providers.Step(text="Denied.")]
+    response = request_turn(client, customer, guest)
+    assert response.status_code == 200
+    assert "shop__management__list" not in record["tools"] and "shop__management__update" not in record["tools"]
+    assert all(result.is_error for result in record["results"][-1])
+    assert not any(request.url.host == "admin.test" for request in upstream["calls"])
+    # A public source receives no token, including when the admin uses it.
+    session = sign_in(client, owner).json()["data"]["session"]
+    script[:] = [providers.Step(calls=[providers.ToolCall("c", "shop__products__list", {})]), providers.Step(text="Coffee.")]
+    request_turn(client, owner, session, message="Show products")
+    assert any(request.url.host == "public.test" for request in upstream["calls"]), record
+    public_call = next(request for request in reversed(upstream["calls"]) if request.url.host == "public.test")
+    assert "authorization" not in public_call.headers and "x-hub-assertion" not in public_call.headers
+    assert "Help the owner manage inventory." in record["system"]
+    assert request_turn(client, owner, guest).status_code == 401
+
+
+@pytest.mark.parametrize(("tool", "method", "arguments"), [
+    ("create", "POST", {"status": "active"}), ("replace", "PUT", {"id": 1, "status": "active"}),
+    ("update", "PATCH", {"id": 1, "status": "active"}), ("delete", "DELETE", {"id": 1}),
+])
+def test_actions_send_once_only_after_confirmation(admin, upstream, model, tool, method, arguments):  # noqa: F811
+    script, _record = model
+    _cid, _customer, owner = setup(admin)
+    client = admin["client"]
+    session = sign_in(client, owner).json()["data"]["session"]
+    action = pending(client, owner, session, script, tool, arguments)
+    assert action["method"] == method and writes(upstream) == []
+    with open_session() as db:
+        stored = db.get(EmbedAction, action["id"])
+        assert stored.status == "pending" and json.dumps(arguments) not in stored.arguments_ciphertext
+    other = sign_in(client, owner).json()["data"]["session"]
+    assert decision(client, owner, other, action["id"]).status_code == 404
+    response = decision(client, owner, session, action["id"])
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["status"] == "completed"
+    assert len(writes(upstream)) == 1
+    sent = writes(upstream)[0]
+    assert sent.url.host == "admin.test" and sent.method == method
+    assert sent.headers["authorization"] == f"Bearer {TOKEN}" and sent.headers.get("idempotency-key")
+    if method in {"PUT", "PATCH"}:
+        assert json.loads(sent.content) == {"status": "active"}
+    assert decision(client, owner, session, action["id"]).status_code == 409
+    assert len(writes(upstream)) == 1
+
+
+def test_cancel_expiry_role_revocation_and_changed_permissions_block_actions(admin, upstream, model):  # noqa: F811
+    script, _record = model
+    cid, _customer, owner = setup(admin)
+    client = admin["client"]
+    session = sign_in(client, owner).json()["data"]["session"]
+    cancelled = pending(client, owner, session, script)
+    assert decision(client, owner, session, cancelled["id"], "cancel").status_code == 200
+    assert decision(client, owner, session, cancelled["id"]).status_code == 409
+    expired = pending(client, owner, session, script)
+    with open_session() as db:
+        db.get(EmbedAction, expired["id"]).expires_at = utcnow() - timedelta(seconds=1)
+        db.commit()
+    assert decision(client, owner, session, expired["id"]).status_code == 409
+    revoked = pending(client, owner, session, script)
+    upstream["role"] = "member"
+    assert decision(client, owner, session, revoked["id"]).status_code == 403
+    upstream["role"] = "owner"
+    api(admin, "PUT", f"/connectors/{cid}/embed?audience=admin", {"allow_actions": False}, expect=200)
+    assert decision(client, owner, session, revoked["id"]).status_code == 403
+    assert writes(upstream) == []
+
+
+def test_failed_write_is_not_replayed_and_skills_are_separate(admin, upstream, model):  # noqa: F811
+    script, _record = model
+    cid, customer, owner = setup(admin, allowed_skills=["admin_help"])
+    client = admin["client"]
+    for key in ("admin_help", "customer_help"):
+        api(admin, "POST", "/skills", {"connector_id": cid, "key": key, "title": key, "description": "Explain the available data",
+                  "instructions": "Explain the available data using the permitted tools.", "arguments": [], "tools": []}, expect=201)
+    api(admin, "PUT", f"/connectors/{cid}/embed", {"allowed_skills": ["customer_help"]}, expect=200)
+    session = sign_in(client, owner).json()["data"]["session"]
+    config = client.get(endpoint(owner) + "/config", headers={"Authorization": f"Bearer {session}"}).json()["data"]
+    assert [skill["key"] for skill in config["skills"]] == ["admin_help"]
+    assert request_turn(client, owner, session, skill="customer_help").status_code == 404
+    guest = client.post(endpoint(customer) + "/guest-session").json()["data"]["session"]
+    assert request_turn(client, customer, guest, skill="admin_help").status_code == 404
+    action = pending(client, owner, session, script)
+    upstream["fail_write"] = True
+    assert decision(client, owner, session, action["id"]).status_code == 502
+    assert decision(client, owner, session, action["id"]).status_code == 409
+    assert len(writes(upstream)) == 1
+
+
+def test_admin_identity_configuration_and_extra_sources_are_validated(admin, upstream):
+    cid, _customer, _owner = setup(admin)
+    for key in ("me_path", "role_path", "admin_roles"):
+        invalid = copy.deepcopy(SPEC)
+        invalid["admin_auth"].pop(key)
+        assert api(admin, "PUT", f"/connectors/{cid}/custom-api", invalid, expect=422)
+    invalid = copy.deepcopy(SPEC)
+    invalid["sources"]["admin_api"]["auth"] = "none"
+    assert api(admin, "PUT", f"/connectors/{cid}/custom-api", invalid, expect=422)
+
+
+def test_admin_authentication_can_use_an_additional_api_and_preview_stays_read_only(admin, upstream, model):  # noqa: F811
+    script, record = model
+    cid, _customer, owner = setup(admin)
+    spec = copy.deepcopy(SPEC)
+    spec["admin_auth"]["source"] = "admin_api"
+    api(admin, "PUT", f"/connectors/{cid}/custom-api", spec, expect=200)
+    client = admin["client"]
+    response = sign_in(client, owner)
+    assert response.status_code == 200
+    identity_call = next(request for request in reversed(upstream["calls"]) if request.url.path == "/api/me")
+    assert identity_call.url.host == "admin.test"
+    members = api(admin, "GET", f"/connectors/{cid}/embed/users?audience=admin", expect=200).json()["data"]
+    preview = api(admin, "POST", f"/connectors/{cid}/embed/preview?audience=admin", {"link_id": members[0]["id"]}, expect=200).json()["data"]["token"]
+    script[:] = [providers.Step(text="Read only preview.")]
+    result = request_turn(client, owner, preview)
+    assert result.status_code == 200
+    assert "shop__management__update" not in record["tools"]
+    assert writes(upstream) == []
+
+
+def test_changing_reviewed_source_invalidates_a_prepared_action(admin, upstream, model):  # noqa: F811
+    script, _record = model
+    cid, _customer, owner = setup(admin)
+    client = admin["client"]
+    session = sign_in(client, owner).json()["data"]["session"]
+    action = pending(client, owner, session, script)
+    spec = copy.deepcopy(SPEC)
+    spec["sources"]["admin_api"]["base_url"] = "http://changed-admin.test"
+    api(admin, "PUT", f"/connectors/{cid}/custom-api", spec, expect=200)
+    assert decision(client, owner, session, action["id"]).status_code == 409
+    assert writes(upstream) == []
+
+
+def test_action_confirmation_rejects_tampered_or_malformed_payloads(admin, upstream, model):  # noqa: F811
+    script, _record = model
+    _cid, _customer, owner = setup(admin)
+    client = admin["client"]
+    session = sign_in(client, owner).json()["data"]["session"]
+    action = pending(client, owner, session, script)
+    for body in ({"decision": {}}, {"decision": "confirm", "arguments": {"status": "deleted"}},
+                 {"decision": "confirm", "method": "DELETE"}, {"decision": "unknown"}):
+        response = client.post(endpoint(owner) + f"/actions/{action['id']}",
+                               headers={"Authorization": f"Bearer {session}"}, json=body)
+        assert response.status_code == 422
+    assert writes(upstream) == []
+    assert decision(client, owner, session, action["id"]).status_code == 200

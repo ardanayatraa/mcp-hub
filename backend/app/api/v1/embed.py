@@ -36,71 +36,71 @@ def _view(db: Session, widget: EmbedWidget, application: Application, connector:
 
 
 @router.get("/connectors/{connector_id}/embed")
-def show(connector_id: str, db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
+def show(connector_id: str, audience: str = "customer", db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
     connector, application = _bundle(db, user, connector_id)
-    widget = embed.ensure_widget(db, application)
+    widget = embed.ensure_widget(db, application, audience)
     body = _view(db, widget, application, connector)
     db.commit()
     return ok(body)
 
 
 @router.put("/connectors/{connector_id}/embed")
-def update(connector_id: str, payload: dict, db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
+def update(connector_id: str, payload: dict, audience: str = "customer", db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
     connector, application = _bundle(db, user, connector_id, write=True)
     if connector.status == "archived":
         raise HubError("CONFLICT", "Archived apps cannot be embedded", 409)
-    widget = embed.ensure_widget(db, application)
+    widget = embed.ensure_widget(db, application, audience)
     embed.update_widget(db, user, widget, application, connector, payload, get_settings())
     db.commit()
     return ok(_view(db, widget, application, connector))
 
 
 @router.post("/connectors/{connector_id}/embed/rotate")
-def rotate(connector_id: str, db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
+def rotate(connector_id: str, audience: str = "customer", db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
     connector, application = _bundle(db, user, connector_id, write=True)
-    widget = embed.ensure_widget(db, application)
+    widget = embed.ensure_widget(db, application, audience)
     embed.rotate_widget(db, user, widget, application)
     db.commit()
     return ok(_view(db, widget, application, connector))
 
 
 @router.get("/connectors/{connector_id}/embed/users")
-def users(connector_id: str, db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
+def users(connector_id: str, audience: str = "customer", db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
     # Names of the app's users: only admins who may change this app see them.
     _connector, application = _bundle(db, user, connector_id, write=True)
-    widget = embed.ensure_widget(db, application)
+    widget = embed.ensure_widget(db, application, audience)
     body = embed.link_views(db, widget, get_settings())
     db.commit()
     return ok(body)
 
 
 @router.delete("/connectors/{connector_id}/embed/users")
-def revoke_all(connector_id: str, db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
+def revoke_all(connector_id: str, audience: str = "customer", db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
     _connector, application = _bundle(db, user, connector_id, write=True)
-    widget = embed.ensure_widget(db, application)
+    widget = embed.ensure_widget(db, application, audience)
     count = embed.revoke_links(db, user, widget, application, None)
     db.commit()
     return ok({"revoked": count})
 
 
 @router.delete("/connectors/{connector_id}/embed/users/{link_id}")
-def revoke(connector_id: str, link_id: str, db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
+def revoke(connector_id: str, link_id: str, audience: str = "customer", db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
     _connector, application = _bundle(db, user, connector_id, write=True)
-    widget = embed.ensure_widget(db, application)
+    widget = embed.ensure_widget(db, application, audience)
     count = embed.revoke_links(db, user, widget, application, link_id)
     db.commit()
     return ok({"revoked": count})
 
 
 @router.post("/connectors/{connector_id}/embed/preview")
-def preview(connector_id: str, payload: dict, db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
+def preview(connector_id: str, payload: dict, audience: str = "customer", db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
     """A short read-only token to open the widget as one signed-in user. Audited as this admin."""
 
     _connector, application = _bundle(db, user, connector_id, write=True)
-    widget = embed.widget_for(db, application)
+    widget = embed.widget_for(db, application, audience)
     if widget is None or not widget.enabled:
         raise HubError("CONFLICT", "Turn the embedded chat on first", 409)
-    if embed.public_chat(_connector):
+    if embed.is_public(widget, _connector):
         raise HubError("VALIDATION_FAILED", "Open the public chat directly; it does not need a signed-in user preview", 422)
     link_id = payload.get("link_id") if isinstance(payload, dict) else None
     if not isinstance(link_id, str):

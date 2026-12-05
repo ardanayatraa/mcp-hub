@@ -1,0 +1,19 @@
+$kind: http-request
+name: Revoke upstream admin role
+order: 11000
+url: '{{sourceUrl}}/control'
+method: POST
+headers:
+- key: Content-Type
+  value: application/json
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    '
+body:
+  type: json
+  content: '{"role": "member"}'

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 
 import CodeBlock from "@/components/CodeBlock.vue";
 import CustomApiPanel from "@/components/CustomApiPanel.vue";
@@ -11,16 +12,20 @@ import { dateTime, errorMessage, timeAgo } from "@/utils/format";
 const props = defineProps<{ app: AppDetail; editable: boolean }>();
 const emit = defineEmits<{ (event: "saved"): void }>();
 const toast = useToast();
+const route = useRoute();
 
+const audience = ref<"customer" | "admin">(route.query.audience === "admin" ? "admin" : "customer");
+watch(audience, () => { confirming.value = ""; void load(); });
 const widget = ref<EmbedWidget | null>(null);
 const users = ref<EmbedUser[]>([]);
-const form = ref({ enabled: false, title: "", accent: "#2563eb", position: "right" as "left" | "right", session_days: 30, origins: "" });
+const form = ref({ enabled: false, title: "", accent: "#2563eb", position: "right" as "left" | "right", session_days: 30, origins: "", instructions: "", allow_actions: false, skills: "", allSkills: true });
 const pending = ref("");
+const loading = ref(false);
 const error = ref("");
 // A second click confirms actions that cut users off.
 const confirming = ref("");
 
-// The tools the embedded chat may use. The chat is read-only, so tools that change data are never offered.
+// Each profile has its own allowlist. Customer profiles never offer write tools.
 const toolRows = ref<ToolSwitchRow[]>([]);
 const toolMode = ref<"all" | "some">("all");
 const picked = ref<string[]>([]);
@@ -29,26 +34,27 @@ const editingEndpoints = ref(false);
 function fill(value: EmbedWidget) {
   widget.value = value;
   form.value = { enabled: value.enabled, title: value.title, accent: value.accent, position: value.position,
-                 session_days: value.session_days, origins: value.allowed_origins.join("\n") };
+                 session_days: value.session_days, origins: value.allowed_origins.join("\n"), instructions: value.instructions, allow_actions: value.allow_actions,
+                 skills: (value.allowed_skills ?? []).join("\n"), allSkills: value.allowed_skills === null };
   toolMode.value = value.allowed_tools === null ? "all" : "some";
   picked.value = [...(value.allowed_tools ?? [])];
 }
 
-async function loadTools() {
-  try {
-    toolRows.value = (await hub.toolSwitches(props.app.id)).tools.filter((row) => !row.write && row.kind !== "memory");
-  } catch {
-    toolRows.value = [];
-  }
-}
-
 async function load() {
+  const target = audience.value;
+  loading.value = true;
+  error.value = "";
   try {
-    const [value] = await Promise.all([hub.embed(props.app.id), loadTools()]);
+    const [value, tools] = await Promise.all([hub.embed(props.app.id, target), hub.toolSwitches(props.app.id)]);
+    const members = props.editable ? await hub.embedUsers(props.app.id, target) : [];
+    if (target !== audience.value) return;
     fill(value);
-    if (props.editable) users.value = await hub.embedUsers(props.app.id);
+    toolRows.value = tools.tools.filter((row) => (target === "admin" || !row.write) && row.kind !== "memory");
+    users.value = members;
   } catch (exc) {
     error.value = errorMessage(exc);
+  } finally {
+    loading.value = false;
   }
 }
 onMounted(load);
@@ -72,7 +78,7 @@ const steps = computed(() => {
     { done: appTools.value.length > 0, text: "Register at least one endpoint (below, or in the Endpoints tab).", action: "endpoints" },
     { done: !!(value.ready.access_configured ?? value.ready.user_sign_in), text: value.ready.public_chat
       ? "Public API: visitors can chat without signing in."
-      : "Choose Public API, API login, or an existing user token in the endpoint list.", action: "endpoints" },
+      : audience.value === "admin" ? "Configure admin identity verification in Endpoints." : "Choose Public API, API login, or an existing user token in the endpoint list.", action: "endpoints" },
     { done: value.ready.app_active, text: "Test the connection and activate the app (buttons at the top).", action: "" },
     { done: value.ready.chat_enabled, text: "Turn the chat on in the Chat tab (its model, instructions and welcome message are used here too).", action: "" },
     { done: value.allowed_origins.length > 0, text: "List the websites that may show it.", action: "" },
@@ -86,11 +92,12 @@ const blocking = computed(() => {
 });
 
 async function save() {
+  if (loading.value) return;
   error.value = "";
   pending.value = "save";
   try {
-    const { origins, ...rest } = form.value;
-    fill(await hub.updateEmbed(props.app.id, { ...rest, allowed_origins: origins.split(/\s+/).filter(Boolean) }));
+    const { origins, skills, allSkills, ...rest } = form.value;
+    fill(await hub.updateEmbed(props.app.id, { ...rest, allowed_skills: allSkills ? null : skills.split(/[,\s]+/).filter(Boolean), allowed_origins: origins.split(/\s+/).filter(Boolean) }, audience.value));
     toast.ok("Embedded chat saved");
   } catch (exc) {
     error.value = errorMessage(exc);
@@ -100,6 +107,7 @@ async function save() {
 }
 
 async function saveTools() {
+  if (loading.value) return;
   if (toolMode.value === "some" && !picked.value.some((name) => known.value.has(name))) {
     toast.error("Pick at least one tool, or choose Every tool.");
     return;
@@ -107,7 +115,7 @@ async function saveTools() {
   pending.value = "tools";
   try {
     const allowed = toolMode.value === "all" ? null : picked.value.filter((name) => known.value.has(name));
-    fill(await hub.updateEmbed(props.app.id, { allowed_tools: allowed }));
+    fill(await hub.updateEmbed(props.app.id, { allowed_tools: allowed }, audience.value));
     toast.ok(allowed === null ? "The chat may use every tool" : `The chat may use ${allowed.length} tool${allowed.length === 1 ? "" : "s"}`);
   } catch (exc) {
     toast.error(errorMessage(exc));
@@ -126,6 +134,7 @@ async function endpointsSaved() {
 }
 
 async function act(key: string, task: () => Promise<unknown>, message: string) {
+  if (loading.value) return;
   if (confirming.value !== key) {
     confirming.value = key;
     return;
@@ -142,13 +151,14 @@ async function act(key: string, task: () => Promise<unknown>, message: string) {
     pending.value = "";
   }
 }
-const rotate = () => act("rotate", () => hub.rotateEmbed(props.app.id), "New id: update the snippet on your sites");
-const revokeUser = (linkId: string) => act(`user:${linkId}`, () => hub.revokeEmbedUser(props.app.id, linkId), "Signed out");
-const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id), "Everyone was signed out");
+const rotate = () => act("rotate", () => hub.rotateEmbed(props.app.id, audience.value), "New id: update the snippet on your sites");
+const revokeUser = (linkId: string) => act(`user:${linkId}`, () => hub.revokeEmbedUser(props.app.id, linkId, audience.value), "Signed out");
+const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audience.value), "Everyone was signed out");
 </script>
 
 <template>
   <div class="space-y-6">
+    <label class="block max-w-sm"><span class="label">Assistant</span><select v-model="audience" class="input" :disabled="!!pending || loading"><option value="customer">Customer service - visitor/member</option><option value="admin">Admin assistant - owner/admin</option></select></label>
     <div class="card card-pad flex flex-wrap items-start justify-between gap-4">
       <div>
         <h2 class="section-title">AI model for this Embed</h2>
@@ -179,20 +189,25 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id), "Ev
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 class="section-title">Embedded chat</h2>
-              <p v-if="widget?.ready.public_chat" class="text-sm text-subtle">Public API: visitors can chat immediately without login. The assistant reads the public endpoints you selected and never changes data.</p>
+              <p v-if="audience === 'admin'" class="text-sm text-subtle">Only verified owners and admins may sign in. Actions require explicit confirmation and can be switched off below.</p>
+              <p v-else-if="widget?.ready.public_chat" class="text-sm text-subtle">Public API: visitors can chat immediately without login. The assistant reads the public endpoints you selected and never changes data.</p>
               <p v-else class="text-sm text-subtle">A chat button other websites can show. Users sign in with their {{ app.name }} account
                 and the assistant reads only what {{ app.name }} lets them see. It never changes data.</p>
             </div>
-            <RouterLink v-if="widget?.enabled" :to="{ path: '/chat-agent', query: { app: app.id } }" class="btn-secondary btn-sm">
+            <RouterLink v-if="widget?.enabled" :to="{ path: '/chat-agent', query: { app: app.id, audience } }" class="btn-secondary btn-sm">
               <AppIcon name="chat" :size="14" /> Try in Chat Agent</RouterLink>
           </div>
 
           <p v-if="blocking" class="rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm">
             It can be switched on once the first steps of the setup above are done.</p>
 
-          <fieldset :disabled="!editable || !!pending" class="grid gap-4 sm:grid-cols-2">
+          <fieldset :disabled="!editable || !!pending || loading" class="grid gap-4 sm:grid-cols-2">
             <label class="flex items-center gap-3 sm:col-span-2"><ToggleSwitch v-model="form.enabled" label="Embedded chat on" />
               Embedded chat on</label>
+            <label class="sm:col-span-2"><span class="label">Instructions for this assistant</span><textarea v-model="form.instructions" class="input" rows="4" maxlength="4000" /></label>
+            <label class="flex items-center gap-2 sm:col-span-2"><input v-model="form.allSkills" type="checkbox" /> Allow every available skill</label>
+            <label v-if="!form.allSkills" class="sm:col-span-2"><span class="label">Allowed skill keys (one per line)</span><textarea v-model="form.skills" class="input font-mono" rows="3" placeholder="data_overview" /><span class="hint">An empty list disables skills for this assistant.</span></label>
+            <label v-if="audience === 'admin'" class="flex items-center gap-3 sm:col-span-2"><ToggleSwitch v-model="form.allow_actions" label="Enable confirmed data actions" /> Enable confirmed data actions (POST, PUT, PATCH, DELETE)</label>
             <label><span class="label">Title</span><input v-model="form.title" class="input" maxlength="80" /></label>
             <label><span class="label">Colour</span>
               <span class="flex gap-2"><input v-model="form.accent" type="color" class="h-10 w-12 rounded border border-line" aria-label="Colour picker" />
@@ -207,7 +222,7 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id), "Ev
           </fieldset>
           <p v-if="error" role="alert" class="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{{ error }}</p>
           <div v-if="editable" class="flex justify-end border-t border-line pt-4">
-            <button class="btn-primary" type="submit" :disabled="!!pending"><span v-if="pending === 'save'" class="spinner" /> Save</button>
+            <button class="btn-primary" type="submit" :disabled="!!pending || loading"><span v-if="pending === 'save'" class="spinner" /> Save</button>
           </div>
         </form>
 

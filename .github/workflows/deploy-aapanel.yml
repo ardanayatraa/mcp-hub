@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && vars.AAPANEL_DEPLOY_ENABLED == 'true'
+    if: github.ref == 'refs/heads/staging' && github.event_name != 'pull_request' && vars.AAPANEL_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     environment: aapanel-production
     timeout-minutes: 30
@@ -16,7 +16,7 @@ jobs:
       group: aapanel-production-${{ github.repository_id }}
       cancel-in-progress: false
     steps:
-      - name: Ignore a superseded main commit
+      - name: Ignore a superseded staging commit
         id: latest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -24,12 +24,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/staging" --jq '.object.sha')"
           if [[ "$latest" == "$EXPECTED_COMMIT" ]]; then
             echo 'current=true' >> "$GITHUB_OUTPUT"
           else
             echo 'current=false' >> "$GITHUB_OUTPUT"
-            echo 'A newer main commit exists; this deployment is skipped.'
+            echo 'A newer staging commit exists; this deployment is skipped.'
           fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: steps.latest.outputs.current == 'true'
@@ -41,7 +41,7 @@ jobs:
         with:
           name: prebuilt-release
           path: ${{ runner.temp }}/prebuilt
-      - name: Recheck main and deployment switch immediately before transfer
+      - name: Recheck staging and deployment switch immediately before transfer
         if: steps.latest.outputs.current == 'true'
         id: release
         env:
@@ -50,7 +50,7 @@ jobs:
           DEPLOY_ENABLED: ${{ vars.AAPANEL_DEPLOY_ENABLED }}
         run: |
           set -euo pipefail
-          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/staging" --jq '.object.sha')"
           if [[ "$latest" == "$EXPECTED_COMMIT" && "$DEPLOY_ENABLED" == true ]]; then
             echo 'current=true' >> "$GITHUB_OUTPUT"
           else
@@ -72,4 +72,4 @@ jobs:
         if: success() && steps.release.outputs.current == 'true'
         env:
           DEPLOY_COMMIT: ${{ github.sha }}
-        run: printf 'Deployed tested main commit %s. Server credentials stayed on the server.\n' "$DEPLOY_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+        run: printf 'Deployed tested staging commit %s. Server credentials stayed on the server.\n' "$DEPLOY_COMMIT" >> "$GITHUB_STEP_SUMMARY"

@@ -4,7 +4,7 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import SecretInput from "@/components/SecretInput.vue";
 import { hub, type EmbedUser } from "@/services/hub";
 import { useToast } from "@/stores/toast";
-import { toSpec, type UserAuth } from "@/utils/customApiSpec";
+import { fromSpec, toSpec, type UserAuth } from "@/utils/customApiSpec";
 import { errorMessage, timeAgo } from "@/utils/format";
 
 const props = defineProps<{ connectorId: string; userAuth: UserAuth; editable: boolean }>();
@@ -63,7 +63,7 @@ async function submit() {
   error.value = "";
   busy.value = true;
   try {
-    const authConfig = props.userAuth.enabled ? toSpec({ userAuth: props.userAuth, resources: [], authHeader: null }).user_auth : undefined;
+    const authConfig = props.userAuth.enabled ? toSpec({ ...fromSpec(null), userAuth: props.userAuth }).user_auth : undefined;
     const body = method.value === "form"
       ? { mode: "form", fields: Object.fromEntries(fieldNames.value.map((name) => [name, fields[name] ?? ""])), user_auth: authConfig }
       : { mode: "token", token: token.value.trim(), label: label.value.trim() || undefined, user_auth: authConfig };

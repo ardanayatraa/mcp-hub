@@ -506,12 +506,17 @@ class HubSetting(Base):
 
 
 class EmbedWidget(Base):
-    """The chat an app embeds in other websites. One per app; only signed-in users of the app can chat."""
+    """Separate customer and authenticated admin widgets for one application."""
 
     __tablename__ = "embed_widgets"
+    __table_args__ = (UniqueConstraint("app_id", "audience", name="uq_embed_app_audience"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    app_id: Mapped[str] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), unique=True, nullable=False)
+    app_id: Mapped[str] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), nullable=False)
+    audience: Mapped[str] = mapped_column(String(16), nullable=False, default="customer")
+    instructions: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    allowed_skills: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    allow_actions: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # The id in the snippet; public, rotated to cut off a snippet copied to another site.
     public_id: Mapped[str] = mapped_column(String(40), unique=True, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -547,3 +552,20 @@ class EmbedLink(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class EmbedAction(Base):
+    """An encrypted write request awaiting explicit approval in its own widget session."""
+
+    __tablename__ = "embed_actions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    widget_id: Mapped[str] = mapped_column(ForeignKey("embed_widgets.id", ondelete="CASCADE"), nullable=False)
+    link_id: Mapped[str] = mapped_column(ForeignKey("embed_links.id", ondelete="CASCADE"), nullable=False)
+    tool_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    tool_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    widget_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    arguments_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    trace_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -1,0 +1,18 @@
+$kind: http-request
+name: Only one write and no public token leak
+order: 13000
+url: '{{sourceUrl}}/control'
+method: GET
+headers:
+- key: Content-Type
+  value: application/json
+auth:
+  type: noauth
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Exactly one upstream PATCH", () => { const s=pm.response.json(); pm.expect(s.writes).to.eql(1);
+    pm.expect(s.methods).to.eql(["PATCH"]); pm.expect(s.publicTokenLeaks).to.eql(0);
+    });'

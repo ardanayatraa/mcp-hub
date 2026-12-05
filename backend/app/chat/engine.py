@@ -195,6 +195,10 @@ def system_prompt(caller: Caller, config, tools: list[Tool], locale: str | None,
                      "save_memory only for lasting preferences the user states.")
     if not tools:
         lines.append("- No tools are available right now, so you cannot look up data. Say so if asked.")
+    if caller.audience == "customer":
+        lines.append("- You are the customer service assistant for visitors and members. You may only read permitted data.")
+    elif caller.audience == "admin":
+        lines.append("- You are the admin assistant for a verified owner or administrator. Stay within this assistant's tools and permissions.")
     if config.instructions:
         lines += ["", f"Instructions from {name}'s administrator:", config.instructions]
     return "\n".join(lines)
@@ -244,7 +248,8 @@ class Turn:
 
     def __init__(self, db: Session, caller: Caller, request: TurnRequest, delegation_header: str | None,
                  settings: Settings | None = None, *, model: tuple[str, str] | None = None,
-                 show_results: bool = False, user_token: str | None = None, subject: str | None = None) -> None:
+                 show_results: bool = False, user_token: str | None = None, subject: str | None = None,
+                 extra_instructions: str = "", pending_action: Callable[[str, dict], dict] | None = None) -> None:
         self.db, self.caller, self.request = db, caller, request
         # The embedded chat's signed-in user: their app token for this turn's calls, and the
         # name their rate limits are counted under.
@@ -254,11 +259,17 @@ class Turn:
         self.trace = new_trace_id()
         self.started = time.perf_counter()
         self.config = chat_settings.setting(db, caller.application.id)
-        if model:
+        self.pending_action = pending_action
+        if model or extra_instructions or pending_action:
             # Another model for this turn only: a detached copy, so the saved setting never changes.
             self.config = SimpleNamespace(**{column.key: getattr(self.config, column.key)
                                              for column in ChatSetting.__table__.columns})
-            self.config.provider, self.config.model = model
+            if model:
+                self.config.provider, self.config.model = model
+            self.config.instructions = "\n\n".join(filter(None, [self.config.instructions, extra_instructions]))
+            if pending_action:
+                self.config.instructions += ("\nWrite tools only prepare pending actions. Never say data changed until an action "
+                                             "was explicitly confirmed and completed. Ask the user to review the Confirm/Cancel card.")
         # Admins trying the chat see what each tool returned; apps' chats only get progress.
         self.show_results = show_results
         self.tools: list[Tool] = []
@@ -382,6 +393,14 @@ class Turn:
                         failure = HubError("UNKNOWN_TOOL", "That tool is not available in this chat", 404)
                     elif not isinstance(call.arguments, dict):
                         failure = HubError("INVALID_JSON", "Tool arguments were not valid JSON", 422)
+                    elif name in writes and self.pending_action is not None:
+                        try:
+                            action = self.pending_action(name, call.arguments)
+                            await emit("action", action)
+                            payload = {"success": True, "data": {"action_id": action["id"], "status": "pending"},
+                                       "meta": {"pending_action": True, "sent": False}}
+                        except HubError as exc:
+                            failure = exc
                     else:
                         outcome = await dispatch.execute(self.db, name, call.arguments, caller_for=lambda _db: self.caller,
                                                          delegation=self.delegation_header, trace=self.trace)

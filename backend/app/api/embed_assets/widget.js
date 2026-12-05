@@ -11,13 +11,13 @@
       failed: "Something went wrong. Try again.", reading: "Reading", read: "Read", failedRead: "Could not read", preview: "Admin preview as %s · read-only",
       signedAs: "Signed in as %s", expired: "Your session ended. Sign in again.", offline: "Can't reach the chat. Check your connection.",
       hostOnly: "Open this chat from a page where you are signed in.", reconnecting: "Reconnecting…", publicChat: "Public chat", opening: "Opening chat…",
-      publicData: "The requested data is not available publicly." },
+      publicData: "The requested data is not available publicly.", confirm: "Confirm action", cancel: "Cancel", pending: "Review this action before sending it to the application.", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared" },
     id: { signIn: "Masuk", signInTo: "Masuk ke %s", signInHint: "Gunakan akun %s kamu. Hanya kamu yang bisa melihat datamu.",
       signOut: "Keluar", working: "Sedang masuk…", type: "Ketik pesan…", unavailable: "Chat ini sedang tidak tersedia.",
       failed: "Terjadi kesalahan. Coba lagi.", reading: "Membaca", read: "Dibaca:", failedRead: "Gagal membaca", preview: "Pratinjau admin sebagai %s · hanya baca",
       signedAs: "Masuk sebagai %s", expired: "Sesi kamu berakhir. Silakan masuk lagi.", offline: "Chat tidak bisa dihubungi. Periksa koneksimu.",
       hostOnly: "Buka chat ini dari halaman tempat kamu sudah login.", reconnecting: "Menyambungkan ulang…", publicChat: "Chat publik", opening: "Membuka chat…",
-      publicData: "Data yang diminta tidak tersedia untuk akses publik." }
+      publicData: "Data yang diminta tidak tersedia untuk akses publik.", confirm: "Konfirmasi aksi", cancel: "Batalkan", pending: "Periksa aksi ini sebelum dikirim ke aplikasi.", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan" }
   }[lang];
   function t(key, value) { return T[key].replace("%s", value == null ? "" : value); }
 
@@ -301,6 +301,16 @@
       main.appendChild(chips);
     }
     history.forEach(function (item) { main.appendChild(bubble(item.role === "user" ? "user" : "bot", item.text)); });
+    if (config.skills && config.skills.length) {
+      var skills = el("div", "chips");
+      config.skills.forEach(function (skill) {
+        var button = el("button", "chip", "/" + (skill.title || skill.key));
+        button.type = "button";
+        button.addEventListener("click", function () { if (!busy) skillForm(skill); });
+        skills.appendChild(button);
+      });
+      main.appendChild(skills);
+    }
     composer.hidden = false;
     input.placeholder = T.type;
     input.focus();
@@ -323,14 +333,62 @@
     if (text && !busy) ask(text);
   });
 
-  function ask(text) {
+  function skillForm(skill) {
+    var form = el("form", "card");
+    form.appendChild(el("h4", null, skill.title || skill.key));
+    (skill.arguments || []).forEach(function (arg) {
+      var label = el("label", null, arg.description || arg.name);
+      var box = el("input");
+      box.name = arg.name; box.required = !!arg.required; box.maxLength = 300;
+      label.appendChild(box); form.appendChild(label);
+    });
+    var run = el("button", "primary", T.runSkill); run.type = "submit"; form.appendChild(run);
+    var cancel = el("button", "chip", T.cancel); cancel.type = "button";
+    cancel.addEventListener("click", function () { form.remove(); }); form.appendChild(cancel);
+    form.addEventListener("submit", function (event) {
+      event.preventDefault(); if (busy) return;
+      var args = {}; (skill.arguments || []).forEach(function (arg) { args[arg.name] = form.elements[arg.name].value; });
+      form.remove(); ask("", skill.key, args);
+    });
+    main.appendChild(form); scroll();
+  }
+
+  function actionCard(action) {
+    var card = el("div", "card");
+    card.appendChild(el("h4", null, action.title));
+    card.appendChild(el("p", "muted", T.pending));
+    card.appendChild(el("code", null, action.method + " " + action.path));
+    card.appendChild(el("pre", null, JSON.stringify(action.arguments, null, 2)));
+    var note = el("p", "muted"); card.appendChild(note);
+    var confirm = el("button", "primary", T.confirm); confirm.type = "button";
+    var cancel = el("button", "chip", T.cancel); cancel.type = "button";
+    function decide(decision) {
+      if (busy) return;
+      busy = true; send.disabled = true; confirm.disabled = true; cancel.disabled = true;
+      fetch(api + "/actions/" + encodeURIComponent(action.id), { method: "POST", headers: headers(true), body: JSON.stringify({ decision: decision }) })
+        .then(function (response) { return response.json(); })
+        .then(function (body) {
+          if (!body.success) throw new Error((body.error && body.error.message) || T.failed);
+          note.textContent = body.data.status === "cancelled" ? T.cancelled : T.completed;
+          history.push({ role: "assistant", text: note.textContent + ": " + action.title });
+        })
+        .catch(function (error) { note.textContent = error.message || T.failed; note.className = "error"; })
+        .then(function () { busy = false; send.disabled = false; scroll(); });
+    }
+    confirm.addEventListener("click", function () { decide("confirm"); });
+    cancel.addEventListener("click", function () { decide("cancel"); });
+    card.appendChild(confirm); card.appendChild(cancel); main.appendChild(card); scroll();
+  }
+
+  function ask(text, skill, skillArguments) {
     busy = true;
     send.disabled = true;
     input.value = "";
     input.style.height = "auto";
     var chips = main.querySelector(".chips");
     if (chips) chips.remove();
-    main.appendChild(bubble("user", text));
+    var displayText = text || "/" + skill;
+    main.appendChild(bubble("user", displayText));
     var tools = el("div", "tools");
     var answer = el("div", "msg bot");
     answer.innerHTML = "<span class='dots' aria-label='…'><i></i><i></i><i></i></span>";
@@ -342,7 +400,7 @@
     var chipsById = {};
     var sent = history.slice(-40);
     fetch(api + "/turn", { method: "POST", headers: headers(true),
-      body: JSON.stringify({ message: text, history: sent, locale: lang }) })
+      body: JSON.stringify({ message: text, history: sent, locale: lang, skill: skill, skill_arguments: skillArguments }) })
       .then(function (response) {
         if (!response.ok) {
           return response.json().then(function (body) {
@@ -378,8 +436,10 @@
             if (String(payload.name || "").indexOf("__") < 0) return;
             var chip = chipsById[payload.id];
             if (!chip) { chip = el("span", "tool"); chipsById[payload.id] = chip; tools.appendChild(chip); }
-            chip.textContent = (payload.status === "done" ? T.read : payload.status === "error" ? T.failedRead : T.reading) + " " + (payload.title || payload.name);
+            chip.textContent = (payload.status === "done" ? (payload.write ? T.prepared : T.read) : payload.status === "error" ? T.failedRead : T.reading) + " " + (payload.title || payload.name);
             chip.className = "tool" + (payload.status === "running" ? " run" : payload.status === "error" ? " bad" : " ok");
+          } else if (event === "action") {
+            actionCard(payload);
           } else if (event === "notice" && payload.message) {
             main.insertBefore(el("p", "foot", payload.message), answer.nextSibling);
           } else if (event === "error") {
@@ -404,7 +464,7 @@
       })
       .then(function () {
         if (!full) answer.remove();
-        history.push({ role: "user", text: text });
+        history.push({ role: "user", text: displayText });
         if (full) history.push({ role: "assistant", text: full });
         // The app refused the user's token: forget it and ask the page for a fresh one.
         if (expired) {
