@@ -15,7 +15,7 @@ from app.persistence.session import get_db
 from app.security.auth import require_csrf
 from app.security.authorization import allowed_app_ids
 from app.services import monitoring
-from app.services.dashboard import events_view, scoped_events, summary
+from app.services.dashboard import CHAT_FILTERS, chat_filter, events_view, scoped_events, summary
 
 router = APIRouter(tags=["activity"])
 PERIODS = {"24h": timedelta(hours=24), "7d": timedelta(days=7), "30d": timedelta(days=30)}
@@ -44,8 +44,8 @@ def _window(period: str | None, from_time: str | None, to_time: str | None) -> t
 @router.get("/executions")
 def executions(trace_id: str | None = None, environment: str | None = None, tool_key: str | None = None,
                app_key: str | None = None, result: str | None = None, kind: str | None = None,
-               period: str | None = None, from_time: str | None = None, to_time: str | None = None,
-               before: str | None = None, limit: int = 100,
+               chat: str | None = None, period: str | None = None, from_time: str | None = None,
+               to_time: str | None = None, before: str | None = None, limit: int = 100,
                db: Session = Depends(get_db), user: AdminUser = Depends(require_csrf)):
     start, end = _window(period, from_time, to_time)
     query = scoped_events(select(AuditEvent), environment, allowed_app_ids(db, user))
@@ -61,6 +61,10 @@ def executions(trace_id: str | None = None, environment: str | None = None, tool
         query = query.where(AuditEvent.action == "tool.execute")
     elif kind == "admin":
         query = query.where(AuditEvent.action != "tool.execute")
+    if chat:
+        if chat not in CHAT_FILTERS:
+            raise HubError("VALIDATION_FAILED", "Chat must be owner or member", 422)
+        query = query.where(chat_filter(chat))
     if start:
         query = query.where(AuditEvent.created_at >= start)
     if end:

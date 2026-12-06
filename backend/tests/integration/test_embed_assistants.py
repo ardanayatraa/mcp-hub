@@ -275,3 +275,27 @@ def test_action_confirmation_rejects_tampered_or_malformed_payloads(admin, upstr
         assert response.status_code == 422
     assert writes(upstream) == []
     assert decision(client, owner, session, action["id"]).status_code == 200
+
+
+def test_activity_separates_owner_chats_from_member_and_visitor_chats(admin, upstream, model):  # noqa: F811
+    script, _record = model
+    _cid, customer, owner = setup(admin)
+    client = admin["client"]
+    guest = client.post(endpoint(customer) + "/guest-session").json()["data"]["session"]
+    script[:] = [providers.Step(calls=[providers.ToolCall("v", "shop__products__list", {})]), providers.Step(text="Coffee.")]
+    assert request_turn(client, customer, guest, message="Show products").status_code == 200
+    session = sign_in(client, owner).json()["data"]["session"]
+    script[:] = [providers.Step(calls=[providers.ToolCall("o", "shop__management__list", {})]), providers.Step(text="Active.")]
+    assert request_turn(client, owner, session, message="Show records").status_code == 200
+
+    owners = api(admin, "GET", "/executions?chat=owner", expect=200).json()["data"]
+    members = api(admin, "GET", "/executions?chat=member", expect=200).json()["data"]
+    everyone = api(admin, "GET", "/executions", expect=200).json()["data"]
+    assert owners and {row["chat"] for row in owners} == {"owner"}
+    assert any(row["action"] == "embed.admin_sign_in" for row in owners)
+    assert any(row["tool_key"] == "shop.management.list" for row in owners)
+    assert members and {row["chat"] for row in members} == {"visitor"}
+    assert all(row["actor_ref"].startswith("embed-guest:") for row in members)
+    assert not {row["trace_id"] for row in owners} & {row["trace_id"] for row in members}
+    assert any(row["chat"] is None and row["actor_ref"].startswith("admin:") for row in everyone)
+    api(admin, "GET", "/executions?chat=everyone", expect=422)

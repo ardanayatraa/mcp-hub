@@ -17,20 +17,25 @@ const apps = ref<AppSummary[]>([]);
 // The log stores ids only; names are resolved here for people allowed to see them.
 const names = ref<Record<string, string>>({});
 
-function actor(ref_: string): { kind: string; name: string } {
+const CHAT_LABELS = { owner: "Owner / admin chat", member: "Member chat", visitor: "Visitor chat" } as const;
+
+function actor(row: AuditRow): { kind: string; name: string } {
+  const ref_ = row.actor_ref;
   const [kind, id] = ref_.split(":", 2);
-  const label = { admin: "Admin", service: "Client key", anonymous: "Anonymous", system: "System" }[kind] ?? kind;
+  const label = row.chat ? CHAT_LABELS[row.chat]
+    : { admin: "Admin", service: "Client key", anonymous: "Anonymous", system: "System", embed: "Embedded chat", "embed-guest": "Visitor chat" }[kind] ?? kind;
   return { kind: label, name: names.value[ref_] ?? (id ? `${id.slice(0, 8)}…` : "") };
 }
-const filters = ref({ kind: "", app_key: "", result: "", period: "7d", search: String(route.query.trace_id ?? route.query.search ?? "") });
+const filters = ref({ kind: "", chat: String(route.query.chat ?? ""), app_key: "", result: "", period: "7d", search: String(route.query.trace_id ?? route.query.search ?? "") });
 const more = ref(false);
 const loading = ref(false);
 const PAGE = 50;
 
 function query(before?: string) {
   const params = new URLSearchParams({ limit: String(PAGE) });
-  const { kind, app_key, result, period, search } = filters.value;
+  const { kind, chat, app_key, result, period, search } = filters.value;
   if (kind) params.set("kind", kind);
+  if (chat) params.set("chat", chat);
   if (app_key) params.set("app_key", app_key);
   if (result) params.set("result", result);
   if (period) params.set("period", period);
@@ -66,18 +71,21 @@ onMounted(async () => {
     ]);
   } catch { /* filters and names are a convenience */ }
 });
-watch(() => [filters.value.kind, filters.value.app_key, filters.value.result, filters.value.period], () => load());
+watch(() => [filters.value.kind, filters.value.chat, filters.value.app_key, filters.value.result, filters.value.period], () => load());
 </script>
 
 <template>
   <PageHeader title="Activity" subtitle="Every tool call and admin change, with outcome and timing. Request bodies, results and secrets are never stored." />
 
-  <form class="card card-pad mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5" @submit.prevent="load()">
+  <form class="card card-pad mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6" @submit.prevent="load()">
     <label class="lg:col-span-2"><span class="label">Search</span>
       <span class="relative block"><AppIcon name="search" :size="14" class="pointer-events-none absolute left-2.5 top-2.5 text-subtle" />
         <input v-model="filters.search" class="input pl-8" placeholder="Tool name or trace id (tr_…)" /></span></label>
     <label><span class="label">Type</span>
       <select v-model="filters.kind" class="input"><option value="">Everything</option><option value="calls">Tool calls</option><option value="admin">Admin changes</option></select></label>
+    <label><span class="label">Chat</span>
+      <select v-model="filters.chat" class="input"><option value="">Everyone</option>
+        <option value="owner">Owner / admin</option><option value="member">Member / visitor</option></select></label>
     <label><span class="label">App</span>
       <select v-model="filters.app_key" class="input"><option value="">All apps</option>
         <option v-for="app in apps" :key="app.id" :value="app.app_key">{{ app.name }}</option></select></label>
@@ -100,7 +108,7 @@ watch(() => [filters.value.kind, filters.value.app_key, filters.value.result, fi
           </td>
           <td class="text-xs">{{ row.app_key ?? "—" }}</td>
           <td class="max-w-[12rem] text-xs" :title="row.actor_ref">
-            <p class="truncate">{{ actor(row.actor_ref).name }}</p><p class="text-subtle">{{ actor(row.actor_ref).kind }}</p></td>
+            <p class="truncate">{{ actor(row).name }}</p><p class="text-subtle">{{ actor(row).kind }}</p></td>
           <td><span :class="badgeClass(resultTone(row.result))">{{ row.result }}</span>
             <p v-if="row.error_code" class="mt-1 text-xs text-subtle">{{ row.error_code }}</p></td>
           <td class="whitespace-nowrap text-xs text-subtle">{{ row.duration_ms ?? 0 }} ms<template v-if="row.retry_count"> · {{ row.retry_count }} retry</template></td>

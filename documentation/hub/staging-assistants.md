@@ -114,5 +114,18 @@ The API still enforces its own per-user permissions. Registering an action does
 not authorize every visitor to execute it. Preview sessions remain read-only,
 including previews of an admin widget.
 
+## Activity
+
+**Activity** has a **Chat** filter: *Owner / admin* lists sign-ins, tool calls and
+actions from the admin assistant; *Member / visitor* lists the customer assistant's
+signed-in members and public visitors. The Actor column labels each row as an
+owner/admin, member or visitor chat. The filter reads the existing audit metadata,
+so it also covers events recorded before it was added.
+
+If a Confirm or Cancel request fails before the Hub used the action (for example a
+lost connection or a temporary identity check failure), the card's buttons become
+available again. The Hub consumes an action atomically, so a retry can never send
+a write twice; an action already handled or expired stays closed.
+
 Local verification commands and evidence are saved in the repository at
 `postman/simulations/embed-assistants.context.md`.

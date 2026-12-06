@@ -365,14 +365,27 @@
     function decide(decision) {
       if (busy) return;
       busy = true; send.disabled = true; confirm.disabled = true; cancel.disabled = true;
+      note.textContent = ""; note.className = "muted";
+      var handled = false;
       fetch(api + "/actions/" + encodeURIComponent(action.id), { method: "POST", headers: headers(true), body: JSON.stringify({ decision: decision }) })
         .then(function (response) { return response.json(); })
         .then(function (body) {
-          if (!body.success) throw new Error((body.error && body.error.message) || T.failed);
+          if (!body.success) {
+            var code = body.error && body.error.code;
+            // Already handled, expired or gone: the server will never accept this card again.
+            handled = code === "CONFLICT" || code === "NOT_FOUND";
+            throw new Error((body.error && body.error.message) || T.failed);
+          }
+          handled = true;
           note.textContent = body.data.status === "cancelled" ? T.cancelled : T.completed;
           history.push({ role: "assistant", text: note.textContent + ": " + action.title });
         })
-        .catch(function (error) { note.textContent = error.message || T.failed; note.className = "error"; })
+        .catch(function (error) {
+          note.textContent = error.message || T.failed; note.className = "error";
+          // A network or verification failure before the action was used: allow another try. The
+          // server consumes an action atomically, so a retry can never send the write twice.
+          if (!handled) { confirm.disabled = false; cancel.disabled = false; }
+        })
         .then(function () { busy = false; send.disabled = false; scroll(); });
     }
     confirm.addEventListener("click", function () { decide("confirm"); });

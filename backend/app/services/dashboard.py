@@ -3,7 +3,7 @@
 import math
 from datetime import datetime, timedelta
 
-from sqlalchemy import case, func, select, tuple_
+from sqlalchemy import String, case, func, literal, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.ids import as_utc, utcnow
@@ -12,6 +12,8 @@ from app.persistence.models import (
     AuditEvent,
     Connector,
     ConnectorHealthCheck,
+    EmbedLink,
+    EmbedWidget,
     ModuleDefinition,
     ModuleSetting,
     ServiceIdentity,
@@ -22,7 +24,34 @@ from app.services import tool_cards
 TOOL_ACTIONS = {"tool.execute", "tool.switch_on", "tool.switch_off"}
 
 
-def event_view(event: AuditEvent, cards: dict | None = None) -> dict:
+CHAT_FILTERS = {"owner", "member"}
+
+
+def _embed_actor_refs(audience: str):
+    """actor_ref values of signed-in users of one widget audience (``embed:<link id>``)."""
+
+    return (select(literal("embed:", String) + EmbedLink.id)
+            .join(EmbedWidget, EmbedWidget.id == EmbedLink.widget_id)
+            .where(EmbedWidget.audience == audience))
+
+
+def chat_filter(value: str):
+    """Owner/admin assistant users, or customer chat members and public visitors."""
+
+    if value == "owner":
+        return AuditEvent.actor_ref.in_(_embed_actor_refs("admin"))
+    return or_(AuditEvent.actor_ref.like("embed-guest:%"), AuditEvent.actor_ref.in_(_embed_actor_refs("customer")))
+
+
+def _chat_roles(db: Session, rows: list[AuditEvent]) -> dict[str, str]:
+    link_ids = {row.actor_ref.removeprefix("embed:") for row in rows if row.actor_ref.startswith("embed:")}
+    audiences = dict(db.execute(select(EmbedLink.id, EmbedWidget.audience)
+                                .join(EmbedWidget, EmbedWidget.id == EmbedLink.widget_id)
+                                .where(EmbedLink.id.in_(link_ids))).all()) if link_ids else {}
+    return {f"embed:{link_id}": "owner" if audience == "admin" else "member" for link_id, audience in audiences.items()}
+
+
+def event_view(event: AuditEvent, cards: dict | None = None, chat: str | None = None) -> dict:
     return {
         "trace_id": event.trace_id, "action": event.action, "actor_ref": event.actor_ref, "app_key": event.app_key,
         "module_key": event.module_key, "tool_key": event.tool_key, "environment": event.environment,
@@ -30,13 +59,16 @@ def event_view(event: AuditEvent, cards: dict | None = None) -> dict:
         "retry_count": event.retry_count, "created_at": as_utc(event.created_at).isoformat(),
         # A readable name and a link for events about a tool.
         "tool": (cards or {}).get(event.tool_key) if event.action in TOOL_ACTIONS else None,
+        # Who chatted through an embedded assistant: owner/admin, member or public visitor.
+        "chat": "visitor" if event.actor_ref.startswith("embed-guest:") else chat,
     }
 
 
 def events_view(db: Session, events) -> list[dict]:
     rows = list(events)
     named = tool_cards.cards(db, (event.tool_key for event in rows if event.action in TOOL_ACTIONS))
-    return [event_view(event, named) for event in rows]
+    roles = _chat_roles(db, rows)
+    return [event_view(event, named, roles.get(event.actor_ref)) for event in rows]
 
 
 def scoped_events(query, environment: str | None, app_ids: set[str] | None):

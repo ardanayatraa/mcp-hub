@@ -531,6 +531,8 @@ export interface AuditRow {
   created_at: string;
   /** Set for events about a tool. */
   tool?: ToolCard | null;
+  /** Who chatted through an embedded assistant. */
+  chat?: "owner" | "member" | "visitor" | null;
 }
 
 export interface CallPoint { start: string; calls: number; failed: number }
