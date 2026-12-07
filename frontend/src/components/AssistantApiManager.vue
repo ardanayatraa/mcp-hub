@@ -46,8 +46,10 @@ function load(spec: unknown) {
   testLinkId.value = "";
   signingIn.value = false;
   error.value = "";
-  loadedDraft = snapshot();
+  // Admin sign-in is always on for the admin assistant: switch it on before the snapshot, so opening the tab
+  // does not count as an unsaved change.
   if (needsAdminSetup) model.adminAuth.enabled = true;
+  loadedDraft = snapshot();
 }
 load(props.app.custom_spec);
 watch(() => props.app.custom_spec, spec => { if (!dirty.value) load(spec); });
@@ -156,6 +158,7 @@ async function save() {
         </div>
         <p class="text-xs text-subtle">{{ $t("New endpoints belong to {name} automatically.", { name: title }) }} {{ $t(audience === 'admin' ? 'Actions still need to be enabled in the Embed settings and confirmed when used.' : 'Customer Service only uses GET endpoints.') }}</p>
         <CustomApiUserBar v-if="auth.enabled" v-model="testLinkId" v-model:signing-in="signingIn" :connector-id="app.id" :user-auth="auth" :editable="editable && !saving" />
+        <p v-if="auth.enabled && audience === 'admin'" class="text-xs text-subtle">{{ $t("Test users are shared by both assistants. To test admin endpoints, sign in with an account that has an allowed role.") }}</p>
         <CustomApiSimple v-if="!grouped" :model="model" :connector-id="app.id" :editable="editable && !saving" :link-id="testLinkId" :default-audience="audience" :default-source="defaultSource" @advanced="grouped = true" @sign-in="signingIn = true" />
         <CustomApiEditor v-else :model="model" :connector-id="app.id" :editable="editable && !saving" :link-id="testLinkId" :default-audience="audience" :default-source="defaultSource" @sign-in="signingIn = true" />
         <p class="text-xs text-subtle">{{ $t("For a new API URL, save the settings before using Send. Starting fields can be entered by hand and then detected from a GET response.") }}</p>

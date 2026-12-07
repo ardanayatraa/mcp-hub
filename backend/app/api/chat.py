@@ -43,8 +43,15 @@ async def read_body(request: Request):
         raise HubError("VALIDATION_FAILED", "Request body must be JSON", 422) from exc
 
 
-def stream_turn(db: Session, turn: engine.Turn) -> StreamingResponse:
-    """Run a prepared turn and stream its events. Owns `db` from here on and closes it."""
+# Raised when the AI model or its provider fails. Their messages can name the provider, the model and the
+# provider's own error text: fine for an admin, not for a website visitor.
+MODEL_FAILURES = frozenset({"MODEL_ERROR", "MODEL_BUSY", "CHAT_NOT_CONFIGURED"})
+PUBLIC_MODEL_FAILURE = "The assistant is having trouble right now. Try again in a moment."
+
+
+def stream_turn(db: Session, turn: engine.Turn, *, public: bool = False) -> StreamingResponse:
+    """Run a prepared turn and stream its events. Owns `db` from here on and closes it. With `public`, a model or
+    provider failure reaches the client as a plain message; the audit log keeps its code."""
 
     async def events():
         queue: asyncio.Queue = asyncio.Queue()
@@ -58,7 +65,8 @@ def stream_turn(db: Session, turn: engine.Turn) -> StreamingResponse:
                 await queue.put(("done", {key: result[key] for key in ("trace_id", "steps", "tools", "proposals",
                                                                         "notices")}))
             except HubError as exc:
-                await queue.put(("error", {"code": exc.code, "message": exc.message, "trace_id": turn.trace}))
+                message = PUBLIC_MODEL_FAILURE if public and exc.code in MODEL_FAILURES else exc.message
+                await queue.put(("error", {"code": exc.code, "message": message, "trace_id": turn.trace}))
             except Exception as exc:
                 logger.error("chat_failure", extra={"error_type": type(exc).__name__, "trace_id": turn.trace})
                 await queue.put(("error", {"code": "INTERNAL", "message": "The chat failed unexpectedly",

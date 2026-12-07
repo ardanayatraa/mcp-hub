@@ -1,6 +1,7 @@
 /* MCP Hub embedded chat loader. Usage:
    <script src="https://YOUR-HUB/api/embed/v1/embed.js" data-widget="w_..." async></script>
    Adds a chat button; the chat itself runs in an iframe served by the Hub.
+   Add data-lang="id" or data-lang="en" to fix the chat's language (default: the visitor's browser language).
    Add data-token="<the signed-in user's app token>" to sign the user in automatically. A page that renews the token
    calls HubChat.setToken(newToken), or sets HubChat.getToken = () => token (may return a promise) so the chat can ask. */
 (function () {
@@ -15,6 +16,9 @@
   // Optional: when the page is already signed in to the app, its server puts a short-lived app token here
   // and the chat signs in by itself. It travels in the iframe's fragment, which is never sent to a server.
   var hostToken = script.getAttribute("data-token");
+  var lang = (script.getAttribute("data-lang") || "").toLowerCase();
+  if (lang !== "en" && lang !== "id") lang = "";
+  var openLabel = lang === "id" ? "Buka chat" : "Open chat", closeLabel = lang === "id" ? "Tutup chat" : "Close chat";
   var frame = null;
   var hub = window.HubChat = window.HubChat || {};
   hub.widgets = hub.widgets || {};
@@ -44,7 +48,7 @@
       "@media (max-width:480px){.p{left:0;right:0;bottom:0;width:100%;height:100%;max-height:none;border-radius:0}" +
       ".b.h{display:none}}</style>" +
       "<div class='p' role='dialog' aria-label='Chat'></div>" +
-      "<button class='b' type='button' aria-label='Open chat' aria-expanded='false'>" +
+      "<button class='b' type='button' aria-label='" + openLabel + "' aria-expanded='false'>" +
       "<svg width='26' height='26' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' " +
       "stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 " +
       "0 0 1 2-2h14a2 2 0 0 1 2 2z'/></svg></button>";
@@ -53,7 +57,10 @@
     function toggle(open) {
       if (open && !frame) {
         frame = document.createElement("iframe");
-        frame.src = pageUrl + (hostToken ? "#host=" + encodeURIComponent(hostToken) : "");
+        var fragment = [];
+        if (hostToken) fragment.push("host=" + encodeURIComponent(hostToken));
+        if (lang) fragment.push("lang=" + lang);
+        frame.src = pageUrl + (fragment.length ? "#" + fragment.join("&") : "");
         frame.title = config.title || "Chat";
         frame.setAttribute("allow", "clipboard-write");
         panel.appendChild(frame);
@@ -61,7 +68,7 @@
       panel.classList.toggle("o", open);
       button.classList.toggle("h", open);
       button.setAttribute("aria-expanded", open ? "true" : "false");
-      button.setAttribute("aria-label", open ? "Close chat" : "Open chat");
+      button.setAttribute("aria-label", open ? closeLabel : openLabel);
     }
     button.addEventListener("click", function () { toggle(!panel.classList.contains("o")); });
     window.addEventListener("message", function (event) {

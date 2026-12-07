@@ -8,6 +8,7 @@ import PageHeader from "@/components/PageHeader.vue";
 import { hub, type EmbedListed, type EmbedUser } from "@/services/hub";
 import { useSession } from "@/stores/session";
 import { errorMessage, timeAgo } from "@/utils/format";
+import { locale } from "@/i18n";
 
 const route = useRoute();
 const router = useRouter();
@@ -56,12 +57,14 @@ async function selectApp(value: string) {
 
 watch(chosen, (value) => void selectApp(value));
 watch(viewAs, () => void open());
+watch(locale, () => void open());
 
 async function open() {
   error.value = "";
   if (!widget.value) { frameUrl.value = ""; return; }
   if (!viewAs.value || widget.value.ready.public_chat) {
-    frameUrl.value = pagePath.value;
+    // The chat speaks the dashboard's language here, whatever the browser says.
+    frameUrl.value = `${pagePath.value}#lang=${locale.value}`;
     frameKey.value++;
     return;
   }
@@ -69,7 +72,7 @@ async function open() {
   try {
     // A short read-only token, recorded in Activity as you. It travels in the fragment, never to a server log.
     const { token } = await hub.embedPreview(widget.value.connector_id, viewAs.value, widget.value.audience);
-    frameUrl.value = `${pagePath.value}#preview=${encodeURIComponent(token)}`;
+    frameUrl.value = `${pagePath.value}#preview=${encodeURIComponent(token)}&lang=${locale.value}`;
     frameKey.value++;
   } catch (exc) {
     error.value = errorMessage(exc);

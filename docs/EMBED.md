@@ -78,8 +78,13 @@ HubChat.getToken = () => auth.refresh();            // optional: the chat asks w
 - The token reaches the widget in the iframe's URL fragment, which no server ever receives. The Hub stores it
   encrypted and sends it as `Authorization: Bearer …` to the routes you registered, nothing else. The chat is
   read-only whoever is signed in.
-- `me_path` is optional: with it the Hub asks the app whose token this is (and shows the name); without it a wrong
-  token simply fails when the chat reads, and the chat asks the page for a new one. The same token is never retried.
+- `me_path` is recommended: with it the Hub asks the app whose token this is (and shows the name), and refuses a
+  token the app does not know. Without it any token opens a chat session (listed as an unnamed user); a wrong token
+  then fails when the chat reads, and the chat asks the page for a new one. The same token is never retried.
+- `data-lang="id"` or `data-lang="en"` fixes the chat's language; by default it follows the visitor's browser.
+- When the AI model fails, visitors see a plain "try again" message; the provider's details stay in Activity and in
+  the admin's Chat Agent preview.
+- If the app answers 401 during an admin's Chat Agent preview, that user's stored session ends too: the token is dead.
 - If the user signs out of the page and another signs in, the new token replaces the old chat session.
 - If the app answers 401 to the user's token while chatting, that chat session ends at once and the page has to
   hand over a fresh token.

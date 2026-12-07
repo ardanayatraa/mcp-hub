@@ -4,21 +4,24 @@
   var id = app.getAttribute("data-widget");
   var api = "/api/embed/v1/w/" + encodeURIComponent(id);
   var storeKey = "hubEmbed:" + id;
-  var lang = (navigator.language || "en").toLowerCase().indexOf("id") === 0 ? "id" : "en";
+  // The page may choose the language (data-lang on the loader, or the Hub's preview); otherwise the browser's.
+  var langMatch = /(?:^|[#&])lang=(en|id)(?:&|$)/.exec(location.hash);
+  var lang = langMatch ? langMatch[1] : (navigator.language || "en").toLowerCase().indexOf("id") === 0 ? "id" : "en";
   var T = {
     en: { signIn: "Sign in", signInTo: "Sign in to %s", signInHint: "Use your %s account. Only you can see your data.",
       signOut: "Sign out", working: "Signing in…", type: "Type a message…", unavailable: "This chat is not available right now.",
       failed: "Something went wrong. Try again.", reading: "Reading", read: "Read", failedRead: "Could not read", preview: "Admin preview as %s · read-only",
       signedAs: "Signed in as %s", expired: "Your session ended. Sign in again.", offline: "Can't reach the chat. Check your connection.",
       hostOnly: "Open this chat from a page where you are signed in.", reconnecting: "Reconnecting…", publicChat: "Public chat", opening: "Opening chat…",
-      publicData: "The requested data is not available publicly.", confirm: "Confirm action", cancel: "Cancel", pending: "Review this action before sending it to the application.", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared" },
+      publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm action", cancel: "Cancel", pending: "Review this action before sending it to the application.", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared" },
     id: { signIn: "Masuk", signInTo: "Masuk ke %s", signInHint: "Gunakan akun %s kamu. Hanya kamu yang bisa melihat datamu.",
       signOut: "Keluar", working: "Sedang masuk…", type: "Ketik pesan…", unavailable: "Chat ini sedang tidak tersedia.",
       failed: "Terjadi kesalahan. Coba lagi.", reading: "Membaca", read: "Dibaca:", failedRead: "Gagal membaca", preview: "Pratinjau admin sebagai %s · hanya baca",
       signedAs: "Masuk sebagai %s", expired: "Sesi kamu berakhir. Silakan masuk lagi.", offline: "Chat tidak bisa dihubungi. Periksa koneksimu.",
       hostOnly: "Buka chat ini dari halaman tempat kamu sudah login.", reconnecting: "Menyambungkan ulang…", publicChat: "Chat publik", opening: "Membuka chat…",
-      publicData: "Data yang diminta tidak tersedia untuk akses publik.", confirm: "Konfirmasi aksi", cancel: "Batalkan", pending: "Periksa aksi ini sebelum dikirim ke aplikasi.", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan" }
+      publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi aksi", cancel: "Batalkan", pending: "Periksa aksi ini sebelum dikirim ke aplikasi.", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan" }
   }[lang];
+  var MODEL_CODES = ["MODEL_ERROR", "MODEL_BUSY", "CHAT_NOT_CONFIGURED", "INTERNAL"];
   function t(key, value) { return T[key].replace("%s", value == null ? "" : value); }
 
   var main = document.getElementById("main");
@@ -456,7 +459,8 @@
           } else if (event === "notice" && payload.message) {
             main.insertBefore(el("p", "foot", payload.message), answer.nextSibling);
           } else if (event === "error") {
-            throw new Error(payload.message || T.failed);
+            // Visitors get a plain message when the AI model fails; an admin preview keeps the details.
+            throw new Error(!preview && MODEL_CODES.indexOf(payload.code) >= 0 ? T.modelDown : payload.message || T.failed);
           }
           scroll();
         }

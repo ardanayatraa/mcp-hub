@@ -199,13 +199,15 @@ async def turn(public_id: str, request: Request):
                                      extra_instructions=widget.instructions,
                                      pending_action=(lambda name, arguments: embed_actions.prepare(db, widget, signed, caller, name, arguments, settings))
                                      if signed and caller.can_write else None).prepare()
-        if signed is not None and signed.admin_id is None:
+        if signed is not None:
+            # The app refused the stored token: it is dead for everyone, so an admin preview ends it too and the
+            # user stops being listed as signed in.
             link_id = signed.link.id
             prepared.on_unauthorized = lambda session: embed.end_link(session, link_id)
     except BaseException:
         db.close()
         raise
-    return stream_turn(db, prepared)
+    return stream_turn(db, prepared, public=signed is None or signed.admin_id is None)
 
 
 @router.post("/w/{public_id}/actions/{action_id}")

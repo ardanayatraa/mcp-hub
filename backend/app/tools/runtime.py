@@ -313,7 +313,7 @@ def _plain_rows(document, result_path: str, max_rows: int) -> tuple[list[dict], 
 
 def parse_rows(status: int, raw: bytes, route: Route, *, max_rows: int) -> tuple[list[dict], dict]:
     if status == 401:
-        raise HubError("UPSTREAM_UNAUTHORIZED", "The connected application rejected the service credential", 401)
+        raise HubError("UPSTREAM_UNAUTHORIZED", "The connected application did not accept the sign-in or key it was sent", 401)
     if status == 403:
         raise HubError("PERMISSION_DENIED", "The connected application denied the request", 403)
     if status == 404:

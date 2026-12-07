@@ -37,7 +37,8 @@ const mode = computed({
         <label><span class="label">{{ $t("Token in the answer") }}</span><input v-model="model.userAuth.token_path" class="input font-mono" :disabled="!editable" />
           <span class="hint">{{ $t("For example token or data.access_token.") }}</span></label>
       </template>
-      <label><span class="label">{{ $t("Who am I path (optional)") }}</span><input v-model="model.userAuth.me_path" class="input font-mono" :disabled="!editable" /></label>
+      <label><span class="label">{{ $t(mode === "form" ? "Who am I path (optional)" : "Who am I path (recommended)") }}</span><input v-model="model.userAuth.me_path" class="input font-mono" placeholder="/api/me" :disabled="!editable" />
+        <span v-if="mode !== 'form' && !model.userAuth.me_path.trim()" class="hint text-warn">{{ $t("Without it the Hub cannot check a page's token, so any token opens a chat session. Your API still refuses the data, but users show as unnamed.") }}</span></label>
       <label v-if="model.userAuth.me_path"><span class="label">{{ $t("Name in that answer") }}</span><input v-model="model.userAuth.name_path" class="input font-mono" :disabled="!editable" /></label>
     </div>
   </section>

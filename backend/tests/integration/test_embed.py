@@ -251,3 +251,50 @@ def test_page_token_works_without_any_login_api_or_me_path(admin, monkeypatch, m
         stream = events(chat(client, widget, wrong["session"]))
         failed = [data for name, data in stream if name == "tool" and data.get("status") == "error"]
         assert failed and failed[0]["error"]["code"] == "UPSTREAM_UNAUTHORIZED"
+
+
+class FailingModel(providers.Conversation):
+    """A provider that fails the way a misconfigured router does, naming itself and its model."""
+
+    async def step(self, on_text, *, allow_tools=True):
+        from app.errors import HubError
+
+        raise HubError("MODEL_ERROR", "Router returned an error (503). [vendor/secret-model] [404]: not found", 502)
+
+    def add_results(self, results):
+        pass
+
+
+def test_visitors_see_a_plain_message_when_the_model_fails(admin, monkeypatch, model):  # noqa: F811 - fixture
+    from app.api.chat import PUBLIC_MODEL_FAILURE
+
+    helpers.dns(monkeypatch)
+    client = admin["client"]
+    with helpers.source(shop):
+        cid, widget = connect(admin)
+        session = sign_in(client, widget, "andi@shop.test", "pass-andi-123").json()["data"]["session"]
+        monkeypatch.setattr(providers, "start", lambda *args, **kwargs: FailingModel())
+        failure = next(data for name, data in events(chat(client, widget, session)) if name == "error")
+        assert failure == {"code": "MODEL_ERROR", "message": PUBLIC_MODEL_FAILURE, "trace_id": failure["trace_id"]}
+        # The admin's preview keeps the provider's details for troubleshooting.
+        link = api(admin, "GET", f"/connectors/{cid}/embed/users", expect=200).json()["data"][0]
+        token = api(admin, "POST", f"/connectors/{cid}/embed/preview", {"link_id": link["id"]}, expect=200).json()["data"]["token"]
+        detail = next(data for name, data in events(chat(client, widget, token)) if name == "error")
+        assert "vendor/secret-model" in detail["message"]
+
+
+def test_a_preview_that_meets_a_refused_token_signs_the_user_out(admin, monkeypatch, model):  # noqa: F811 - fixture
+    script, _record = model
+    helpers.dns(monkeypatch)
+    client = admin["client"]
+    with helpers.source(shop):
+        cid, widget = connect(admin)
+        sign_in(client, widget, "andi@shop.test", "pass-andi-123")
+        link = api(admin, "GET", f"/connectors/{cid}/embed/users", expect=200).json()["data"][0]
+        token = api(admin, "POST", f"/connectors/{cid}/embed/preview", {"link_id": link["id"]}, expect=200).json()["data"]["token"]
+        monkeypatch.delitem(ORDERS, "tok_andi_0123456789")  # the app revoked Andi's token
+        script += [providers.Step(calls=[providers.ToolCall("c1", "shop__order__my_orders", {})], stop="tool_use"),
+                   providers.Step(text="Gagal.")]
+        stream = events(chat(client, widget, token))
+        assert any(name == "tool" and data.get("error", {}).get("code") == "UPSTREAM_UNAUTHORIZED" for name, data in stream)
+        assert api(admin, "GET", f"/connectors/{cid}/embed/users", expect=200).json()["data"] == []
