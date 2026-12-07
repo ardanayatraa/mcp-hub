@@ -40,7 +40,8 @@ main{flex:1;overflow-y:auto;padding:18px 14px 10px;display:flex;flex-direction:c
 .tw{overflow-x:auto;margin:6px 0;border:1px solid var(--line);border-radius:10px;background:#fff}
 .tw table{border-collapse:collapse;width:100%;font-size:12px}
 .tw th{background:#f8fafc;font-weight:600;white-space:nowrap;color:#334155}
-.tw th,.tw td{padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+.tw th,.tw td{padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:normal;word-break:normal}
+.tw td.a-right,.tw th.a-right{white-space:nowrap;font-variant-numeric:tabular-nums}
 .tw tr:last-child td{border-bottom:0}
 .a-left{text-align:left}.a-center{text-align:center}.a-right{text-align:right}
 .tw tbody tr:nth-child(even) td{background:#fafbfc}
@@ -92,12 +93,29 @@ input:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;b
 .foot{font-size:11px;color:var(--muted);text-align:center;margin:0}
 
 /* A file the assistant made, such as a PDF report */
-.file{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;padding:10px 12px;align-self:flex-start;max-width:100%;background:#fff}
-.file .icon{background:#fee2e2;color:#b91c1c;border-radius:8px;padding:8px 6px;font-size:11px;font-weight:700}
+.file{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:14px;padding:12px;align-self:flex-start;width:min(100%,300px);background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.04);animation:rise .18s ease-out}
+.file-head{display:flex;align-items:center;gap:10px;min-width:0}
+.file-actions{display:flex;gap:8px}
+.file-actions>*{flex:1;text-align:center}
+.secondary{background:#fff;color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13px;font-weight:600;transition:border-color .15s,color .15s,background .15s}
+.secondary:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.file .icon,.viewer-bar .icon{flex:none;background:#fee2e2;color:#b91c1c;border-radius:8px;padding:8px 6px;font-size:11px;font-weight:700;line-height:1}
 .file .info{display:flex;flex-direction:column;min-width:0;font-size:13px}
 .file .info strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .file .info .muted{font-size:11px}
-.file a.primary{text-decoration:none;padding:8px 12px;font-size:13px;white-space:nowrap}
+.file a.primary,.viewer a.primary{text-decoration:none;padding:8px 12px;font-size:13px;white-space:nowrap}
+
+/* The report preview: fills the (widened) panel */
+.viewer{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;background:#f1f5f9;animation:fade .18s ease-out}
+.viewer-bar{display:flex;align-items:center;gap:10px;padding:10px 12px 10px 14px;background:#fff;border-bottom:1px solid var(--line)}
+.viewer-bar strong{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.icon-btn{display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;border-radius:9px;background:transparent;color:var(--muted)}
+.icon-btn:hover{background:var(--soft);color:var(--fg)}
+.viewer-body{flex:1;display:flex;min-height:0}
+.viewer-body iframe{flex:1;width:100%;height:100%;border:0;background:#fff}
+.viewer-note{margin:auto;display:flex;flex-direction:column;align-items:center;gap:12px;max-width:320px;padding:24px;text-align:center;color:var(--muted);font-size:13px}
+.viewer-note .dots i{background:var(--accent)}
+@keyframes fade{from{opacity:0}to{opacity:1}}
 
 /* Saved conversations */
 .history{display:flex;flex-direction:column;gap:10px}

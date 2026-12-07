@@ -62,7 +62,8 @@ def page(public_id: str):
     html = (_asset("widget.html").replace("{{NONCE}}", nonce).replace("{{WIDGET}}", public_id)
             .replace("{{CSS}}", _asset("widget.css")).replace("{{JS}}", _asset("widget.js")))
     csp = (f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; connect-src 'self'; "
-           f"img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors {ancestors}")
+           f"img-src 'self' data:; frame-src blob:; base-uri 'none'; form-action 'none'; "
+           f"frame-ancestors {ancestors}")
     return HTMLResponse(html, headers={"Content-Security-Policy": csp})
 
 

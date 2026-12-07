@@ -57,6 +57,12 @@ read tool the turn may already call (usually `run_report`) with its arguments. T
 with the same permissions and audit as any other call, draws the tables and simple bar charts itself, and
 shows a **Download** button under the answer. The model never writes or sees the link.
 
+In the embedded chat the card also has a **View** button. It widens the chat panel over a dimmed page and
+shows the PDF inside it: the widget fetches the file itself and frames it from a `blob:` URL, so its CSP
+allows only `frame-src blob:` and the download link keeps `frame-ancestors 'none'`. Escape, the close
+button or a click on the backdrop closes it. Browsers that cannot show a PDF inline (most phones) get a
+short note and the Download button instead.
+
 - The tool is offered only when the turn can read data, and only with tools that turn can read. It cannot
   call write tools.
 - Text with personal data is refused. A user can make 10 reports an hour.

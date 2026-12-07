@@ -140,6 +140,8 @@ def test_page_is_framed_only_by_allowed_sites(admin, monkeypatch):
         csp = page.headers["Content-Security-Policy"]
         assert "frame-ancestors 'self' https://partner.test https://www.partner.test" in csp
         assert "script-src 'nonce-" in csp and "unsafe-inline" not in csp
+        # The report preview frames the PDF from a blob: URL only; nothing else may be framed or embedded.
+        assert "frame-src blob:;" in csp and "object-src" not in csp and "default-src 'none'" in csp
         config = client.get(f"/api/embed/v1/w/{widget['public_id']}/config", headers={"Origin": "https://partner.test"})
         assert config.headers["access-control-allow-origin"] == "https://partner.test"
         other = client.get(f"/api/embed/v1/w/{widget['public_id']}/config", headers={"Origin": "https://evil.test"})

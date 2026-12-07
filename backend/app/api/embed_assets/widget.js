@@ -13,7 +13,7 @@
       failed: "Something went wrong. Try again.", reading: "Reading", read: "Read", failedRead: "Could not read", preview: "Admin preview as %s · read-only",
       signedAs: "Signed in as %s", expired: "Your session ended. Sign in again.", offline: "Can't reach the chat. Check your connection.",
       hostOnly: "Open this chat from a page where you are signed in.", reconnecting: "Reconnecting…", publicChat: "Public chat", opening: "Opening chat…",
-      publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm action", cancel: "Cancel", pending: "Review this action before sending it to the application.", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared", download: "Download", fileExpires: "Link works for 24 hours", history: "Conversations", newChat: "New chat", continueLast: "Continue: %s", noHistory: "No saved conversations yet.", remove: "Delete", back: "Back to chat", kept: "Conversations are kept for 30 days.",
+      publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm action", cancel: "Cancel", pending: "Review this action before sending it to the application.", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared", download: "Download", view: "View", fileExpires: "Link works for 24 hours", previewLoading: "Opening the report…", previewGone: "This report has expired. Ask the assistant to make it again.", previewFailed: "The report could not be opened. Try downloading it.", previewUnsupported: "This device cannot show a PDF here. Download it to open it.", closePreview: "Close preview", history: "Conversations", newChat: "New chat", continueLast: "Continue: %s", noHistory: "No saved conversations yet.", remove: "Delete", back: "Back to chat", kept: "Conversations are kept for 30 days.",
       thinking: "Understanding your question…", fetching: "Getting %s…", preparing: "Preparing %s…",
       reporting: "Putting the numbers together…", makingPdf: "Making your PDF report…", remembering: "Checking what I remember…",
       checking: "Checking a few things…", composing: "Writing the answer…", almost: "almost there" },
@@ -22,7 +22,7 @@
       failed: "Terjadi kesalahan. Coba lagi.", reading: "Membaca", read: "Dibaca:", failedRead: "Gagal membaca", preview: "Pratinjau admin sebagai %s · hanya baca",
       signedAs: "Masuk sebagai %s", expired: "Sesi kamu berakhir. Silakan masuk lagi.", offline: "Chat tidak bisa dihubungi. Periksa koneksimu.",
       hostOnly: "Buka chat ini dari halaman tempat kamu sudah login.", reconnecting: "Menyambungkan ulang…", publicChat: "Chat publik", opening: "Membuka chat…",
-      publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi aksi", cancel: "Batalkan", pending: "Periksa aksi ini sebelum dikirim ke aplikasi.", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan", download: "Unduh", fileExpires: "Link berlaku 24 jam", history: "Riwayat percakapan", newChat: "Percakapan baru", continueLast: "Lanjutkan: %s", noHistory: "Belum ada percakapan tersimpan.", remove: "Hapus", back: "Kembali ke chat", kept: "Percakapan disimpan selama 30 hari.",
+      publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi aksi", cancel: "Batalkan", pending: "Periksa aksi ini sebelum dikirim ke aplikasi.", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan", download: "Unduh", view: "Lihat", fileExpires: "Link berlaku 24 jam", previewLoading: "Membuka laporan…", previewGone: "Laporan ini sudah kedaluwarsa. Minta asisten membuatnya lagi.", previewFailed: "Laporan tidak bisa dibuka. Coba unduh saja.", previewUnsupported: "Perangkat ini tidak bisa menampilkan PDF di sini. Unduh untuk membukanya.", closePreview: "Tutup pratinjau", history: "Riwayat percakapan", newChat: "Percakapan baru", continueLast: "Lanjutkan: %s", noHistory: "Belum ada percakapan tersimpan.", remove: "Hapus", back: "Kembali ke chat", kept: "Percakapan disimpan selama 30 hari.",
       thinking: "Sedang memahami pertanyaanmu…", fetching: "Mengambil data %s…", preparing: "Menyiapkan %s…",
       reporting: "Menghitung datanya…", makingPdf: "Membuat laporan PDF…", remembering: "Mengecek catatan…",
       checking: "Sedang mengecek…", composing: "Menyusun jawaban…", almost: "sebentar lagi ya" }
@@ -64,7 +64,10 @@
   // The page may renew its token while the chat is open.
   window.addEventListener("message", function (event) {
     var data = event.data;
-    if (event.source !== window.parent || !data || data.widget !== id || typeof data.hubEmbedToken !== "string") return;
+    if (event.source !== window.parent || !data || data.widget !== id) return;
+    // The page around the chat asks to close the report preview (its backdrop was clicked).
+    if (data.hubEmbedPreview === "close") { closePreview(); return; }
+    if (typeof data.hubEmbedToken !== "string") return;
     // The same token again would only repeat the failure that made us ask for a new one.
     if (data.hubEmbedToken === host) return;
     host = data.hubEmbedToken;
@@ -520,12 +523,99 @@
     info.appendChild(el("strong", null, name));
     var size = Number(file.size) > 0 ? Math.max(1, Math.round(Number(file.size) / 1024)) + " KB · " : "";
     info.appendChild(el("span", "muted", size + T.fileExpires));
+    var head = el("div", "file-head");
+    head.appendChild(el("span", "icon", "PDF")); head.appendChild(info);
+    var buttons = el("div", "file-actions");
+    var view = el("button", "secondary", T.view);
+    view.type = "button";
+    view.addEventListener("click", function () { openPreview(location.origin + path, name, view); });
+    buttons.appendChild(view); buttons.appendChild(downloadLink(path, name));
+    card.appendChild(head); card.appendChild(buttons);
+    main.appendChild(card); scroll();
+  }
+  function downloadLink(path, name) {
     var link = el("a", "primary", T.download);
     link.href = location.origin + path; link.target = "_blank"; link.rel = "noopener noreferrer";
     link.setAttribute("download", name);
-    card.appendChild(el("span", "icon", "PDF")); card.appendChild(info); card.appendChild(link);
-    main.appendChild(card); scroll();
+    return link;
   }
+
+  // The report opened in a large preview: the page around the chat widens the panel while it is open.
+  // The PDF is fetched here and shown from a blob: URL, so nothing outside this page is framed.
+  var viewer = null;
+  var CLOSE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" ' +
+    'stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  function tellHost(action) {
+    if (window.parent !== window) window.parent.postMessage({ hubEmbed: id, action: action }, "*");
+  }
+  function openPreview(url, name, opener) {
+    closePreview();
+    var path = new URL(url).pathname;
+    var box = el("div", "viewer");
+    box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", name);
+    var bar = el("div", "viewer-bar");
+    bar.appendChild(el("span", "icon", "PDF"));
+    bar.appendChild(el("strong", null, name));
+    bar.appendChild(downloadLink(path, name));
+    var shut = el("button", "icon-btn");
+    shut.type = "button"; shut.innerHTML = CLOSE_ICON;
+    shut.setAttribute("aria-label", T.closePreview); shut.title = T.closePreview;
+    shut.addEventListener("click", closePreview);
+    bar.appendChild(shut);
+    var body = el("div", "viewer-body");
+    var wait = el("div", "viewer-note");
+    var dots = el("span", "dots");
+    dots.appendChild(el("i")); dots.appendChild(el("i")); dots.appendChild(el("i"));
+    wait.appendChild(dots); wait.appendChild(el("span", null, T.previewLoading));
+    body.appendChild(wait);
+    box.appendChild(bar); box.appendChild(body);
+    document.body.appendChild(box);
+    // Where the conversation was, measured from its end: the panel's size changes while the preview is open.
+    viewer = { box: box, opener: opener, blob: null, gap: main.scrollHeight - main.scrollTop - main.clientHeight };
+    var mine = viewer;
+    tellHost("expand");
+    shut.focus();
+    function note(text) {
+      if (viewer !== mine) return;
+      body.textContent = "";
+      var p = el("div", "viewer-note");
+      p.appendChild(el("span", null, text));
+      p.appendChild(downloadLink(path, name));
+      body.appendChild(p);
+    }
+    fetch(url, { credentials: "omit" }).then(function (response) {
+      if (response.status === 404) throw new Error(T.previewGone);
+      if (!response.ok) throw new Error(T.previewFailed);
+      return response.blob();
+    }).then(function (data) {
+      if (viewer !== mine) return;
+      if (navigator.pdfViewerEnabled === false) { note(T.previewUnsupported); return; }
+      mine.blob = URL.createObjectURL(new Blob([data], { type: "application/pdf" }));
+      var frame = el("iframe");
+      frame.title = name;
+      frame.src = mine.blob + "#toolbar=1&view=FitH";
+      body.textContent = "";
+      body.appendChild(frame);
+    }).catch(function (error) { note(error && error.message ? error.message : T.previewFailed); });
+  }
+  function closePreview() {
+    if (!viewer) return;
+    var open = viewer;
+    viewer = null;
+    open.box.remove();
+    if (open.blob) URL.revokeObjectURL(open.blob);
+    tellHost("collapse");
+    function restore() {
+      window.removeEventListener("resize", restore);
+      main.scrollTop = main.scrollHeight - main.clientHeight - open.gap;
+      if (open.opener && open.opener.isConnected) open.opener.focus({ preventScroll: true });
+    }
+    window.addEventListener("resize", restore);
+    setTimeout(restore, 300);
+  }
+  document.addEventListener("keydown", function (event) {
+    if (viewer && event.key === "Escape") { event.preventDefault(); closePreview(); }
+  });
 
   function ask(text, skill, skillArguments) {
     busy = true;

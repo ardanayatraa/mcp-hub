@@ -53,10 +53,16 @@
       "transition:opacity .2s ease,transform .2s ease,visibility 0s linear .2s}" +
       ".p.o{visibility:visible;opacity:1;transform:none;transition:opacity .2s ease,transform .2s ease}" +
       ".p iframe{width:100%;height:100%;border:0;display:block}" +
-      "@media (prefers-reduced-motion:reduce){.p,.b,.b svg{transition:none}}" +
+      // While the chat shows a report preview the panel grows to most of the page, over a dimmed backdrop.
+      ".d{position:fixed;inset:0;background:rgba(15,23,42,.5);z-index:2147483646;opacity:0;visibility:hidden;" +
+      "transition:opacity .2s ease,visibility 0s linear .2s}.d.o{opacity:1;visibility:visible;transition:opacity .2s ease}" +
+      ".b.w{display:none}" +
+      "@media (min-width:481px){.p.w{top:24px;bottom:24px;left:0;right:0;margin:auto;width:min(1000px,calc(100vw - 48px));" +
+      "height:auto;max-height:none;transform-origin:center}}" +
+      "@media (prefers-reduced-motion:reduce){.p,.b,.b svg,.d{transition:none}}" +
       "@media (max-width:480px){.p{left:0;right:0;bottom:0;width:100%;height:100%;max-height:none;border-radius:0;border:0}" +
       ".b.h{display:none}}</style>" +
-      "<div class='p' role='dialog' aria-label='Chat'></div>" +
+      "<div class='d'></div><div class='p' role='dialog' aria-label='Chat'></div>" +
       "<button class='b' type='button' aria-label='" + openLabel + "' aria-expanded='false'>" +
       "<svg class='c' width='26' height='26' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' " +
       "stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 " +
@@ -65,6 +71,15 @@
       "stroke-linecap='round' aria-hidden='true'><path d='M6 6l12 12M18 6 6 18'/></svg></button>";
     var panel = root.querySelector(".p");
     var button = root.querySelector(".b");
+    var backdrop = root.querySelector(".d");
+    function widen(on) {
+      panel.classList.toggle("w", on);
+      backdrop.classList.toggle("o", on);
+      button.classList.toggle("w", on);
+    }
+    backdrop.addEventListener("click", function () {
+      if (frame && frame.contentWindow) frame.contentWindow.postMessage({ hubEmbedPreview: "close", widget: id }, base);
+    });
     function toggle(open) {
       if (open && !frame) {
         frame = document.createElement("iframe");
@@ -76,6 +91,7 @@
         frame.setAttribute("allow", "clipboard-write");
         panel.appendChild(frame);
       }
+      if (!open) widen(false);
       panel.classList.toggle("o", open);
       button.classList.toggle("h", open);
       button.classList.toggle("on", open);
@@ -86,6 +102,8 @@
     window.addEventListener("message", function (event) {
       if (event.origin !== base || !frame || event.source !== frame.contentWindow || !event.data || event.data.hubEmbed !== id) return;
       if (event.data.action === "close") toggle(false);
+      if (event.data.action === "expand") widen(true);
+      if (event.data.action === "collapse") widen(false);
       // The chat found its token expired: ask the page for a new one, if the page said how.
       var getToken = control.getToken || hub.getToken;
       if (event.data.action === "need-token" && typeof getToken === "function") {
