@@ -106,6 +106,12 @@ token that comes back and uses it the same way. This suits an app whose login AP
 - **A signed-in user:** pick a name to see their view. This preview is read-only, lasts 30 minutes,
   needs an admin who may change the app, and is recorded in Activity as that admin.
 
+## Reports to download
+
+Ask the chat for a report ("buatkan laporan PDF penjualan minggu ini") and it answers with a short
+message and a **Download** button. The tables come from the user's own data, read with their access; the
+link works for 24 hours. See [Chat: PDF reports](../documentation/hub/chat.md#pdf-reports).
+
 ## Security notes
 
 - The sign-in endpoint is limited per visitor address; the app should rate-limit its own login too.

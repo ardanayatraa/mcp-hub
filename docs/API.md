@@ -214,11 +214,15 @@ user context). Otherwise the answer streams as Server-Sent Events:
 | `text` | `{delta}`: the next piece of the answer (Markdown) |
 | `tool` | `{id, name, title, status: running\|done\|error, write?, error?: {code, message}}` |
 | `proposal` | `{tool, title, operation, data: [receipt], trace_id}`: a change the user must confirm in the app |
+| `file` | `{name, url, size, media_type, expires_at}`: a PDF report the assistant made; show `url` as a download link |
 | `notice` | `{code, message}`: `STEP_LIMIT`, `TRUNCATED`, `DECLINED`, `HISTORY_TRIMMED` |
 | `error` | `{code, message, trace_id}` |
-| `done` | `{trace_id, steps, tools, proposals, notices}` |
+| `done` | `{trace_id, steps, tools, proposals, files, notices}` |
 
-With `"stream": false` the same summary returns once as `{success, data: {text, tools, proposals, notices, steps, trace_id}}`.
+With `"stream": false` the same summary returns once as `{success, data: {text, tools, proposals, files, notices, steps, trace_id}}`.
+
+`GET /api/files/v1/{token}` downloads a `file` (no key needed; the token is the secret). Links expire after
+24 hours and then answer `404 FILE_EXPIRED`; downloads are limited to 60 a minute per address.
 Each turn is audited as `chat.turn`; its tool calls are audited as `tool.execute` under the same trace.
 
 ## Model gateway

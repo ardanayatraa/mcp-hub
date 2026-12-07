@@ -48,6 +48,21 @@ The JSON endpoint list represents public access with `"public_chat": true`. It c
 
 The widget follows the visitor's browser language (English or Indonesian). Add `data-lang="id"` or `data-lang="en"` to the snippet to fix it. The Chat Agent preview uses the dashboard's language.
 
+## PDF reports
+
+When a user asks for a report, PDF or something to download, the assistant can call the built-in
+`create_pdf_report` tool. The model writes only the title, summary and section text; each table names a
+read tool the turn may already call (usually `run_report`) with its arguments. The Hub runs those calls
+with the same permissions and audit as any other call, draws the tables and simple bar charts itself, and
+shows a **Download** button under the answer. The model never writes or sees the link.
+
+- The tool is offered only when the turn can read data, and only with tools that turn can read. It cannot
+  call write tools.
+- Text with personal data is refused. A user can make 10 reports an hour.
+- Files are kept 24 hours, then the link stops working and the regular clean-up deletes them. Anyone with
+  the link can download it in that time, so treat it like the report itself.
+- Each report is audited as `chat.file_create` under the turn's trace.
+
 ## History and memory
 
 Hub chat does not persist conversation history; the application sends history with each request. Memory is a separate optional feature, encrypted per user. Audit metadata and report files have different lifecycles.

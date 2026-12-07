@@ -2,6 +2,7 @@
 
 import json
 from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 import httpx
 import pytest
@@ -452,3 +453,136 @@ async def test_anthropic_conversation_through_the_real_sdk(monkeypatch):
     assert sent["beta"] == providers.FALLBACK_BETA and sent["body"]["fallbacks"] == "default"
     assert sent["body"]["output_config"] == {"effort": "high"} and sent["body"]["stream"] is True
     assert sent["body"]["tools"][0]["eager_input_streaming"] is True and sent["body"]["metadata"] == {"user_id": "u1"}
+
+
+# PDF reports --------------------------------------------------------------------------
+
+
+def local(url: str) -> str:
+    return urlsplit(url).path
+
+
+def report_call(call_id="c1", **section):
+    outline = {"title": "Project report", "subtitle": "This week", "summary": "Four projects are **active**.",
+               "sections": [{"heading": "Projects", "text": "All projects.", "tool": "run_report",
+                             "arguments": {"source": "projects"}, "chart": "bar", **section},
+                            {"heading": "Next steps", "text": "- Review budgets\n- Close finished work"}]}
+    return providers.ToolCall(call_id, "create_pdf_report", outline)
+
+
+def test_the_assistant_makes_a_pdf_report_from_tool_data_with_a_download_link(admin, monkeypatch, model):
+    script, record = model
+    helpers.dns(monkeypatch)
+    with helpers.source():
+        app = connect_app(admin)
+        enable_chat(admin, app["connector_id"])
+        token = issue_key(admin)
+        script += [providers.Step(calls=[report_call()], stop="tool_use"),
+                   providers.Step(text="Your report is ready below.")]
+        got = events(turn(admin, token, {"message": "Make me a PDF report of projects"}, delegation()))
+        assert "create_pdf_report" in record["tools"] and "create_pdf_report" in record["system"]
+        assert "Never talk about your tools" in record["system"]
+        files = [data for kind, data in got if kind == "file"]
+        assert len(files) == 1 and files[0]["name"].startswith("project-report-") and files[0]["name"].endswith(".pdf")
+        url = files[0]["url"]
+        assert url.startswith(get_settings().mcp_public_url.removesuffix("/mcp") + "/api/files/v1/")
+        sent = json.loads(record["results"][0][0].content)
+        assert sent["success"] is True and sent["data"]["tables"][0]["rows"] == 4
+        assert "url" not in json.dumps(sent) and url.rsplit("/", 1)[1] not in json.dumps(sent)  # the model never sees the link
+        trace = got[0][1]["trace_id"]
+        assert audits("chat.file_create")[-1].trace_id == trace
+        assert [event.trace_id for event in audits("tool.execute")][-1] == trace  # the table came from a real call
+
+        download = admin["client"].get(local(url))
+        assert download.status_code == 200 and download.content.startswith(b"%PDF")
+        assert download.headers["content-type"] == "application/pdf"
+        assert download.headers["content-disposition"].startswith("attachment;")
+        assert "no-store" in download.headers["cache-control"]
+        assert admin["client"].get("/api/files/v1/" + "x" * 43).status_code == 404
+
+
+def test_a_pdf_report_cannot_reach_tools_the_turn_cannot_read(admin, monkeypatch, model):
+    script, record = model
+    helpers.dns(monkeypatch)
+    with helpers.source():
+        app = connect_app(admin)
+        enable_chat(admin, app["connector_id"])
+        token = issue_key(admin)
+        # Write tools are not offered without a write request, so a report cannot call one.
+        script += [providers.Step(calls=[report_call(tool="your_app__projects__create", arguments={"name": "X"})],
+                                  stop="tool_use"),
+                   providers.Step(text="I couldn't make it.")]
+        got = events(turn(admin, token, {"message": "PDF of projects please"}, delegation()))
+        assert [data for kind, data in got if kind == "file"] == []
+        assert record["results"][0][0].is_error and "UNKNOWN_TOOL" in record["results"][0][0].content
+
+
+def test_expired_report_links_stop_working(admin, monkeypatch, model):
+    from datetime import timedelta
+
+    from app.ids import utcnow
+    from app.persistence.models import ChatFile
+    from app.services.backup import purge_expired
+
+    script, _ = model
+    helpers.dns(monkeypatch)
+    with helpers.source():
+        app = connect_app(admin)
+        enable_chat(admin, app["connector_id"])
+        token = issue_key(admin)
+        script += [providers.Step(calls=[report_call()], stop="tool_use"), providers.Step(text="Done.")]
+        url = [data for kind, data in events(turn(admin, token, {"message": "PDF report"}, delegation()))
+               if kind == "file"][0]["url"]
+        path = local(url)
+        db = open_session()
+        try:
+            row = db.scalars(select(ChatFile)).all()[-1]
+            row.expires_at = utcnow() - timedelta(minutes=1)
+            db.commit()
+            gone = admin["client"].get(path)
+            assert gone.status_code == 404 and gone.json()["error"]["code"] == "FILE_EXPIRED"
+            assert purge_expired(db, 30)["expired_chat_files"] == 1
+            db.commit()
+        finally:
+            db.close()
+
+
+def test_report_text_with_personal_data_is_refused(admin, monkeypatch, model):
+    script, record = model
+    helpers.dns(monkeypatch)
+    with helpers.source():
+        app = connect_app(admin)
+        enable_chat(admin, app["connector_id"])
+        token = issue_key(admin)
+        script += [providers.Step(calls=[report_call(text="Contact owner@example.com")], stop="tool_use"),
+                   providers.Step(text="Sorry.")]
+        got = events(turn(admin, token, {"message": "PDF report"}, delegation()))
+        assert [data for kind, data in got if kind == "file"] == []
+        assert "PII_DETECTED" in record["results"][0][0].content
+
+
+def test_pdf_tables_come_from_report_rows_records_and_single_records():
+    from datetime import UTC, datetime
+
+    from app.chat import documents
+
+    grouped = documents.table_from({"data": {"columns": ["status", "count"], "rows": [{"status": "open", "count": 3}]},
+                                    "summary": "1 group", "meta": {"coverage": "partial"}})
+    assert grouped.columns == ["status", "count"] and grouped.rows == [["open", 3]]
+    assert "1 group" in grouped.note and "incomplete" in grouped.note
+    records = documents.table_from({"data": [{"id": 1, "name": "A"}, {"id": 2, "name": "B", "extra": {"x": 1}}]})
+    assert records.columns == ["id", "name", "extra"] and records.rows[1][2] == {"x": 1}
+    single = documents.table_from({"data": {"id": 7, "name": "One"}})
+    assert single.columns == ["Field", "Value"] and single.rows == [["id", 7], ["name", "One"]]
+    assert documents.table_from({"data": "text"}) is None
+
+    report, calls = documents.parse({"title": "Laporan 🙂", "sections": [
+        {"heading": "Data", "tool": "run_report", "arguments": {"source": "p"}, "chart": "bar"}]})
+    assert calls == [(0, "run_report", {"source": "p"})]
+    report.sections[0].table = grouped
+    pdf = documents.render(report, app_name="Your App", locale="id", generated=datetime.now(UTC))
+    assert pdf.startswith(b"%PDF") and len(pdf) < documents.MAX_BYTES
+    assert documents.filename_for("Laporan Penjualan!", datetime(2026, 12, 7, 9, 5, tzinfo=UTC)) == \
+        "laporan-penjualan-20261207-0905.pdf"
+    with pytest.raises(Exception):
+        documents.parse({"title": "x", "sections": []})

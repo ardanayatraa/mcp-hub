@@ -60,3 +60,9 @@ input:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;b
 .composer button{flex:none;width:40px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-size:16px}
 .composer button:disabled{opacity:.5;cursor:default}
 .foot{font-size:11px;color:var(--muted);text-align:center;margin:0}
+.file{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;align-self:flex-start;max-width:100%}
+.file .icon{background:#fee2e2;color:#b91c1c;border-radius:8px;padding:8px 6px;font-size:11px;font-weight:700}
+.file .info{display:flex;flex-direction:column;min-width:0;font-size:13px}
+.file .info strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file .info .muted{font-size:11px}
+.file a.primary{text-decoration:none;padding:8px 12px;font-size:13px;white-space:nowrap}

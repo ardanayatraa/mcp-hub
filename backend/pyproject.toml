@@ -22,6 +22,7 @@ dependencies = [
     "anthropic>=1.13.0",
     "redis>=5.2,<8",
     "pyyaml>=6.0.3,<7",
+    "reportlab>=4.2,<5",
 ]
 
 [dependency-groups]

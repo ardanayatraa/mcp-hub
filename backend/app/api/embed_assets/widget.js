@@ -13,13 +13,13 @@
       failed: "Something went wrong. Try again.", reading: "Reading", read: "Read", failedRead: "Could not read", preview: "Admin preview as %s · read-only",
       signedAs: "Signed in as %s", expired: "Your session ended. Sign in again.", offline: "Can't reach the chat. Check your connection.",
       hostOnly: "Open this chat from a page where you are signed in.", reconnecting: "Reconnecting…", publicChat: "Public chat", opening: "Opening chat…",
-      publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm action", cancel: "Cancel", pending: "Review this action before sending it to the application.", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared" },
+      publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm action", cancel: "Cancel", pending: "Review this action before sending it to the application.", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared", download: "Download", fileExpires: "Link works for 24 hours" },
     id: { signIn: "Masuk", signInTo: "Masuk ke %s", signInHint: "Gunakan akun %s kamu. Hanya kamu yang bisa melihat datamu.",
       signOut: "Keluar", working: "Sedang masuk…", type: "Ketik pesan…", unavailable: "Chat ini sedang tidak tersedia.",
       failed: "Terjadi kesalahan. Coba lagi.", reading: "Membaca", read: "Dibaca:", failedRead: "Gagal membaca", preview: "Pratinjau admin sebagai %s · hanya baca",
       signedAs: "Masuk sebagai %s", expired: "Sesi kamu berakhir. Silakan masuk lagi.", offline: "Chat tidak bisa dihubungi. Periksa koneksimu.",
       hostOnly: "Buka chat ini dari halaman tempat kamu sudah login.", reconnecting: "Menyambungkan ulang…", publicChat: "Chat publik", opening: "Membuka chat…",
-      publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi aksi", cancel: "Batalkan", pending: "Periksa aksi ini sebelum dikirim ke aplikasi.", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan" }
+      publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi aksi", cancel: "Batalkan", pending: "Periksa aksi ini sebelum dikirim ke aplikasi.", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan", download: "Unduh", fileExpires: "Link berlaku 24 jam" }
   }[lang];
   var MODEL_CODES = ["MODEL_ERROR", "MODEL_BUSY", "CHAT_NOT_CONFIGURED", "INTERNAL"];
   function t(key, value) { return T[key].replace("%s", value == null ? "" : value); }
@@ -396,6 +396,25 @@
     card.appendChild(confirm); card.appendChild(cancel); main.appendChild(card); scroll();
   }
 
+  // A file the assistant made (a PDF report). Only the Hub's own download path is linked, on this page's origin.
+  var FILE_PATH = /^\/api\/files\/v1\/[A-Za-z0-9_-]{40,64}$/;
+  function fileCard(file) {
+    var path;
+    try { path = new URL(String(file.url || ""), location.href).pathname; } catch (e) { return; }
+    if (!FILE_PATH.test(path)) return;
+    var name = String(file.name || "report.pdf");
+    var card = el("div", "file");
+    var info = el("div", "info");
+    info.appendChild(el("strong", null, name));
+    var size = Number(file.size) > 0 ? Math.max(1, Math.round(Number(file.size) / 1024)) + " KB · " : "";
+    info.appendChild(el("span", "muted", size + T.fileExpires));
+    var link = el("a", "primary", T.download);
+    link.href = location.origin + path; link.target = "_blank"; link.rel = "noopener noreferrer";
+    link.setAttribute("download", name);
+    card.appendChild(el("span", "icon", "PDF")); card.appendChild(info); card.appendChild(link);
+    main.appendChild(card); scroll();
+  }
+
   function ask(text, skill, skillArguments) {
     busy = true;
     send.disabled = true;
@@ -456,6 +475,8 @@
             chip.className = "tool" + (payload.status === "running" ? " run" : payload.status === "error" ? " bad" : " ok");
           } else if (event === "action") {
             actionCard(payload);
+          } else if (event === "file") {
+            fileCard(payload);
           } else if (event === "notice" && payload.message) {
             main.insertBefore(el("p", "foot", payload.message), answer.nextSibling);
           } else if (event === "error") {

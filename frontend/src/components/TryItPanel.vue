@@ -25,7 +25,18 @@ const markCatalogRequested = useVisibleModelRefresh(() => {
   if (provider.value && !catalogLoading.value && !streaming.value) void loadModels(provider.value);
 });
 
-interface Entry { role: "user" | "assistant"; text: string; tools: ChatToolEvent[]; notices: string[]; error?: string; model?: string }
+interface ChatFile { name: string; url: string; size: number }
+interface Entry { role: "user" | "assistant"; text: string; tools: ChatToolEvent[]; notices: string[]; files?: ChatFile[]; error?: string; model?: string }
+// Only the Hub's own download path is linked, on this page's origin.
+const FILE_PATH = /^\/api\/files\/v1\/[A-Za-z0-9_-]{40,64}$/;
+function fileLink(url: string): string | null {
+  try {
+    const path = new URL(url, window.location.href).pathname;
+    return FILE_PATH.test(path) ? window.location.origin + path : null;
+  } catch {
+    return null;
+  }
+}
 const entries = ref<Entry[]>([]);
 const draft = ref("");
 const streaming = ref(false);
@@ -108,7 +119,10 @@ async function send(text = draft.value) {
           // Show the newest data straight away; the chips switch between answers.
           if (tool.result) open.value = tool.id;
         } else if (event === "notice") live.notices.push(String(data.message ?? ""));
-        else if (event === "error") live.error = String(data.message ?? t("The chat failed"));
+        else if (event === "file") {
+          const url = fileLink(String(data.url ?? ""));
+          if (url) (live.files ??= []).push({ name: String(data.name ?? "report.pdf"), url, size: Number(data.size) || 0 });
+        } else if (event === "error") live.error = String(data.message ?? t("The chat failed"));
         void scroll();
       }, controller.signal);
   } catch (exc) {
@@ -196,6 +210,12 @@ function clear() {
           <ChatMarkdown v-if="entry.text" :text="entry.text" />
           <p v-else-if="streaming && index === entries.length - 1 && !entry.error" class="flex items-center gap-2 text-sm text-subtle">
             <span class="spinner" /> {{ $t("Thinking…") }}</p>
+          <a v-for="file in entry.files ?? []" :key="file.url" :href="file.url" :download="file.name" target="_blank"
+             rel="noopener noreferrer"
+             class="inline-flex max-w-full items-center gap-2 self-start rounded-lg border border-line px-3 py-2 text-sm hover:bg-muted">
+            <AppIcon name="download" :size="14" /><span class="truncate">{{ file.name }}</span>
+            <span class="text-xs text-subtle">{{ $t("{size} KB · link works for 24 hours", { size: Math.max(1, Math.round(file.size / 1024)) }) }}</span>
+          </a>
           <p v-for="note in entry.notices" :key="note" class="rounded-md bg-warn-soft px-3 py-1.5 text-xs">{{ note }}</p>
           <p v-if="entry.error" class="rounded-md bg-bad-soft px-3 py-1.5 text-xs text-bad">{{ entry.error }}</p>
           <p v-if="entry.model && (entry.text || entry.error)" class="text-[11px] text-subtle">{{ entry.model }}</p>

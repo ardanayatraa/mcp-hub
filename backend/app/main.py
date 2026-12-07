@@ -13,7 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app import __version__
-from app.api import chat, gateway
+from app.api import chat, files, gateway
 from app.api import embed as embed_public
 from app.api import enrollments as pairing
 from app.api.v1 import (
@@ -272,6 +272,8 @@ def create_app() -> FastAPI:
     app.include_router(chat.router)
     # The embedded chat other websites show (loader, widget page and its own API).
     app.include_router(embed_public.router)
+    # Files the chat assistant made (PDF reports), by their secret link.
+    app.include_router(files.router)
     app.include_router(gateway.router)
     app.include_router(pairing.router)
     # Mount last so /api and /health stay reachable. The SDK app serves /mcp.
