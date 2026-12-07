@@ -553,6 +553,26 @@ class EmbedLink(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # A keyed hash of the user id the app's identity endpoint returned: the same person across sign-ins, so their
+    # saved conversations and memory follow them. Empty when the app does not say who the user is.
+    user_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+
+
+class EmbedConversation(Base):
+    """One saved conversation of a signed-in widget user, encrypted, so they can pick it up again later."""
+
+    __tablename__ = "embed_conversations"
+    __table_args__ = (Index("ix_embed_conversation_owner", "widget_id", "owner_hash", "updated_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    widget_id: Mapped[str] = mapped_column(ForeignKey("embed_widgets.id", ondelete="CASCADE"), nullable=False)
+    owner_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    title_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    messages_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    message_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class EmbedAction(Base):

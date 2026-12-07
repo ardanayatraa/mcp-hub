@@ -158,6 +158,19 @@ def _path(value, label: str) -> str:
     return value
 
 
+def _identity_paths(body: dict, result: dict) -> None:
+    """me_path, and where its answer holds the user's name and (optionally) their stable id."""
+
+    result["me_path"] = _path(body["me_path"], "user_auth me_path")
+    for key, default, example in (("name_path", "name", "name or data.name"), ("id_path", None, "id or data.id")):
+        value = body.get(key) or default
+        if value is None:
+            continue
+        if not isinstance(value, str) or not RESULT_PATH_RE.match(value):
+            raise _fail(f"user_auth {key} must be dotted names such as {example}")
+        result[key] = value
+
+
 def user_auth(raw) -> dict | None:
     """How a user signs in to the app: the Hub posts the login form and keeps the token it returns.
 
@@ -167,6 +180,8 @@ def user_auth(raw) -> dict | None:
 
     Without a login_path the Hub shows no form: the page the chat sits on hands over the token its user already
     has (``data-token``), and me_path, if given, only supplies the name. {} means exactly that.
+    me_path's answer may also carry the user's id (id_path, default "id"): it lets a user's saved
+    conversations and memory follow them from one sign-in to the next.
     """
 
     if raw is None:
@@ -175,11 +190,7 @@ def user_auth(raw) -> dict | None:
     if body.get("login_path") is None:
         result = {"host_token": True}
         if body.get("me_path") is not None:
-            result["me_path"] = _path(body["me_path"], "user_auth me_path")
-            name_path = body.get("name_path") or "name"
-            if not isinstance(name_path, str) or not name_path or not RESULT_PATH_RE.match(name_path):
-                raise _fail("user_auth name_path must be dotted names such as name or data.name")
-            result["name_path"] = name_path
+            _identity_paths(body, result)
         if body.get("source"):
             result["source"] = body["source"]
         return result
@@ -193,11 +204,7 @@ def user_auth(raw) -> dict | None:
     result = {"login_path": _path(body.get("login_path"), "user_auth login_path"), "fields": fields,
               "token_path": token_path}
     if body.get("me_path") is not None:
-        result["me_path"] = _path(body["me_path"], "user_auth me_path")
-        name_path = body.get("name_path") or "name"
-        if not isinstance(name_path, str) or not name_path or not RESULT_PATH_RE.match(name_path):
-            raise _fail("user_auth name_path must be dotted names such as name or data.name")
-        result["name_path"] = name_path
+        _identity_paths(body, result)
     if body.get("source"):
         result["source"] = body["source"]
     return result

@@ -50,6 +50,7 @@ from app.persistence.models import (
     ToolSwitch,
     ToolTestRun,
 )
+from app.services import embed_history
 from app.tools import memory
 
 # User memories are end-user data, not configuration: they are never exported.
@@ -263,6 +264,7 @@ def purge_expired(db: Session, retention_days: int) -> dict:
     removed["expired_embed_actions"] = result.rowcount or 0
     result = db.execute(delete(ChatFile).where(ChatFile.expires_at < utcnow()))
     removed["expired_chat_files"] = result.rowcount or 0
+    removed["expired_embed_conversations"] = embed_history.purge_expired(db)
     # Gateway usage is kept a little over a year, for month-on-month comparisons.
     oldest = (utcnow().replace(day=1) - timedelta(days=366)).strftime("%Y-%m")
     result = db.execute(delete(GatewayUsage).where(GatewayUsage.period < oldest))

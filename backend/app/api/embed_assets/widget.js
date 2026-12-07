@@ -13,13 +13,13 @@
       failed: "Something went wrong. Try again.", reading: "Reading", read: "Read", failedRead: "Could not read", preview: "Admin preview as %s · read-only",
       signedAs: "Signed in as %s", expired: "Your session ended. Sign in again.", offline: "Can't reach the chat. Check your connection.",
       hostOnly: "Open this chat from a page where you are signed in.", reconnecting: "Reconnecting…", publicChat: "Public chat", opening: "Opening chat…",
-      publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm action", cancel: "Cancel", pending: "Review this action before sending it to the application.", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared", download: "Download", fileExpires: "Link works for 24 hours" },
+      publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm action", cancel: "Cancel", pending: "Review this action before sending it to the application.", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared", download: "Download", fileExpires: "Link works for 24 hours", history: "Conversations", newChat: "New chat", continueLast: "Continue: %s", noHistory: "No saved conversations yet.", remove: "Delete", back: "Back to chat", kept: "Conversations are kept for 30 days." },
     id: { signIn: "Masuk", signInTo: "Masuk ke %s", signInHint: "Gunakan akun %s kamu. Hanya kamu yang bisa melihat datamu.",
       signOut: "Keluar", working: "Sedang masuk…", type: "Ketik pesan…", unavailable: "Chat ini sedang tidak tersedia.",
       failed: "Terjadi kesalahan. Coba lagi.", reading: "Membaca", read: "Dibaca:", failedRead: "Gagal membaca", preview: "Pratinjau admin sebagai %s · hanya baca",
       signedAs: "Masuk sebagai %s", expired: "Sesi kamu berakhir. Silakan masuk lagi.", offline: "Chat tidak bisa dihubungi. Periksa koneksimu.",
       hostOnly: "Buka chat ini dari halaman tempat kamu sudah login.", reconnecting: "Menyambungkan ulang…", publicChat: "Chat publik", opening: "Membuka chat…",
-      publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi aksi", cancel: "Batalkan", pending: "Periksa aksi ini sebelum dikirim ke aplikasi.", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan", download: "Unduh", fileExpires: "Link berlaku 24 jam" }
+      publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi aksi", cancel: "Batalkan", pending: "Periksa aksi ini sebelum dikirim ke aplikasi.", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan", download: "Unduh", fileExpires: "Link berlaku 24 jam", history: "Riwayat percakapan", newChat: "Percakapan baru", continueLast: "Lanjutkan: %s", noHistory: "Belum ada percakapan tersimpan.", remove: "Hapus", back: "Kembali ke chat", kept: "Percakapan disimpan selama 30 hari." }
   }[lang];
   var MODEL_CODES = ["MODEL_ERROR", "MODEL_BUSY", "CHAT_NOT_CONFIGURED", "INTERNAL"];
   function t(key, value) { return T[key].replace("%s", value == null ? "" : value); }
@@ -29,10 +29,20 @@
   var input = document.getElementById("input");
   var send = document.getElementById("send");
   var signout = document.getElementById("signout");
+  var newChat = document.getElementById("newchat");
+  var historyButton = document.getElementById("historybtn");
   var banner = document.getElementById("banner");
   var config = null;
   var history = [];
   var busy = false;
+  // The saved conversation this chat continues (signed-in users only); kept so a reload picks it up again.
+  var conversationKey = storeKey + ":conversation";
+  var conversationId = null;
+  try { conversationId = localStorage.getItem(conversationKey); } catch (e) { /* private mode */ }
+  function setConversation(value) {
+    conversationId = value || null;
+    try { value ? localStorage.setItem(conversationKey, value) : localStorage.removeItem(conversationKey); } catch (e) { /* private mode */ }
+  }
   var volatileToken = null;
 
   // An admin preview arrives in the fragment (never sent to a server) and lives only in memory.
@@ -159,8 +169,83 @@
     fetch(api + "/sign-out", { method: "POST", headers: headers(false) }).catch(function () {});
     store(null);
     history = [];
+    setConversation(null);
     load();
   });
+  newChat.addEventListener("click", function () {
+    if (busy) return;
+    history = [];
+    setConversation(null);
+    chat();
+  });
+  historyButton.addEventListener("click", function () { if (!busy) showHistory(); });
+
+  function getJson(path, method) {
+    return fetch(api + path, { method: method || "GET", headers: headers(false) })
+      .then(function (response) { return response.json(); })
+      .then(function (body) {
+        if (!body || !body.success) throw new Error((body && body.error && body.error.message) || T.failed);
+        return body.data;
+      });
+  }
+
+  // Opens a saved conversation: its messages become this chat's history and the next message continues it.
+  function openConversation(conversation) {
+    message("…");
+    return getJson("/conversations/" + encodeURIComponent(conversation))
+      .then(function (data) {
+        history = data.messages || [];
+        setConversation(history.length ? data.id : null);
+        chat();
+      })
+      .catch(function () { history = []; setConversation(null); chat(); });
+  }
+
+  function showHistory() {
+    composer.hidden = true;
+    main.innerHTML = "";
+    var panel = el("div", "history");
+    var top = el("div", "history-top");
+    top.appendChild(el("h2", null, T.history));
+    var back = el("button", "chip", T.back); back.type = "button";
+    back.addEventListener("click", function () { chat(); });
+    top.appendChild(back);
+    panel.appendChild(top);
+    var start = el("button", "primary", "+ " + T.newChat); start.type = "button";
+    start.addEventListener("click", function () { history = []; setConversation(null); chat(); });
+    panel.appendChild(start);
+    var list = el("div", "history-list");
+    list.appendChild(el("p", "muted center", "…"));
+    panel.appendChild(list);
+    panel.appendChild(el("p", "foot", T.kept));
+    main.appendChild(panel);
+    getJson("/conversations").then(function (data) {
+      list.innerHTML = "";
+      if (!data.conversations.length) { list.appendChild(el("p", "muted center", T.noHistory)); return; }
+      data.conversations.forEach(function (item) {
+        var row = el("div", "history-row" + (item.id === conversationId ? " current" : ""));
+        var open = el("button", "history-open"); open.type = "button";
+        open.appendChild(el("strong", null, item.title));
+        var when = new Date(item.updated_at);
+        open.appendChild(el("span", "muted", isNaN(when) ? "" : when.toLocaleString(lang === "id" ? "id-ID" : "en-US", { dateStyle: "medium", timeStyle: "short" })));
+        open.addEventListener("click", function () { openConversation(item.id); });
+        var drop = el("button", "history-drop", "\u2715"); drop.type = "button";
+        drop.setAttribute("aria-label", T.remove);
+        drop.title = T.remove;
+        drop.addEventListener("click", function () {
+          drop.disabled = true;
+          getJson("/conversations/" + encodeURIComponent(item.id), "DELETE")
+            .then(function () {
+              row.remove();
+              if (item.id === conversationId) { history = []; setConversation(null); }
+              if (!list.children.length) list.appendChild(el("p", "muted center", T.noHistory));
+            })
+            .catch(function () { drop.disabled = false; });
+        });
+        row.appendChild(open); row.appendChild(drop); list.appendChild(row);
+      });
+    }).catch(function (exc) { list.innerHTML = ""; list.appendChild(el("p", "error", exc.message || T.failed)); });
+  }
 
   // Signs in with the host page's token unless this browser already holds a session for that same token.
   function hostSignIn() {
@@ -228,6 +313,8 @@
     main.appendChild(el("p", "muted center", text));
     document.getElementById("user").textContent = "";
     signout.hidden = true;
+    newChat.hidden = true;
+    historyButton.hidden = true;
   }
 
   function signInForm(note) {
@@ -291,6 +378,13 @@
     banner.textContent = config.user.preview ? t("preview", name || "—") : "";
     signout.hidden = config.access_mode === "public" || !!config.user.preview || !!host;
     signout.textContent = T.signOut;
+    var saving = !!config.history;
+    newChat.hidden = !saving; historyButton.hidden = !saving;
+    newChat.setAttribute("aria-label", T.newChat); newChat.title = T.newChat;
+    historyButton.setAttribute("aria-label", T.history); historyButton.title = T.history;
+    if (!saving) setConversation(null);
+    // A reload continues the conversation this browser was in.
+    if (saving && conversationId && !history.length) return openConversation(conversationId);
     main.innerHTML = "";
     if (config.welcome_message) main.appendChild(bubble("bot", config.welcome_message));
     if (config.suggestions && config.suggestions.length && !history.length) {
@@ -313,6 +407,18 @@
         skills.appendChild(button);
       });
       main.appendChild(skills);
+    }
+    if (saving && !history.length) {
+      // Offer to pick up the latest saved conversation.
+      getJson("/conversations").then(function (data) {
+        var last = data.conversations[0];
+        if (!last || busy || history.length || conversationId) return;
+        var resume = el("div", "chips resume-row");
+        var chip = el("button", "chip resume", t("continueLast", last.title)); chip.type = "button";
+        chip.addEventListener("click", function () { if (!busy) openConversation(last.id); });
+        resume.appendChild(chip);
+        main.insertBefore(resume, main.firstChild ? main.firstChild.nextSibling : null);
+      }).catch(function () { /* the chat still works without it */ });
     }
     composer.hidden = false;
     input.placeholder = T.type;
@@ -420,8 +526,10 @@
     send.disabled = true;
     input.value = "";
     input.style.height = "auto";
-    var chips = main.querySelector(".chips");
+    var chips = main.querySelector(".chips:not(.resume-row)");
     if (chips) chips.remove();
+    var resume = main.querySelector(".resume-row");
+    if (resume) resume.remove();
     var displayText = text || "/" + skill;
     main.appendChild(bubble("user", displayText));
     var tools = el("div", "tools");
@@ -435,7 +543,8 @@
     var chipsById = {};
     var sent = history.slice(-40);
     fetch(api + "/turn", { method: "POST", headers: headers(true),
-      body: JSON.stringify({ message: text, history: sent, locale: lang, skill: skill, skill_arguments: skillArguments }) })
+      body: JSON.stringify({ message: text, history: sent, locale: lang, skill: skill, skill_arguments: skillArguments,
+        conversation_id: config.history ? conversationId : undefined }) })
       .then(function (response) {
         if (!response.ok) {
           return response.json().then(function (body) {
@@ -447,6 +556,8 @@
               else if (host) { message(T.reconnecting); askHost(); } else signInForm(T.expired);
               throw null;
             }
+            // The saved conversation expired or was deleted elsewhere: the next message starts a new one.
+            if (response.status === 404 && error.code === "NOT_FOUND") setConversation(null);
             throw new Error(error.message || T.failed);
           });
         }
@@ -477,6 +588,8 @@
             actionCard(payload);
           } else if (event === "file") {
             fileCard(payload);
+          } else if (event === "done" && payload.conversation_id) {
+            setConversation(payload.conversation_id);
           } else if (event === "notice" && payload.message) {
             main.insertBefore(el("p", "foot", payload.message), answer.nextSibling);
           } else if (event === "error") {

@@ -99,7 +99,7 @@ async def run_tool(db: Session, caller: Caller, name, arguments, *, delegation: 
     if name in memory.NAMES:
         return memory.run(db, name=name, arguments=arguments, application=caller.application,
                           connector=caller.connector, actor_ref=caller.actor_ref, delegation_header=delegation,
-                          settings=get_settings(), trace_id=trace)
+                          settings=get_settings(), trace_id=trace, subject=caller.memory_subject)
     tool = _published_tool(db, name, caller)
     state["tool_key"], state["module_key"] = tool.tool_key, tool.module_key
     if not caller.allows_module(tool.module_key):

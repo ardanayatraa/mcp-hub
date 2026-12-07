@@ -65,7 +65,14 @@ shows a **Download** button under the answer. The model never writes or sees the
 
 ## History and memory
 
-Hub chat does not persist conversation history; the application sends history with each request. Memory is a separate optional feature, encrypted per user. Audit metadata and report files have different lifecycles.
+Through `/chat/v1/turn` the Hub stores no conversation: the application sends history with each request. Memory is a separate optional feature, encrypted per user. Audit metadata and report files have different lifecycles.
+
+The **embedded chat** saves each signed-in user's conversations so they can continue later: the widget offers
+"Continue: …" and a list of saved conversations (delete per conversation, new chat button). They are
+encrypted, kept 30 days after the last message (newest 20 per user, last 60 messages each), never shown
+to admins, and never saved during an admin preview. When `me_path`'s answer includes the user's id
+(`id_path`, default `id`), conversations and memory follow the user across sign-ins; without it they last
+one widget session and memory stays off.
 
 Laravel's `Gateway::turn()` uses non-streaming JSON. The Hub streaming contract is documented in the [API reference](../reference/admin-api.md) for custom clients.
 

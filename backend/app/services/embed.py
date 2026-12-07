@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.config import Settings
+from app.config import Settings, get_settings
 from app.connectors.http_adapter import execute_request, join_url
 from app.connectors.user_credential import signs_in_users
 from app.errors import HubError
@@ -62,6 +62,12 @@ class EmbedCaller(Caller):
     @property
     def actor_ref(self) -> str:
         return f"admin:{self.admin_id}" if self.admin_id else f"embed:{self.link_id}"
+
+    def allows(self, tool_name: str) -> bool:
+        # Memory needs to know who the user is, across sign-ins; an admin preview never touches it.
+        if tool_name in {"recall_memory", "save_memory", "forget_memory"} and not self.memory_subject:
+            return False
+        return super().allows(tool_name)
 
 
 @dataclass
@@ -436,6 +442,25 @@ def _clean_name(value) -> str | None:
     return (" ".join(value.split())[:120] or None) if isinstance(value, str) else None
 
 
+def _user_ref(document, auth: dict) -> str | None:
+    """The user's stable id from the app's identity answer (id_path, default "id"), if it gives one."""
+
+    value = _dig(document, auth.get("id_path") or "id")
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return None
+    value = str(value).strip()
+    return value if 0 < len(value) <= 200 else None
+
+
+def user_hash(settings: Settings, application_id: str, user_ref: str | None) -> str | None:
+    """A keyed hash of the app's user id: stable across sign-ins, and unreadable without the Hub key."""
+
+    if user_ref is None:
+        return None
+    message = f"embed-user|{application_id}|{user_ref}".encode()
+    return hmac.new(settings.secret_encryption_key.encode(), message, hashlib.sha256).hexdigest()
+
+
 async def _sign_in_form(db: Session, widget: EmbedWidget, application: Application, connector: Connector, form,
                         settings: Settings, *, auth: dict | None = None,
                         actor_ref: str | None = None) -> tuple[EmbedLink, dict]:
@@ -467,10 +492,11 @@ async def _sign_in_form(db: Session, widget: EmbedWidget, application: Applicati
     if not isinstance(token, str) or not 8 <= len(token) <= 4096:
         raise HubError("SCHEMA_MISMATCH", f"{application.name} signed you in but returned no token where expected", 502)
     if widget.audience == "admin":
-        name = await verify_admin(widget, connector, token, settings)
+        name, user_ref = await admin_identity(widget, connector, token, settings)
     else:
-        name = await _display_name(connector, token, settings, auth=auth)
-    return _open_session(db, widget, application, token, name, settings, "embed.sign_in", actor_ref=actor_ref)
+        name, user_ref = await _identity(connector, token, settings, auth=auth)
+    return _open_session(db, widget, application, token, name, settings, "embed.sign_in", actor_ref=actor_ref,
+                         user_ref=user_ref)
 
 
 async def sign_in(db: Session, widget: EmbedWidget, application: Application, connector: Connector, form,
@@ -489,8 +515,9 @@ async def _sign_in_token(db: Session, widget: EmbedWidget, application: Applicat
         raise HubError("VALIDATION_FAILED", "The sign-in token is not valid", 422)
     fallback_name = _clean_name(label)
     if widget.audience == "admin":
-        name = await verify_admin(widget, connector, token, settings)
-        return _open_session(db, widget, application, token, name, settings, "embed.admin_sign_in", actor_ref=actor_ref)
+        name, user_ref = await admin_identity(widget, connector, token, settings)
+        return _open_session(db, widget, application, token, name, settings, "embed.admin_sign_in", actor_ref=actor_ref,
+                             user_ref=user_ref)
     if "me_path" not in auth:
         # Nothing to ask the app: a wrong token simply fails when the chat reads, and the widget asks for a new one.
         return _open_session(db, widget, application, token, fallback_name, settings, "embed.sign_in_host",
@@ -506,11 +533,12 @@ async def _sign_in_token(db: Session, widget: EmbedWidget, application: Applicat
     if status >= 400:
         raise HubError("UPSTREAM_ERROR", f"{application.name} could not sign you in right now", 502)
     try:
-        value = _dig(json.loads(raw.decode("utf-8")), auth["name_path"])
+        document = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
-        value = None
-    name = _clean_name(value) or fallback_name
-    return _open_session(db, widget, application, token, name, settings, "embed.sign_in_host", actor_ref=actor_ref)
+        document = None
+    name = _clean_name(_dig(document, auth["name_path"])) or fallback_name
+    return _open_session(db, widget, application, token, name, settings, "embed.sign_in_host", actor_ref=actor_ref,
+                         user_ref=_user_ref(document, auth))
 
 
 async def sign_in_with_token(db: Session, widget: EmbedWidget, application: Application, connector: Connector, token,
@@ -554,32 +582,37 @@ async def admin_sign_in_user(db: Session, admin: AdminUser, application: Applica
 
 
 def _open_session(db: Session, widget: EmbedWidget, application: Application, token: str, name: str | None,
-                  settings: Settings, action: str, *, actor_ref: str | None = None) -> tuple[EmbedLink, dict]:
+                  settings: Settings, action: str, *, actor_ref: str | None = None,
+                  user_ref: str | None = None) -> tuple[EmbedLink, dict]:
     session = SESSION_PREFIX + secrets.token_urlsafe(32)
     now = utcnow()
     link = EmbedLink(id=new_id(), widget_id=widget.id, session_hash=_hash(session),
                      token_ciphertext=encrypt_secret(settings.secret_encryption_key, token),
                      label_ciphertext=encrypt_secret(settings.secret_encryption_key, name) if name else None,
-                     created_at=now, expires_at=now + timedelta(days=widget.session_days))
+                     created_at=now, expires_at=now + timedelta(days=widget.session_days),
+                     user_hash=user_hash(settings, application.id, user_ref))
     db.add(link)
     record_audit(db, action=action, actor_ref=actor_ref or f"embed:{link.id}", result="success",
                  app_key=application.key, environment=application.environment)
     return link, {"session": session, "name": name}
 
 
-async def _display_name(connector: Connector, token: str, settings: Settings, *, auth: dict | None = None) -> str | None:
+async def _identity(connector: Connector, token: str, settings: Settings, *,
+                    auth: dict | None = None) -> tuple[str | None, str | None]:
+    """The signed-in user's display name and stable id, from me_path when the app has one."""
+
     auth = connector.custom_spec["user_auth"] if auth is None else auth
     if "me_path" not in auth:
-        return None
+        return None, None
     try:
         status, raw, _ = await execute_request(
             method="GET", url=_auth_url(connector, auth, auth["me_path"]), settings=settings,
             headers={"Accept": "application/json", "Authorization": f"Bearer {token}"},
             timeout_ms=connector.timeout_ms, tls_verify=connector.tls_verify, retries=0)
-        value = _dig(json.loads(raw.decode("utf-8")), auth["name_path"]) if status < 400 else None
+        document = json.loads(raw.decode("utf-8")) if status < 400 else None
     except (HubError, UnicodeDecodeError, json.JSONDecodeError):
-        return None
-    return _clean_name(value)
+        return None, None
+    return _clean_name(_dig(document, auth["name_path"])), _user_ref(document, auth)
 
 
 def resolve_session(db: Session, widget: EmbedWidget, token: str | None, settings: Settings) -> SignedIn | None:
@@ -637,13 +670,30 @@ def caller_for(application: Application, connector: Connector, session: SignedIn
     identity = ServiceIdentity(id="embed", name="Embedded chat", token_hash="", app_id=application.id,
                                scopes=[READ_SCOPE, WRITE_SCOPE] if can_write else [READ_SCOPE],
                                allowed_tools=widget.allowed_tools if widget else None)
+    memory_subject = (memory_subject_for(get_settings(), application.id, session.link.user_hash)
+                      if session.link.user_hash and session.admin_id is None else None)
     return EmbedCaller(identity, application, connector, audience=widget.audience if widget else "customer",
-                       allowed_skills=widget.allowed_skills if widget else None,
+                       allowed_skills=widget.allowed_skills if widget else None, memory_subject=memory_subject,
                        link_id=session.link.id, admin_id=session.admin_id)
+
+
+def memory_subject_for(settings: Settings, application_id: str, user_hash_value: str) -> str:
+    """The memory owner for an embedded chat user: their stable hash, keyed again for the memory store."""
+
+    message = f"{application_id}|embed|{user_hash_value}".encode()
+    return hmac.new(f"memory:{settings.secret_encryption_key}".encode(), message, hashlib.sha256).hexdigest()
 
 
 async def verify_admin(widget: EmbedWidget, connector: Connector, token: str, settings: Settings) -> str | None:
     """Only the application's own authenticated identity response grants an admin role."""
+
+    name, _user_ref_value = await admin_identity(widget, connector, token, settings)
+    return name
+
+
+async def admin_identity(widget: EmbedWidget, connector: Connector, token: str,
+                         settings: Settings) -> tuple[str | None, str | None]:
+    """The verified administrator's name and stable id. Refuses anyone without an admin role."""
     auth = auth_for(widget, connector)
     if not access_configured(widget, connector):
         raise HubError("PERMISSION_DENIED", "Admin identity verification is not configured", 403)
@@ -663,4 +713,4 @@ async def verify_admin(widget: EmbedWidget, connector: Connector, token: str, se
     roles = [role] if isinstance(role, str) else role if isinstance(role, list) else []
     if not any(isinstance(item, str) and item in auth["admin_roles"] for item in roles):
         raise HubError("PERMISSION_DENIED", "This assistant requires an owner or administrator account", 403)
-    return _clean_name(_dig(document, auth.get("name_path", "name")))
+    return _clean_name(_dig(document, auth.get("name_path", "name"))), _user_ref(document, auth)

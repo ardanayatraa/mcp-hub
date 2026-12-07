@@ -63,7 +63,8 @@ def stream_turn(db: Session, turn: engine.Turn, *, public: bool = False) -> Stre
             try:
                 result = await turn.run(emit)
                 await queue.put(("done", {key: result[key] for key in ("trace_id", "steps", "tools", "proposals",
-                                                                        "notices")}))
+                                                                        "files", "notices", "conversation_id")
+                                          if key in result}))
             except HubError as exc:
                 message = PUBLIC_MODEL_FAILURE if public and exc.code in MODEL_FAILURES else exc.message
                 await queue.put(("error", {"code": exc.code, "message": message, "trace_id": turn.trace}))

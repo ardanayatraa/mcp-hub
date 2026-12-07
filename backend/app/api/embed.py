@@ -20,7 +20,7 @@ from app.config import get_settings
 from app.errors import HubError
 from app.persistence.session import open_session
 from app.security.rate_limit import hit
-from app.services import embed, embed_actions
+from app.services import embed, embed_actions, embed_history
 
 router = APIRouter(prefix="/api/embed/v1", tags=["embed"])
 ASSETS = Path(__file__).with_name("embed_assets")
@@ -88,6 +88,8 @@ def config(public_id: str, request: Request):
             "access_mode": "public" if public else "form" if embed.sign_in_form(connector, widget) else "token",
             "user": {"name": None, "preview": False, "guest": True} if guest
                     else {"name": signed.name, "preview": signed.admin_id is not None} if signed else None,
+            # Signed-in users (not an admin preview) get their conversations saved to continue later.
+            "history": bool(signed and signed.admin_id is None),
         }
         allowed = list(widget.allowed_origins or [])
         db.commit()
@@ -194,6 +196,12 @@ async def turn(public_id: str, request: Request):
             subject = f"embed:{signed.link.id}"
         request_body = {key: body.get(key) for key in ("message", "history", "locale", "skill", "skill_arguments") if key in body} \
             if isinstance(body, dict) else body
+        # A signed-in user's conversation is saved; when they continue one, its saved messages are the history.
+        owner = embed_history.owner_for(settings, signed.link) if signed and signed.admin_id is None else None
+        conversation_id = body.get("conversation_id") if isinstance(body, dict) else None
+        if owner and conversation_id is not None:
+            saved = embed_history.find(db, widget, owner, conversation_id)
+            request_body["history"] = embed_history.messages(settings, saved)
         prepared = await engine.Turn(db, caller, engine.parse_request(request_body), None, settings,
                                      user_token=signed.token if signed else None, subject=subject,
                                      extra_instructions=widget.instructions,
@@ -204,10 +212,73 @@ async def turn(public_id: str, request: Request):
             # user stops being listed as signed in.
             link_id = signed.link.id
             prepared.on_unauthorized = lambda session: embed.end_link(session, link_id)
+        if owner:
+            said = prepared.request.message or f"/{prepared.request.skill}"
+
+            def save(session, result: dict) -> dict:
+                saved_id = embed_history.remember(session, settings, widget, owner, conversation_id, said,
+                                                  result.get("text") or "")
+                session.commit()
+                return {"conversation_id": saved_id}
+
+            prepared.on_complete = save
     except BaseException:
         db.close()
         raise
     return stream_turn(db, prepared, public=signed is None or signed.admin_id is None)
+
+
+def _history_owner(db, widget, request: Request, settings) -> str:
+    signed = embed.resolve_session(db, widget, _bearer(request), settings)
+    if signed is None or signed.admin_id is not None:
+        raise HubError("SIGN_IN_REQUIRED", "Sign in to see your conversations", 401)
+    return embed_history.owner_for(settings, signed.link)
+
+
+@router.get("/w/{public_id}/conversations")
+def conversations(public_id: str, request: Request):
+    settings = get_settings()
+    db = open_session()
+    try:
+        widget, _application, _connector = embed.public_widget(db, public_id)
+        owner = _history_owner(db, widget, request, settings)
+        listed = embed_history.listing(db, settings, widget, owner)
+        db.commit()
+    finally:
+        db.close()
+    response = ok({"conversations": listed})
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/w/{public_id}/conversations/{conversation_id}")
+def conversation(public_id: str, conversation_id: str, request: Request):
+    settings = get_settings()
+    db = open_session()
+    try:
+        widget, _application, _connector = embed.public_widget(db, public_id)
+        owner = _history_owner(db, widget, request, settings)
+        shown = embed_history.view(settings, embed_history.find(db, widget, owner, conversation_id))
+        db.commit()
+    finally:
+        db.close()
+    response = ok(shown)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.delete("/w/{public_id}/conversations/{conversation_id}")
+def delete_conversation(public_id: str, conversation_id: str, request: Request):
+    settings = get_settings()
+    db = open_session()
+    try:
+        widget, _application, _connector = embed.public_widget(db, public_id)
+        owner = _history_owner(db, widget, request, settings)
+        embed_history.remove(db, widget, owner, conversation_id)
+        db.commit()
+    finally:
+        db.close()
+    return ok({"deleted": True})
 
 
 @router.post("/w/{public_id}/actions/{action_id}")

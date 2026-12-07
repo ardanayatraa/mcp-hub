@@ -106,6 +106,16 @@ token that comes back and uses it the same way. This suits an app whose login AP
 - **A signed-in user:** pick a name to see their view. This preview is read-only, lasts 30 minutes,
   needs an admin who may change the app, and is recorded in Activity as that admin.
 
+## Saved conversations and memory
+
+Signed-in users can pick up where they left off: the chat reopens their last conversation after a reload,
+offers **Continue: …** when they come back, and lists their saved conversations (☰), with **+** for a new
+one. Conversations are encrypted, kept 30 days, visible only to that user, and not saved in an admin preview.
+
+To keep them (and memory, when it is turned on for the app) across sign-ins, return the user's id from
+`me_path`, for example `{"id": 11, "name": "Andi"}`. Use `id_path` when it sits elsewhere
+(`"id_path": "data.id"`). The Hub stores only a keyed hash of it.
+
 ## Reports to download
 
 Ask the chat for a report ("buatkan laporan PDF penjualan minggu ini") and it answers with a short

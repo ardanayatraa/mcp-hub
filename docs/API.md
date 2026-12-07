@@ -221,6 +221,12 @@ user context). Otherwise the answer streams as Server-Sent Events:
 
 With `"stream": false` the same summary returns once as `{success, data: {text, tools, proposals, files, notices, steps, trace_id}}`.
 
+In the embedded chat (`/api/embed/v1/w/{id}/turn`), a signed-in user's turn may send `conversation_id` to
+continue a saved conversation (its stored messages replace `history`); `done` then carries `conversation_id`.
+`GET /api/embed/v1/w/{id}/conversations` lists them (`id, title, messages, updated_at`),
+`GET …/conversations/{cid}` returns the messages and `DELETE …/conversations/{cid}` deletes one. All need
+the widget session; admin preview sessions get `401`.
+
 `GET /api/files/v1/{token}` downloads a `file` (no key needed; the token is the secret). Links expire after
 24 hours and then answer `404 FILE_EXPIRED`; downloads are limited to 60 a minute per address.
 Each turn is audited as `chat.turn`; its tool calls are audited as `tool.execute` under the same trace.

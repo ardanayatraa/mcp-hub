@@ -17,7 +17,7 @@ export interface Endpoint {
 }
 export interface Resource { key: string; name: string; description: string; alias: string; fields: Field[]; endpoints: Endpoint[]; source?: string; audience?: string }
 /** "token": the page the chat sits on hands over the token its user already has (no login API needed). */
-export interface UserAuth { enabled: boolean; mode: "token" | "form"; login_path: string; fields: string; token_path: string; me_path: string; name_path: string; source?: string }
+export interface UserAuth { enabled: boolean; mode: "token" | "form"; login_path: string; fields: string; token_path: string; me_path: string; name_path: string; id_path?: string; source?: string }
 export interface ApiSource { key: string; base_url: string; auth: "none" | "user_token" }
 export interface AdminAuth extends UserAuth { role_path: string; admin_roles: string }
 export interface Model { userAuth: UserAuth; adminAuth: AdminAuth; sources: ApiSource[]; publicChat?: boolean; resources: Resource[]; authHeader: string | null }
@@ -74,11 +74,12 @@ export function fromSpec(spec: unknown): Model {
     }),
     adminAuth: { enabled: !!root.admin_auth, mode: admin.login_path ? "form" : "token",
                  login_path: text(admin.login_path, "/api/login"), fields: Array.isArray(admin.fields) ? admin.fields.join(", ") : "email, password",
-                 token_path: text(admin.token_path, "token"), me_path: text(admin.me_path, "/api/me"), name_path: text(admin.name_path, "name"),
+                 token_path: text(admin.token_path, "token"), me_path: text(admin.me_path, "/api/me"), name_path: text(admin.name_path, "name"), id_path: text(admin.id_path),
                  role_path: text(admin.role_path, "role"), admin_roles: Array.isArray(admin.admin_roles) ? admin.admin_roles.join(", ") : "owner, admin", source: text(admin.source) },
     userAuth: { enabled: !!auth, mode: auth && typeof auth.login_path === "string" ? "form" : "token", login_path: auth ? text(auth.login_path, "/api/login") : "/api/login", fields: fieldsRaw.join(", "),
                 token_path: auth ? text(auth.token_path, "token") : "token", me_path: auth ? text(auth.me_path) : "",
-                name_path: auth ? text(auth.name_path, "name") : "name", source: auth ? text(auth.source) : "" },
+                name_path: auth ? text(auth.name_path, "name") : "name", id_path: auth ? text(auth.id_path) : "",
+                source: auth ? text(auth.source) : "" },
     resources,
     authHeader: typeof root.auth_header === "string" ? root.auth_header : null,
   };
@@ -121,7 +122,8 @@ export function toSpec(model: Model): Json {
   if (model.adminAuth.enabled) {
     const admin = model.adminAuth;
     spec.admin_auth = { ...(admin.mode === "form" ? { login_path: admin.login_path.trim(), fields: words(admin.fields), token_path: admin.token_path.trim() } : {}),
-                        me_path: admin.me_path.trim(), name_path: admin.name_path.trim() || "name", role_path: admin.role_path.trim(), admin_roles: words(admin.admin_roles),
+                        me_path: admin.me_path.trim(), name_path: admin.name_path.trim() || "name",
+                        ...(admin.id_path?.trim() ? { id_path: admin.id_path.trim() } : {}), role_path: admin.role_path.trim(), admin_roles: words(admin.admin_roles),
                         ...(admin.source ? { source: admin.source } : {}) };
   }
   if (model.publicChat) spec.public_chat = true;
@@ -132,6 +134,7 @@ export function toSpec(model: Model): Json {
     if (model.userAuth.me_path.trim()) {
       auth.me_path = model.userAuth.me_path.trim();
       auth.name_path = model.userAuth.name_path.trim() || "name";
+      if (model.userAuth.id_path?.trim()) auth.id_path = model.userAuth.id_path.trim();
     }
     spec.user_auth = auth;
     if (model.userAuth.source) auth.source = model.userAuth.source;

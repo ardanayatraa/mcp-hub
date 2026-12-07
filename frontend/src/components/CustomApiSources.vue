@@ -30,6 +30,7 @@ defineProps<{ model: Model; editable: boolean }>();
       <label><span class="label">{{ $t("Authentication API source") }}</span><select v-model="model.adminAuth.source" class="input"><option value="">{{ $t("Main connection API") }}</option><option v-for="source in model.sources.filter(item => item.auth === 'user_token')" :key="source.key" :value="source.key">{{ source.key }}</option></select></label>
       <label><span class="label">{{ $t("Identity endpoint") }}</span><input v-model="model.adminAuth.me_path" class="input font-mono" required /></label>
       <label><span class="label">{{ $t("Name response path") }}</span><input v-model="model.adminAuth.name_path" class="input font-mono" /></label>
+      <label><span class="label">{{ $t("User ID response path") }}</span><input v-model="model.adminAuth.id_path" class="input font-mono" placeholder="id" /></label>
       <label><span class="label">{{ $t("Role response path") }}</span><input v-model="model.adminAuth.role_path" class="input font-mono" required /></label>
       <label><span class="label">{{ $t("Accepted admin roles") }}</span><input v-model="model.adminAuth.admin_roles" class="input" placeholder="owner, admin" required /></label>
     </fieldset>

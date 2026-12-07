@@ -66,3 +66,16 @@ input:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;b
 .file .info strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .file .info .muted{font-size:11px}
 .file a.primary{text-decoration:none;padding:8px 12px;font-size:13px;white-space:nowrap}
+.history{display:flex;flex-direction:column;gap:10px}
+.history-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.history-top h2{margin:0;font-size:15px}
+.history-list{display:flex;flex-direction:column;gap:6px}
+.history-row{display:flex;align-items:stretch;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.history-row.current{border-color:var(--accent)}
+.history-open{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:#fff;border:0;padding:8px 10px;text-align:left;color:var(--fg)}
+.history-open strong{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.history-open .muted{font-size:11px}
+.history-open:hover{background:var(--soft)}
+.history-drop{background:#fff;border:0;border-left:1px solid var(--line);color:var(--muted);width:36px}
+.history-drop:hover{color:var(--bad);background:#fef2f2}
+.chip.resume{border-color:var(--accent);color:var(--accent)}

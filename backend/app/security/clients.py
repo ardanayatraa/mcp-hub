@@ -23,6 +23,8 @@ class Caller:
     profile: McpAccessProfile | None = None
     audience: str | None = None
     allowed_skills: list[str] | None = None
+    # Who the user's memory belongs to when no X-Hub-Delegation names them (the embedded chat's signed-in user).
+    memory_subject: str | None = None
 
     @property
     def actor_ref(self) -> str:

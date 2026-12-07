@@ -115,19 +115,21 @@ def _meta(subject_count: int) -> dict:
 
 
 def run(db: Session, *, name: str, arguments: dict, application: Application, connector: Connector | None,
-        actor_ref: str, delegation_header: str | None, settings: Settings, trace_id: str) -> dict:
+        actor_ref: str, delegation_header: str | None, settings: Settings, trace_id: str,
+        subject: str | None = None) -> dict:
     validate_arguments(TOOLS[name].input_schema, arguments)
     if connector is None or connector.status != "active":
         raise HubError("CONNECTOR_INACTIVE", "Connector is not active", 409)
     config = setting(db, application.id)
     if not config.enabled:
         raise HubError("MODULE_DISABLED", "Memory is turned off for this app", 403)
-    secret = decrypt_secret(settings.secret_encryption_key, connector_secret(db, connector.id).delegation_ciphertext)
-    delegation = delegation_from_header(delegation_header, secret, application.key)
-    if delegation is None:
-        raise HubError("PERMISSION_DENIED", "Memory needs the signed-in user's context (X-Hub-Delegation)", 403)
+    if subject is None:
+        secret = decrypt_secret(settings.secret_encryption_key, connector_secret(db, connector.id).delegation_ciphertext)
+        delegation = delegation_from_header(delegation_header, secret, application.key)
+        if delegation is None:
+            raise HubError("PERMISSION_DENIED", "Memory needs the signed-in user's context (X-Hub-Delegation)", 403)
+        subject = subject_for(settings, application, delegation)
     hit(f"tool:{actor_ref}:{name}", settings.tool_rate_limit, settings.tool_rate_window_seconds)
-    subject = subject_for(settings, application, delegation)
     db.execute(delete(UserMemory).where(UserMemory.app_id == application.id, UserMemory.subject == subject,
                                         UserMemory.expires_at <= utcnow()))
     if name == SAVE:

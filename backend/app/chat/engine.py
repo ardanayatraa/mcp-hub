@@ -155,6 +155,8 @@ def _explicit_write_intent(text: str) -> bool:
         # Only the verb forms: bare batal, daftar and masuk describe data ("pesanan yang batal").
         r"batalkan|batalin|tandai|tandain|daftarkan|daftarin|masukkan|masukin|pesankan|pesanin|input|"
         r"perbarui|perbaharui|selesaikan|terbitkan|setujui|"
+        # Asking the assistant to remember or forget something (its memory tools).
+        r"remember|forget|ingat(?:kan|in|lah)?|lupakan|lupain|"
         r"crear|agregar|actualizar|editar|eliminar|enviar|publicar|"
         r"créer|ajouter|modifier|supprimer|envoyer|publier|"
         r"erstellen|hinzufügen|ändern|löschen|senden|veröffentlichen)\b",
@@ -301,6 +303,9 @@ class Turn:
         # Set when the app refused the user's own token during this turn; the embedded chat ends that session.
         self.unauthorized = False
         self.on_unauthorized: Callable[[Session], None] | None = None
+        # Called after a successful answer (the embedded chat saves the exchange); it commits its own work and
+        # may add keys to the result, such as the conversation id.
+        self.on_complete: Callable[[Session, dict], dict] | None = None
 
     async def prepare(self) -> "Turn":
         # The Claude key saved under AI providers wins over ANTHROPIC_API_KEY for this turn.
@@ -340,7 +345,10 @@ class Turn:
         error: HubError | None = None
         handle = user_credential.push(self.user_token)
         try:
-            return await self._run(emit)
+            result = await self._run(emit)
+            if self.on_complete is not None:
+                result.update(self.on_complete(self.db, result) or {})
+            return result
         except HubError as exc:
             error = exc
             raise
