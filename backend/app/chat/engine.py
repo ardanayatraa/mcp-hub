@@ -167,8 +167,12 @@ def _explicit_write_intent(text: str) -> bool:
 def system_prompt(caller: Caller, config, tools: list[Tool], locale: str | None, trimmed: bool) -> str:
     name = caller.application.name
     names = {tool.name for tool in tools}
-    if caller.audience == "customer":
-        role = (f"You are {name}'s friendly customer service assistant. You help visitors and members with their "
+    if caller.audience == "public":
+        role = (f"You are {name}'s friendly customer service assistant. You help visitors with their questions "
+                f"about {name}. They have not signed in, so for anything about their own account, invite them to "
+                "sign in first.")
+    elif caller.audience == "customer":
+        role = (f"You are {name}'s friendly customer service assistant. You help signed-in members with their "
                 f"questions about {name} and their own account.")
     elif caller.audience == "admin":
         role = (f"You are the assistant for {name}'s owner and staff. You help them understand their business "

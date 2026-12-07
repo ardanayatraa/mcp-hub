@@ -507,7 +507,12 @@ class HubSetting(Base):
 
 
 class EmbedWidget(Base):
-    """Separate customer and authenticated admin widgets for one application."""
+    """An application's embedded chats: one public (visitors, no sign-in) and one for signed-in users.
+
+    audience "public" and "customer" are the two embeds, each with its own snippet. "customer" is the sign-in
+    embed: any sign-in method opens it, and a user whose role the app reports as an administrator gets the
+    "admin" row's settings (tools, instructions, actions) in that same embed. The "admin" row has no snippet.
+    """
 
     __tablename__ = "embed_widgets"
     __table_args__ = (UniqueConstraint("app_id", "audience", name="uq_embed_app_audience"),)
@@ -553,6 +558,8 @@ class EmbedLink(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # "admin" when the app's identity endpoint reported an administrator role at sign-in, else "customer".
+    role: Mapped[str] = mapped_column(String(16), nullable=False, default="customer")
     # A keyed hash of the user id the app's identity endpoint returned: the same person across sign-ins, so their
     # saved conversations and memory follow them. Empty when the app does not say who the user is.
     user_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)

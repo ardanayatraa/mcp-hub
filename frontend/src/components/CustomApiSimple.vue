@@ -123,6 +123,7 @@ const tone = (status: number) => (status >= 200 && status < 300 ? "text-ok" : "t
         </div>
 
         <CustomApiResourceAccess v-if="!defaultAudience" :model="model" :resource="resource" :editable="editable" />
+        <label v-if="defaultAudience === 'customer'" class="flex items-center gap-2 text-sm"><input type="checkbox" :checked="resource.audience === 'public'" :disabled="!editable" @change="resource.audience = ($event.target as HTMLInputElement).checked ? 'public' : 'customer'" /> {{ $t("Also for visitors who have not signed in (Public embed, sent without a token)") }}</label>
         <p v-if="resource.endpoints[0].method !== 'GET'" class="text-xs text-subtle">{{ $t("Action parameters become the request body. Review and confirm actions in the admin chat. Send only probes GET requests.") }}</p>
         <input v-model="resource.endpoints[0].description" class="input" :placeholder="$t(`What does it return? e.g. The signed-in user's orders`)" :disabled="!editable" :aria-label="$t('Description')" />
 

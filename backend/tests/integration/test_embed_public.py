@@ -27,7 +27,8 @@ def connect(admin):
     api(admin, "POST", f"/connectors/{cid}/test", expect=200)
     api(admin, "POST", f"/connectors/{cid}/activate", expect=200)
     enable_chat(admin, cid)
-    widget = api(admin, "PUT", f"/connectors/{cid}/embed", {"enabled": True}, expect=200).json()["data"]
+    widget = api(admin, "PUT", f"/connectors/{cid}/embed?audience=public", {"enabled": True}, expect=200).json()["data"]
+    assert widget["audience"] == "public" and widget["snippet"]
     assert widget["ready"]["public_chat"] and widget["ready"]["access_configured"]
     assert not widget["ready"]["user_sign_in"]
     return cid, widget
@@ -68,7 +69,7 @@ def test_public_chat_reads_without_login_or_upstream_credentials(admin, monkeypa
         assert db.scalar(select(EmbedLink)) is None
         connector = db.scalar(select(Connector).where(Connector.id == cid))
         application = db.get(Application, connector.app_id)
-        widget_row = embed.widget_for(db, application)
+        widget_row = embed.widget_for(db, application, "public")
         caller = embed.guest_caller(application, connector, widget_row, {"visitor": "test"})
         assert not caller.can_write and not caller.allows("save_memory")
 
@@ -83,7 +84,7 @@ def test_guest_tokens_are_bound_expire_and_stop_when_access_changes(admin, monke
             assert chat(client, widget, bad).status_code == 401
         with open_session() as db:
             connector = db.get(Connector, cid)
-            row = embed.widget_for(db, db.get(Application, connector.app_id))
+            row = embed.widget_for(db, db.get(Application, connector.app_id), "public")
             assert embed.guest_claims(row, "eg_bad.é", get_settings()) is None
             assert embed.guest_claims(row, token, get_settings())
             original = row.public_id
@@ -94,13 +95,13 @@ def test_guest_tokens_are_bound_expire_and_stop_when_access_changes(admin, monke
             with monkeypatch.context() as patch:
                 patch.setattr(embed, "utcnow", lambda: now + timedelta(seconds=embed.GUEST_SECONDS + 1))
                 assert embed.guest_claims(row, token, get_settings()) is None
-        api(admin, "PUT", f"/connectors/{cid}/embed", {"enabled": False}, expect=200)
+        api(admin, "PUT", f"/connectors/{cid}/embed?audience=public", {"enabled": False}, expect=200)
         assert chat(client, widget, token).status_code == 404
-        api(admin, "PUT", f"/connectors/{cid}/embed", {"enabled": True}, expect=200)
-        # Switching a published API back to per-user tokens invalidates all public sessions.
+        api(admin, "PUT", f"/connectors/{cid}/embed?audience=public", {"enabled": True}, expect=200)
+        # Switching a published API back to per-user tokens closes the public embed and its sessions.
         api(admin, "PUT", f"/connectors/{cid}/custom-api", {**SPEC, "user_auth": {}}, expect=200)
-        assert client.post(f"/api/embed/v1/w/{widget['public_id']}/guest-session").status_code == 401
-        assert chat(client, widget, token).status_code == 401
+        assert client.post(f"/api/embed/v1/w/{widget['public_id']}/guest-session").status_code == 404
+        assert chat(client, widget, token).status_code == 404
 
 
 def test_guest_quotas_survive_new_tokens_and_tool_limits_apply(admin, monkeypatch, model):  # noqa: F811
@@ -109,7 +110,8 @@ def test_guest_quotas_survive_new_tokens_and_tool_limits_apply(admin, monkeypatc
     client = admin["client"]
     with helpers.source(dummyjson):
         cid, widget = connect(admin)
-        api(admin, "PUT", f"/connectors/{cid}/embed", {"allowed_tools": ["catalog__product__daftar_produk"]}, expect=200)
+        api(admin, "PUT", f"/connectors/{cid}/embed?audience=public", {"allowed_tools": ["catalog__product__daftar_produk"]},
+            expect=200)
         monkeypatch.setattr(get_settings(), "chat_rate_limit", 1)
         first, second = guest(client, widget), guest(client, widget)
         assert first != second

@@ -1,4 +1,8 @@
-"""Customer/admin isolation, per-user authorization and confirmed writes through real Hub routes."""
+"""Customer/admin isolation, per-user authorization and confirmed writes through real Hub routes.
+
+An app has two embeds: a public one for visitors and a sign-in one. Whoever signs in is a customer or, when the
+app reports an administrator role, an admin, and chats with the admin settings inside the same sign-in embed.
+"""
 
 import copy
 import json
@@ -34,19 +38,25 @@ SPEC = {
 }
 
 
-def setup(admin, **widget_settings):
+def setup(admin, spec=None, **widget_settings):
     created = api(admin, "POST", "/connectors", {"name": "Shop", "app_key": "shop", "environment": "dev",
                   "base_url": "http://shop.test", "connector_type": "custom_api", "auth_type": "none"}, expect=201).json()["data"]
     cid = created["id"]
-    api(admin, "PUT", f"/connectors/{cid}/custom-api", SPEC, expect=200)
+    api(admin, "PUT", f"/connectors/{cid}/custom-api", spec or SPEC, expect=200)
     api(admin, "POST", f"/connectors/{cid}/test", expect=200)
     api(admin, "POST", f"/connectors/{cid}/activate", expect=200)
     enable_chat(admin, cid)
-    customer = api(admin, "PUT", f"/connectors/{cid}/embed", {"enabled": True, "allowed_origins": ["https://shop.test"]}, expect=200).json()["data"]
-    owner = api(admin, "PUT", f"/connectors/{cid}/embed?audience=admin",
-                {"enabled": True, "allowed_origins": ["https://admin.shop.test"], "allow_actions": True,
-                 "instructions": "Help the owner manage inventory.", **widget_settings}, expect=200).json()["data"]
-    return cid, customer, owner
+    public = api(admin, "PUT", f"/connectors/{cid}/embed?audience=public",
+                 {"enabled": True, "allowed_origins": ["https://shop.test"]}, expect=200).json()["data"]
+    login = api(admin, "PUT", f"/connectors/{cid}/embed",
+                {"enabled": True, "allowed_origins": ["https://admin.shop.test"]}, expect=200).json()["data"]
+    settings = api(admin, "PUT", f"/connectors/{cid}/embed?audience=admin",
+                   {"enabled": True, "allow_actions": True, "instructions": "Help the owner manage inventory.",
+                    **widget_settings}, expect=200).json()["data"]
+    # The admin settings are not an embed of their own.
+    assert settings["snippet"] is None and settings["page_url"] is None
+    assert admin["client"].get(endpoint(settings) + "/config").status_code == 404
+    return cid, public, login
 
 
 @pytest.fixture
@@ -109,6 +119,7 @@ def test_distinct_widgets_and_member_cannot_become_admin(admin, upstream):
     cid, customer, owner = setup(admin)
     client = admin["client"]
     assert customer["public_id"] != owner["public_id"]
+    # This app signs in administrators only: anyone else is refused.
     assert sign_in(client, owner, MEMBER).status_code == 403
     assert sign_in(client, owner, "tok_invalid_0123456789").status_code == 401
     assert client.post(endpoint(owner) + "/guest-session").status_code == 401
@@ -204,7 +215,7 @@ def test_failed_write_is_not_replayed_and_skills_are_separate(admin, upstream, m
     for key in ("admin_help", "customer_help"):
         api(admin, "POST", "/skills", {"connector_id": cid, "key": key, "title": key, "description": "Explain the available data",
                   "instructions": "Explain the available data using the permitted tools.", "arguments": [], "tools": []}, expect=201)
-    api(admin, "PUT", f"/connectors/{cid}/embed", {"allowed_skills": ["customer_help"]}, expect=200)
+    api(admin, "PUT", f"/connectors/{cid}/embed?audience=public", {"allowed_skills": ["customer_help"]}, expect=200)
     session = sign_in(client, owner).json()["data"]["session"]
     config = client.get(endpoint(owner) + "/config", headers={"Authorization": f"Bearer {session}"}).json()["data"]
     assert [skill["key"] for skill in config["skills"]] == ["admin_help"]
@@ -240,8 +251,8 @@ def test_admin_authentication_can_use_an_additional_api_and_preview_stays_read_o
     assert response.status_code == 200
     identity_call = next(request for request in reversed(upstream["calls"]) if request.url.path == "/api/me")
     assert identity_call.url.host == "admin.test"
-    members = api(admin, "GET", f"/connectors/{cid}/embed/users?audience=admin", expect=200).json()["data"]
-    preview = api(admin, "POST", f"/connectors/{cid}/embed/preview?audience=admin", {"link_id": members[0]["id"]}, expect=200).json()["data"]["token"]
+    members = api(admin, "GET", f"/connectors/{cid}/embed/users", expect=200).json()["data"]
+    preview = api(admin, "POST", f"/connectors/{cid}/embed/preview", {"link_id": members[0]["id"]}, expect=200).json()["data"]["token"]
     script[:] = [providers.Step(text="Read only preview.")]
     result = request_turn(client, owner, preview)
     assert result.status_code == 200
@@ -299,3 +310,72 @@ def test_activity_separates_owner_chats_from_member_and_visitor_chats(admin, ups
     assert not {row["trace_id"] for row in owners} & {row["trace_id"] for row in members}
     assert any(row["chat"] is None and row["actor_ref"].startswith("admin:") for row in everyone)
     api(admin, "GET", "/executions?chat=everyone", expect=422)
+
+
+MIXED = {
+    "user_auth": {"me_path": "/api/me", "name_path": "name"},
+    "admin_auth": SPEC["admin_auth"],
+    "sources": SPEC["sources"],
+    "resources": {
+        "products": {**SPEC["resources"]["products"], "audience": "public"},
+        "orders": {"source": "admin_api", "audience": "customer", "fields": {"id": "integer"},
+                   "endpoints": [{"name": "list", "path": "/orders"}]},
+        "management": SPEC["resources"]["management"],
+    },
+}
+
+
+def test_one_sign_in_embed_serves_customers_and_admins(admin, upstream, model):  # noqa: F811
+    script, record = model
+    cid, public, login = setup(admin, MIXED)
+    client = admin["client"]
+
+    # Visitors read only what is published to them, with no credential at all.
+    guest = client.post(endpoint(public) + "/guest-session").json()["data"]["session"]
+    script[:] = [providers.Step(calls=[providers.ToolCall("p", "shop__products__list", {})]), providers.Step(text="Coffee.")]
+    assert request_turn(client, public, guest, message="Products?").status_code == 200
+    assert "shop__products__list" in record["tools"] and "shop__orders__list" not in record["tools"]
+    published = next(request for request in reversed(upstream["calls"]) if request.url.host == "public.test")
+    assert "authorization" not in published.headers
+
+    # A member signs in to the sign-in embed and chats as a customer.
+    member = sign_in(client, login, MEMBER).json()["data"]["session"]
+    config = client.get(endpoint(login) + "/config", headers={"Authorization": f"Bearer {member}"}).json()["data"]
+    assert config["audience"] == "customer" and config["allow_actions"] is False
+    script[:] = [providers.Step(text="Halo.")]
+    request_turn(client, login, member, message="Halo")
+    assert {"shop__orders__list", "shop__products__list"} <= set(record["tools"])
+    assert not any(tool.startswith("shop__management__") for tool in record["tools"])
+    assert "Help the owner manage inventory." not in record["system"]
+
+    # The owner signs in to the same embed and gets the admin settings.
+    owner = sign_in(client, login).json()["data"]["session"]
+    config = client.get(endpoint(login) + "/config", headers={"Authorization": f"Bearer {owner}"}).json()["data"]
+    assert config["audience"] == "admin" and config["allow_actions"] is True
+    action = pending(client, login, owner, script)
+    assert "Help the owner manage inventory." in record["system"]
+    assert decision(client, login, owner, action["id"]).status_code == 200
+    assert len(writes(upstream)) == 1
+    assert decision(client, login, member, action["id"]).status_code == 404
+
+    # Losing the role on the app: the next turn is a customer turn, with no actions.
+    upstream["role"] = "member"
+    script[:] = [providers.Step(text="Halo.")]
+    assert request_turn(client, login, owner, message="Halo").status_code == 200
+    assert not any(tool.startswith("shop__management__") for tool in record["tools"])
+
+    # Admin settings turned off: administrators chat as customers too.
+    upstream["role"] = "owner"
+    api(admin, "PUT", f"/connectors/{cid}/embed?audience=admin", {"enabled": False}, expect=200)
+    config = client.get(endpoint(login) + "/config", headers={"Authorization": f"Bearer {owner}"}).json()["data"]
+    assert config["audience"] == "customer"
+
+    roles = {row["chat"] for row in api(admin, "GET", "/executions?chat=owner", expect=200).json()["data"]}
+    assert roles == {"owner"}
+
+
+def test_public_resources_must_only_read(admin, upstream):
+    cid, _public, _login = setup(admin, MIXED)
+    invalid = copy.deepcopy(MIXED)
+    invalid["resources"]["management"]["audience"] = "public"
+    assert "can only read" in api(admin, "PUT", f"/connectors/{cid}/custom-api", invalid, expect=422).text

@@ -40,9 +40,11 @@ def _tool(db, caller, name):
     return tool
 
 
-def prepare(db: Session, widget: EmbedWidget, signed: embed.SignedIn, caller, name: str,
+def prepare(db: Session, widget: EmbedWidget, profile: EmbedWidget, signed: embed.SignedIn, caller, name: str,
             arguments: dict, settings: Settings) -> dict:
-    if widget.audience != "admin" or not widget.allow_actions or signed.admin_id is not None:
+    """widget is the sign-in embed the user chats in; profile the verified admin settings they chat with."""
+
+    if profile.audience != "admin" or not profile.allow_actions or signed.admin_id is not None:
         raise HubError("PERMISSION_DENIED", "Actions require an authenticated admin assistant", 403)
     if tree_contains_pii(arguments):
         raise HubError("PII_DETECTED", "Input blocked by privacy policy", 422)
@@ -55,7 +57,7 @@ def prepare(db: Session, widget: EmbedWidget, signed: embed.SignedIn, caller, na
     path, _ = render_path(mapping.path_template, arguments)
     now = utcnow()
     action = EmbedAction(id=new_id(), widget_id=widget.id, link_id=signed.link.id,
-                         tool_name=name, tool_hash=tool.content_hash, widget_hash=widget_hash(widget),
+                         tool_name=name, tool_hash=tool.content_hash, widget_hash=widget_hash(profile),
                          arguments_ciphertext=encrypt_secret(settings.secret_encryption_key, json.dumps(arguments)),
                          trace_id=new_trace_id(), status="pending", created_at=now, expires_at=now + timedelta(minutes=10))
     db.add(action)
@@ -67,8 +69,8 @@ def prepare(db: Session, widget: EmbedWidget, signed: embed.SignedIn, caller, na
             "status": "pending", "expires_at": action.expires_at.isoformat()}
 
 
-async def decide(db: Session, widget: EmbedWidget, application, connector, signed: embed.SignedIn,
-                 action_id: str, decision: str, settings: Settings) -> dict:
+async def decide(db: Session, widget: EmbedWidget, profile: EmbedWidget, application, connector,
+                 signed: embed.SignedIn, action_id: str, decision: str, settings: Settings) -> dict:
     if not isinstance(decision, str) or decision not in {"confirm", "cancel"}:
         raise HubError("VALIDATION_FAILED", "Decision must be confirm or cancel", 422)
     action = db.get(EmbedAction, action_id)
@@ -76,11 +78,13 @@ async def decide(db: Session, widget: EmbedWidget, application, connector, signe
         raise HubError("NOT_FOUND", "Action is not available in this session", 404)
     if action.status != "pending" or as_utc(action.expires_at) <= utcnow():
         raise HubError("CONFLICT", "This action is already handled or expired", 409)
-    caller = embed.caller_for(application, connector, signed, widget)
+    caller = embed.caller_for(application, connector, signed, profile)
     if decision == "confirm":
-        await embed.verify_admin(widget, connector, signed.token, settings)
+        if profile.audience != "admin":
+            raise HubError("PERMISSION_DENIED", "Actions require an authenticated admin assistant", 403)
+        await embed.verify_admin(connector, signed.token, settings)
         tool = _tool(db, caller, action.tool_name)
-        if widget_hash(widget) != action.widget_hash or tool.content_hash != action.tool_hash:
+        if widget_hash(profile) != action.widget_hash or tool.content_hash != action.tool_hash:
             raise HubError("CONFLICT", "Assistant or action settings changed; request a new action", 409)
     # The compare-and-set is committed before any remote side effect. Even if a
     # process crashes or a response is lost, this action can never be submitted twice.

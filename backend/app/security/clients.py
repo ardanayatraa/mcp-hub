@@ -41,7 +41,8 @@ class Caller:
     def allows_module(self, module_key: str) -> bool:
         if self.audience and self.connector:
             resource = ((self.connector.custom_spec or {}).get("resources") or {}).get(module_key, {})
-            if resource.get("audience", "both") not in {"both", self.audience}:
+            # Endpoints published to visitors are readable by signed-in users as well.
+            if resource.get("audience", "both") not in {"both", "public", self.audience}:
                 return False
         return self.profile is None or module_key in (self.profile.modules or [])
 

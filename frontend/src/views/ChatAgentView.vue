@@ -98,7 +98,7 @@ async function open() {
       <label><span class="label">{{ $t("Application") }}</span>
         <select v-model="chosen" class="input">
           <option v-for="item in usable" :key="item.public_id" :value="`${item.connector_id}:${item.audience}`">
-            {{ item.app_name }} - {{ $t(item.audience === "admin" ? "Admin" : "Customer") }} - {{ item.environment }}</option>
+            {{ item.app_name }} - {{ $t(item.audience === "public" ? "Public" : "Login") }} - {{ item.environment }}</option>
         </select></label>
 
       <p v-if="widget?.ready.public_chat" class="rounded-lg bg-muted p-3 text-sm">{{ $t("Public API — visitors can chat without login.") }}</p>

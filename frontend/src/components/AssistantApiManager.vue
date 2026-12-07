@@ -7,7 +7,7 @@ import CustomApiUserBar from "@/components/CustomApiUserBar.vue";
 import { hub, type AppDetail } from "@/services/hub";
 import { t, tProblem } from "@/i18n";
 import { useToast } from "@/stores/toast";
-import { assistantProblems, mergeAssistantSpec, type AssistantAudience } from "@/utils/assistantApi";
+import { assistantProblems, mergeAssistantSpec, ownedBy, type AssistantAudience } from "@/utils/assistantApi";
 import { fromSpec, problems, toSpec, type Model } from "@/utils/customApiSpec";
 import { errorMessage } from "@/utils/format";
 
@@ -32,7 +32,7 @@ const dirty = computed(() => snapshot() !== loadedDraft);
 function load(spec: unknown) {
   baseline.value = JSON.parse(JSON.stringify(spec ?? {}));
   const full = fromSpec(spec);
-  const owned = full.resources.filter(resource => resource.audience === props.audience);
+  const owned = full.resources.filter(resource => ownedBy(resource.audience, props.audience));
   Object.assign(model, full, { resources: owned });
   const needsAdminSetup = props.audience === "admin" && !model.adminAuth.enabled;
   const auth = props.audience === "admin" ? model.adminAuth : model.userAuth;

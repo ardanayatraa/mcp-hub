@@ -117,7 +117,9 @@ def widgets(db: Session = Depends(get_db), user: AdminUser = Depends(require_csr
     allowed = allowed_app_ids(db, user)
     rows = []
     query = (select(EmbedWidget, Application, Connector).join(Application, Application.id == EmbedWidget.app_id)
-             .join(Connector, Connector.app_id == Application.id).order_by(Application.name))
+             .join(Connector, Connector.app_id == Application.id)
+             # The admin settings have no page of their own: administrators chat in the sign-in embed.
+             .where(EmbedWidget.audience != "admin").order_by(Application.name))
     for widget, application, connector in db.execute(query):
         if allowed is not None and application.id not in allowed:
             continue

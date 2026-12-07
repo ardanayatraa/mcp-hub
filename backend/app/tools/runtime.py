@@ -154,7 +154,14 @@ async def call_source(source: Source, route: Route, arguments: dict, delegation:
     url = join_url(base_url, path)
     if urlsplit(url).netloc != urlsplit(base_url).netloc:
         raise HubError("SSRF_BLOCKED", "Resolved URL escaped the connector origin", 422)
-    if ((api_source and api_source["auth"] == "user_token") or route.user_token_context
+    published = (source.module.manifest_json or {}).get("audience") == "public"
+    if published and not user_credential.current() and (
+            (api_source and api_source["auth"] == "user_token") or route.user_token_context
+            or (not api_source and user_credential.signs_in_users(source.connector))):
+        # A visitor reading an endpoint published to everyone, of an app that otherwise reads as the signed-in
+        # user: nothing is sent in place of the user's token.
+        credential = {}
+    elif ((api_source and api_source["auth"] == "user_token") or route.user_token_context
             or (not api_source and user_credential.signs_in_users(source.connector))
             or (not api_source and user_credential.current() and (source.connector.custom_spec or {}).get("admin_auth"))):
         # Read as the signed-in user: the app's own permissions decide what comes back.

@@ -83,6 +83,7 @@ const statusTone = (status: number) => (status >= 200 && status < 300 ? "text-ok
       </header>
       <div class="space-y-5 p-4">
         <CustomApiResourceAccess v-if="!defaultAudience" :model="model" :resource="resource" :editable="editable" />
+        <label v-if="defaultAudience === 'customer'" class="flex items-center gap-2 text-sm"><input type="checkbox" :checked="resource.audience === 'public'" :disabled="!editable" @change="resource.audience = ($event.target as HTMLInputElement).checked ? 'public' : 'customer'" /> {{ $t("Also for visitors who have not signed in (Public embed, sent without a token)") }}</label>
         <div class="grid gap-3 sm:grid-cols-3">
           <label><span class="label">{{ $t("Name") }}</span><input v-model="resource.name" class="input" :placeholder="$t('Products')" :disabled="!editable" @input="nameResource(resource)" /></label>
           <label><span class="label">{{ $t("Key") }}</span><input v-model="resource.key" class="input font-mono" placeholder="products" :disabled="!editable" />

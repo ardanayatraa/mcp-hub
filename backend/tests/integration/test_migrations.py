@@ -62,6 +62,58 @@ def test_embed_profiles_migration_keeps_customer_sessions_with_foreign_keys_enab
         engine.dispose()
 
 
+def test_two_embeds_migration_keeps_every_snippet_working(tmp_path, monkeypatch):
+    url = "sqlite+pysqlite:///" + (tmp_path / "two-embeds.db").as_posix()
+    monkeypatch.setattr(get_settings(), "database_url", url)
+    config = Config("alembic.ini")
+    command.upgrade(config, "b2d4f6a8c013")
+    engine = create_engine(url)
+    metadata = MetaData()
+    metadata.reflect(engine)
+    now = utcnow()
+    tables = metadata.tables
+    with engine.begin() as connection:
+        for app_id, spec in (("public", {"public_chat": True, "admin_auth": {"me_path": "/me"}}),
+                             ("signin", {"user_auth": {"host_token": True}})):
+            connection.execute(tables["applications"].insert().values(
+                id=app_id, key=app_id, name=app_id, environment="dev", status="active", created_at=now))
+            connection.execute(tables["connectors"].insert().values(
+                id=f"c-{app_id}", app_id=app_id, connector_type="custom_api", base_url="http://shop.test",
+                manifest_path="", health_path="", auth_type="none", status="active", tls_verify=True,
+                timeout_ms=1000, failure_count=0, custom_spec=spec, created_at=now, updated_at=now))
+            for audience in ("customer", "admin"):
+                connection.execute(tables["embed_widgets"].insert().values(
+                    id=f"{app_id}-{audience}", app_id=app_id, audience=audience,
+                    public_id=f"w_{app_id}_{audience}_snippet", enabled=True, allowed_origins=[],
+                    instructions="Help the owner." if audience == "admin" else "", allow_actions=audience == "admin",
+                    created_at=now, updated_at=now))
+                connection.execute(tables["embed_links"].insert().values(
+                    id=f"{app_id}-{audience}-link", widget_id=f"{app_id}-{audience}", session_hash=(app_id + audience) * 4,
+                    token_ciphertext="encrypted", created_at=now, expires_at=now + timedelta(days=1)))
+    command.upgrade(config, "head")
+    try:
+        with engine.connect() as connection:
+            rows = {row.public_id: row for row in connection.execute(text(
+                "SELECT public_id, app_id, audience, instructions, allow_actions FROM embed_widgets"))}
+            roles = dict(connection.execute(text("SELECT id, role FROM embed_links")).all())
+        # A public API's chat is the public embed; its admin snippet becomes the sign-in embed and its settings move.
+        assert rows["w_public_customer_snippet"].audience == "public"
+        assert rows["w_public_admin_snippet"].audience == "customer" and not rows["w_public_admin_snippet"].allow_actions
+        moved = [row for row in rows.values() if row.app_id == "public" and row.audience == "admin"]
+        assert len(moved) == 1 and moved[0].instructions == "Help the owner." and moved[0].allow_actions
+        # An app with sign-in keeps its embed; the admin widget becomes its admin settings.
+        assert rows["w_signin_customer_snippet"].audience == "customer"
+        assert rows["w_signin_admin_snippet"].audience == "admin"
+        assert roles == {"public-customer-link": "customer", "public-admin-link": "admin",
+                         "signin-customer-link": "customer", "signin-admin-link": "admin"}
+        command.downgrade(config, "b2d4f6a8c013")
+        with engine.connect() as connection:
+            audiences = connection.execute(text("SELECT app_id, audience FROM embed_widgets ORDER BY app_id, audience")).all()
+        assert sorted(audiences) == [("public", "admin"), ("public", "customer"), ("signin", "admin"), ("signin", "customer")]
+    finally:
+        engine.dispose()
+
+
 def test_provider_protocol_upgrade_keeps_existing_keys_and_downgrade_disables_unsupported_protocol(admin, tmp_path, monkeypatch):
     from tests.integration.test_model_providers import add_provider
 

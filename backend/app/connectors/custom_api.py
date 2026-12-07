@@ -335,10 +335,12 @@ def build_manifest(spec: dict, app_key: str) -> tuple[dict, dict]:
         if source is not None and (not isinstance(source, str) or source not in clean_sources):
             raise _fail(f"Resource '{key}' names an unknown source")
         audience = body.get("audience", "both")
-        if not isinstance(audience, str) or audience not in {"customer", "admin", "both"}:
-            raise _fail(f"Resource '{key}' audience must be customer, admin or both")
+        if not isinstance(audience, str) or audience not in {"public", "customer", "admin", "both"}:
+            raise _fail(f"Resource '{key}' audience must be public, customer, admin or both")
         reads = [route for route in routes if route["method"] == "GET"]
         writes = [route for route in routes if route["method"] != "GET"]
+        if audience == "public" and writes:
+            raise _fail(f"Resource '{key}' is public, so it can only read (GET)")
         if writes and source and clean_sources[source]["auth"] != "user_token":
             raise _fail(f"Resource '{key}' action source must use user_token authentication")
         names = [route["tool_key"] for route in routes]

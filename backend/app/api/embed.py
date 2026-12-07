@@ -76,15 +76,17 @@ def config(public_id: str, request: Request):
         signed = None if public else embed.resolve_session(db, widget, _bearer(request), settings)
         guest = embed.guest_claims(widget, _bearer(request), settings) if public else None
         chat = chat_settings.setting(db, application.id)
+        # Administrators get the admin settings inside this same embed; the role is checked again on every turn.
+        profile = embed.stored_profile(db, widget, application, connector, signed.link) if signed else widget
         caller = (embed.guest_caller(application, connector, widget, guest) if guest
-                  else embed.caller_for(application, connector, signed, widget) if signed else None)
+                  else embed.caller_for(application, connector, signed, profile) if signed else None)
         body = {
             "app": application.name, "title": widget.title or application.name, "accent": widget.accent,
             "position": widget.position, "available": bool(chat.enabled and connector.status == "active"),
             "welcome_message": chat.welcome_message, "suggestions": list(chat.suggestions or []),
             "skills": engine.public_config(db, caller)["skills"] if caller else [],
             "sign_in": embed.sign_in_form(connector, widget),
-            "audience": widget.audience, "allow_actions": widget.audience == "admin" and widget.allow_actions,
+            "audience": profile.audience, "allow_actions": bool(caller and caller.can_write),
             "access_mode": "public" if public else "form" if embed.sign_in_form(connector, widget) else "token",
             "user": {"name": None, "preview": False, "guest": True} if guest
                     else {"name": signed.name, "preview": signed.admin_id is not None} if signed else None,
@@ -190,9 +192,8 @@ async def turn(public_id: str, request: Request):
             signed = embed.resolve_session(db, widget, _bearer(request), settings)
             if signed is None:
                 raise HubError("SIGN_IN_REQUIRED", f"Sign in to {application.name} to chat", 401)
-            if widget.audience == "admin":
-                await embed.verify_admin(widget, connector, signed.token, settings)
-            caller = embed.caller_for(application, connector, signed, widget)
+            profile = await embed.profile_for(db, widget, application, connector, signed, settings)
+            caller = embed.caller_for(application, connector, signed, profile)
             subject = f"embed:{signed.link.id}"
         request_body = {key: body.get(key) for key in ("message", "history", "locale", "skill", "skill_arguments") if key in body} \
             if isinstance(body, dict) else body
@@ -204,8 +205,8 @@ async def turn(public_id: str, request: Request):
             request_body["history"] = embed_history.messages(settings, saved)
         prepared = await engine.Turn(db, caller, engine.parse_request(request_body), None, settings,
                                      user_token=signed.token if signed else None, subject=subject,
-                                     extra_instructions=widget.instructions,
-                                     pending_action=(lambda name, arguments: embed_actions.prepare(db, widget, signed, caller, name, arguments, settings))
+                                     extra_instructions=(profile if signed else widget).instructions,
+                                     pending_action=(lambda name, arguments: embed_actions.prepare(db, widget, profile, signed, caller, name, arguments, settings))
                                      if signed and caller.can_write else None).prepare()
         if signed is not None:
             # The app refused the stored token: it is dead for everyone, so an admin preview ends it too and the
@@ -291,10 +292,11 @@ async def decide_action(public_id: str, action_id: str, request: Request):
     try:
         widget, application, connector = embed.public_widget(db, public_id)
         signed = embed.resolve_session(db, widget, _bearer(request), settings)
-        if signed is None or widget.audience != "admin":
-            raise HubError("SIGN_IN_REQUIRED", "Sign in to the admin assistant to review this action", 401)
+        if signed is None:
+            raise HubError("SIGN_IN_REQUIRED", "Sign in as an administrator to review this action", 401)
         hit(f"embed-action:{signed.link.id}", 30, 60)
-        result = await embed_actions.decide(db, widget, application, connector, signed, action_id,
+        profile = await embed.profile_for(db, widget, application, connector, signed, settings)
+        result = await embed_actions.decide(db, widget, profile, application, connector, signed, action_id,
                                             body.get("decision") if isinstance(body, dict) else None, settings)
         return ok(result)
     finally:

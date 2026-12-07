@@ -13,7 +13,6 @@ from app.persistence.models import (
     Connector,
     ConnectorHealthCheck,
     EmbedLink,
-    EmbedWidget,
     ModuleDefinition,
     ModuleSetting,
     ServiceIdentity,
@@ -27,12 +26,10 @@ TOOL_ACTIONS = {"tool.execute", "tool.switch_on", "tool.switch_off"}
 CHAT_FILTERS = {"owner", "member"}
 
 
-def _embed_actor_refs(audience: str):
-    """actor_ref values of signed-in users of one widget audience (``embed:<link id>``)."""
+def _embed_actor_refs(role: str):
+    """actor_ref values of signed-in embed users of one role (``embed:<link id>``)."""
 
-    return (select(literal("embed:", String) + EmbedLink.id)
-            .join(EmbedWidget, EmbedWidget.id == EmbedLink.widget_id)
-            .where(EmbedWidget.audience == audience))
+    return select(literal("embed:", String) + EmbedLink.id).where(EmbedLink.role == role)
 
 
 def chat_filter(value: str):
@@ -45,10 +42,9 @@ def chat_filter(value: str):
 
 def _chat_roles(db: Session, rows: list[AuditEvent]) -> dict[str, str]:
     link_ids = {row.actor_ref.removeprefix("embed:") for row in rows if row.actor_ref.startswith("embed:")}
-    audiences = dict(db.execute(select(EmbedLink.id, EmbedWidget.audience)
-                                .join(EmbedWidget, EmbedWidget.id == EmbedLink.widget_id)
-                                .where(EmbedLink.id.in_(link_ids))).all()) if link_ids else {}
-    return {f"embed:{link_id}": "owner" if audience == "admin" else "member" for link_id, audience in audiences.items()}
+    roles = dict(db.execute(select(EmbedLink.id, EmbedLink.role).where(EmbedLink.id.in_(link_ids))).all()) \
+        if link_ids else {}
+    return {f"embed:{link_id}": "owner" if role == "admin" else "member" for link_id, role in roles.items()}
 
 
 def event_view(event: AuditEvent, cards: dict | None = None, chat: str | None = None) -> dict:

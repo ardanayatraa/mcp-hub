@@ -81,3 +81,21 @@ test("customer actions and incomplete admin identity are rejected by guided setu
   assert.match(assistantProblems(model, "customer").join(" "), /read-only \(GET\)/);
   assert.match(assistantProblems(model, "admin").join(" "), /admin identity endpoint/);
 });
+
+test("customer endpoints open to visitors stay public, and the admin page leaves them alone", () => {
+  const before = base(), latest = base();
+  before.resources.customer_products.audience = "public";
+  latest.resources.customer_products.audience = "public";
+  const draft = { public_chat: true, sources: before.sources,
+                  resources: { customer_products: before.resources.customer_products,
+                               customer_orders: { fields: { id: "integer" }, endpoints: [{ name: "list", path: "/my-orders" }] } } };
+  const result = mergeAssistantSpec(before, draft, latest, "customer");
+  assert.equal(result.resources.customer_products.audience, "public");
+  assert.equal(result.resources.customer_orders.audience, "customer");
+  const admin = mergeAssistantSpec(before, { admin_auth: before.admin_auth, resources: {} }, latest, "admin");
+  assert.equal(admin.resources.customer_products.audience, "public");
+  assert.equal(admin.resources.admin_orders, undefined);
+  // Visitors reading open endpoints is a way in too, without public chat or a sign-in.
+  const model = { publicChat: false, userAuth: { enabled: false }, adminAuth: { enabled: true }, resources: [{ audience: "public", endpoints: [{ method: "GET" }] }] };
+  assert.deepEqual(assistantProblems(model, "customer"), []);
+});

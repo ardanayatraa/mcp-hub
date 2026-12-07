@@ -6,7 +6,8 @@ import CodeBlock from "@/components/CodeBlock.vue";
 import CustomApiPanel from "@/components/CustomApiPanel.vue";
 import AssistantApiManager from "@/components/AssistantApiManager.vue";
 import ToggleSwitch from "@/components/ToggleSwitch.vue";
-import { hub, type AppDetail, type EmbedUser, type EmbedWidget, type ToolSwitchRow } from "@/services/hub";
+import { hub, type AppDetail, type EmbedAudience, type EmbedUser, type EmbedWidget, type ToolSwitchRow } from "@/services/hub";
+import type { AssistantAudience } from "@/utils/assistantApi";
 import { t } from "@/i18n";
 import { useToast } from "@/stores/toast";
 import { dateTime, errorMessage, timeAgo } from "@/utils/format";
@@ -16,12 +17,24 @@ const props = defineProps<{ app: AppDetail; editable: boolean }>();
 const emit = defineEmits<{ (event: "saved"): void }>();
 const toast = useToast();
 const route = useRoute();
-const assistantTabs = [
-  { key: "customer", label: "Customer Service" },
-  { key: "admin", label: "Admin Assistant" },
+// Two embeds per app: one for visitors, one for everyone who signs in. Administrators sign in to the same Login
+// embed and get the admin settings when the app reports their role.
+const embedTabs = [
+  { key: "public", label: "Public" },
+  { key: "login", label: "Login" },
+] as const;
+const profileTabs = [
+  { key: "customer", label: "Customers" },
+  { key: "admin", label: "Admins" },
 ] as const;
 
-const audience = ref<"customer" | "admin">(route.query.audience === "admin" ? "admin" : "customer");
+const initial = route.query.audience;
+const audience = ref<EmbedAudience>(initial === "public" || initial === "admin" ? initial : "customer");
+const tab = computed(() => (audience.value === "public" ? "public" : "login"));
+const isAdmin = computed(() => audience.value === "admin");
+// Endpoints for visitors are managed with the customer ones (marked "Everyone").
+const managerAudience = computed<AssistantAudience>(() => (audience.value === "admin" ? "admin" : "customer"));
+const chooseTab = (key: "public" | "login") => { audience.value = key === "public" ? "public" : "customer"; };
 watch(audience, () => { confirming.value = ""; void load(); });
 const widget = ref<EmbedWidget | null>(null);
 const users = ref<EmbedUser[]>([]);
@@ -54,14 +67,17 @@ async function load() {
   error.value = "";
   try {
     const [value, tools, definitions] = await Promise.all([hub.embed(props.app.id, target), hub.toolSwitches(props.app.id), hub.tools()]);
-    const members = props.editable ? await hub.embedUsers(props.app.id, target) : [];
+    // Everyone signs in to the Login embed, administrators too.
+    const members = props.editable && target !== "public" ? await hub.embedUsers(props.app.id, "customer") : [];
     if (target !== audience.value) return;
     fill(value);
     const moduleFor = new Map(definitions.filter(tool => tool.connector_id === props.app.id).map(tool => [tool.id, tool.module_key]));
     const resources = new Map(fromSpec(props.app.custom_spec).resources.map(resource => [resource.key, resource.audience || "both"]));
+    const publicApi = (props.app.custom_spec as { public_chat?: boolean } | null)?.public_chat === true;
+    const readable = target === "public" ? (publicApi ? ["both", "customer", "public"] : ["public"]) : ["both", "public", target];
     toolRows.value = tools.tools.filter(row => {
       const audience = row.tool_id ? resources.get(moduleFor.get(row.tool_id) || "") || "both" : "both";
-      return (target === "admin" || !row.write) && row.kind !== "memory" && (audience === "both" || audience === target);
+      return (target === "admin" || !row.write) && row.kind !== "memory" && readable.includes(audience);
     });
     users.value = members;
   } catch (exc) {
@@ -87,15 +103,19 @@ const toolsChanged = computed(() => {
 const steps = computed(() => {
   const value = widget.value;
   if (!value) return [];
+  const access = {
+    public: value.ready.access_configured ? "Visitors can chat without signing in."
+      : "Make the API public, or mark the endpoints visitors may read as \"Everyone\" in the endpoint list.",
+    customer: "Set up a sign-in in the endpoint list: API login, the token your page already has, or admin identity.",
+    admin: "Configure admin identity verification in Endpoints.",
+  }[audience.value];
   return [
     { done: appTools.value.length > 0, text: "Register at least one endpoint (below, or in the Endpoints tab).", action: "endpoints" },
-    { done: !!(value.ready.access_configured ?? value.ready.user_sign_in), text: value.ready.public_chat
-      ? "Public API: visitors can chat without signing in."
-      : audience.value === "admin" ? "Configure admin identity verification in Endpoints." : "Choose Public API, API login, or an existing user token in the endpoint list.", action: "endpoints" },
+    { done: !!(value.ready.access_configured ?? value.ready.user_sign_in), text: access, action: "endpoints" },
     { done: value.ready.app_active, text: "Test the connection and activate the app (buttons at the top).", action: "" },
     { done: value.ready.chat_enabled, text: "Turn the chat on in the Chat tab (its model, instructions and welcome message are used here too).", action: "" },
-    { done: value.allowed_origins.length > 0, text: "List the websites that may show it.", action: "" },
-    { done: value.enabled, text: "Switch the embedded chat on and save.", action: "" },
+    ...(isAdmin.value ? [] : [{ done: value.allowed_origins.length > 0, text: "List the websites that may show it.", action: "" }]),
+    { done: value.enabled, text: isAdmin.value ? "Switch the admin settings on and save." : "Switch the embedded chat on and save.", action: "" },
   ];
 });
 const allDone = computed(() => steps.value.every((step) => step.done));
@@ -143,7 +163,7 @@ function toggle(name: string, on: boolean) {
 
 function focusApi() {
   if (props.app.connector_type !== "custom_api") { editingEndpoints.value = true; return; }
-  document.getElementById(`assistant-api-${audience.value}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById(`assistant-api-${managerAudience.value}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 async function endpointsSaved() {
@@ -170,21 +190,32 @@ async function act(key: string, task: () => Promise<unknown>, message: string) {
   }
 }
 const rotate = () => act("rotate", () => hub.rotateEmbed(props.app.id, audience.value), "New id: update the snippet on your sites");
-const revokeUser = (linkId: string) => act(`user:${linkId}`, () => hub.revokeEmbedUser(props.app.id, linkId, audience.value), "Signed out");
-const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audience.value), "Everyone was signed out");
+const revokeUser = (linkId: string) => act(`user:${linkId}`, () => hub.revokeEmbedUser(props.app.id, linkId, "customer"), "Signed out");
+const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, "customer"), "Everyone was signed out");
 </script>
 
 <template>
   <div class="space-y-6">
-    <nav class="segmented" role="tablist" :aria-label="$t('Embed assistant')">
-      <button v-for="tab in assistantTabs" :id="`embed-assistant-${tab.key}`" :key="tab.key" type="button"
-              role="tab" class="segmented-item" :aria-selected="audience === tab.key"
-              :aria-controls="`embed-assistant-panel-${tab.key}`" :disabled="!!pending || loading || apiBusy"
-              @click="audience = tab.key">{{ $t(tab.label) }}</button>
+    <nav class="segmented" role="tablist" :aria-label="$t('Embed')">
+      <button v-for="item in embedTabs" :id="`embed-tab-${item.key}`" :key="item.key" type="button"
+              role="tab" class="segmented-item" :aria-selected="tab === item.key"
+              :aria-controls="`embed-panel-${item.key}`" :disabled="!!pending || loading || apiBusy"
+              @click="chooseTab(item.key)">{{ $t(item.label) }}</button>
     </nav>
-    <div :id="`embed-assistant-panel-${audience}`" role="tabpanel" :aria-labelledby="`embed-assistant-${audience}`"
+    <div :id="`embed-panel-${tab}`" role="tabpanel" :aria-labelledby="`embed-tab-${tab}`"
          :aria-busy="loading" class="space-y-6">
-    <KeepAlive><AssistantApiManager v-if="app.connector_type === 'custom_api'" :key="audience" :app="app" :editable="editable" :audience="audience" @saved="endpointsSaved" @advanced="editingEndpoints = true" @busy="apiBusy = $event" /></KeepAlive>
+    <p class="text-sm text-subtle">{{ tab === "public"
+      ? $t("For visitors who have not signed in. Paste its snippet on public pages.")
+      : $t("One chat for everyone who signs in, however they sign in. {name} says who is an administrator; they get the Admins settings in this same chat.", { name: app.name }) }}</p>
+    <div v-if="tab === 'login'" class="flex flex-wrap items-center gap-3">
+      <span class="text-sm font-medium">{{ $t("Settings for") }}</span>
+      <nav class="segmented" role="tablist" :aria-label="$t('Settings for')">
+        <button v-for="item in profileTabs" :key="item.key" type="button" role="tab" class="segmented-item"
+                :aria-selected="audience === item.key" :disabled="!!pending || loading || apiBusy"
+                @click="audience = item.key">{{ $t(item.label) }}</button>
+      </nav>
+    </div>
+    <KeepAlive><AssistantApiManager v-if="app.connector_type === 'custom_api'" :key="managerAudience" :app="app" :editable="editable" :audience="managerAudience" @saved="endpointsSaved" @advanced="editingEndpoints = true" @busy="apiBusy = $event" /></KeepAlive>
     <div class="card card-pad flex flex-wrap items-start justify-between gap-4">
       <div>
         <h2 class="section-title">{{ $t("AI model for this Embed") }}</h2>
@@ -214,12 +245,12 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audi
         <form class="card card-pad space-y-4" @submit.prevent="save">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 class="section-title">{{ $t("Embedded chat") }}</h2>
-              <p v-if="audience === 'admin'" class="text-sm text-subtle">{{ $t("Only verified owners and admins may sign in. Actions require explicit confirmation and can be switched off below.") }}</p>
-              <p v-else-if="widget?.ready.public_chat" class="text-sm text-subtle">{{ $t("Public API: visitors can chat immediately without login. The assistant reads the public endpoints you selected and never changes data.") }}</p>
+              <h2 class="section-title">{{ $t(isAdmin ? "Settings for administrators" : "Embedded chat") }}</h2>
+              <p v-if="isAdmin" class="text-sm text-subtle">{{ $t("Administrators sign in to the Login embed like everyone else. When {name} reports an allowed admin role, they chat with these settings. Actions require explicit confirmation and can be switched off below.", { name: app.name }) }}</p>
+              <p v-else-if="audience === 'public'" class="text-sm text-subtle">{{ $t("Visitors chat right away without signing in. The assistant reads only endpoints open to everyone and never changes data.") }}</p>
               <p v-else class="text-sm text-subtle">{{ $t("A chat button other websites can show. Users sign in with their {name} account and the assistant reads only what {name} lets them see. It never changes data.", { name: app.name }) }}</p>
             </div>
-            <RouterLink v-if="widget?.enabled" :to="{ path: '/chat-agent', query: { app: app.id, audience } }" class="btn-secondary btn-sm">
+            <RouterLink v-if="widget?.enabled" :to="{ path: '/chat-agent', query: { app: app.id, audience: isAdmin ? 'customer' : audience } }" class="btn-secondary btn-sm">
               <AppIcon name="chat" :size="14" /> {{ $t("Try in Chat Agent") }}</RouterLink>
           </div>
 
@@ -227,22 +258,25 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audi
             {{ $t("It can be switched on once the first steps of the setup above are done.") }}</p>
 
           <fieldset :disabled="!editable || !!pending || loading" class="grid gap-4 sm:grid-cols-2">
-            <label class="flex items-center gap-3 sm:col-span-2"><ToggleSwitch v-model="form.enabled" label="Embedded chat on" />
-              {{ $t("Embedded chat on") }}</label>
+            <label class="flex items-center gap-3 sm:col-span-2"><ToggleSwitch v-model="form.enabled" :label="isAdmin ? 'Admin settings on' : 'Embedded chat on'" />
+              {{ $t(isAdmin ? "Admin settings on" : "Embedded chat on") }}</label>
+            <p v-if="isAdmin && !form.enabled" class="hint sm:col-span-2">{{ $t("While off, administrators chat with the Customers settings.") }}</p>
             <label class="sm:col-span-2"><span class="label">{{ $t("Instructions for this assistant") }}</span><textarea v-model="form.instructions" class="input" rows="4" maxlength="4000" /></label>
             <label v-if="audience === 'admin'" class="flex items-center gap-3 sm:col-span-2"><ToggleSwitch v-model="form.allow_actions" label="Enable confirmed data actions" /> {{ $t("Enable confirmed data actions") }} (POST, PUT, PATCH, DELETE)</label>
-            <label><span class="label">{{ $t("Title") }}</span><input v-model="form.title" class="input" maxlength="80" /></label>
-            <label class="sm:col-span-2"><span class="label">{{ $t("Websites that may show it") }}</span>
+            <label v-if="!isAdmin"><span class="label">{{ $t("Title") }}</span><input v-model="form.title" class="input" maxlength="80" /></label>
+            <label v-if="!isAdmin" class="sm:col-span-2"><span class="label">{{ $t("Websites that may show it") }}</span>
               <textarea v-model="form.origins" class="input font-mono text-xs" rows="3" placeholder="https://www.example.com" />
               <span class="hint">{{ $t("One per line, scheme and host only. Browsers refuse to show the chat on any other site.") }}</span></label>
             <details class="sm:col-span-2 rounded-lg border border-line p-3">
-              <summary class="cursor-pointer text-sm font-medium">{{ $t("Skills, appearance and session (advanced)") }}</summary>
+              <summary class="cursor-pointer text-sm font-medium">{{ $t(isAdmin ? "Skills (advanced)" : "Skills, appearance and session (advanced)") }}</summary>
               <div class="mt-4 grid gap-4 sm:grid-cols-2">
                 <label class="flex items-center gap-2 sm:col-span-2"><input v-model="form.allSkills" type="checkbox" /> {{ $t("Use every available skill") }}</label>
                 <label v-if="!form.allSkills" class="sm:col-span-2"><span class="label">{{ $t("Allowed skills (one key per line)") }}</span><textarea v-model="form.skills" class="input font-mono" rows="3" placeholder="data_overview" /><span class="hint">{{ $t("An empty list turns skills off for this assistant.") }}</span></label>
+                <template v-if="!isAdmin">
                 <label><span class="label">{{ $t("Colour") }}</span><span class="flex gap-2"><input v-model="form.accent" type="color" class="h-10 w-12 rounded border border-line" :aria-label="$t('Colour picker')" /><input v-model="form.accent" class="input font-mono" maxlength="7" /></span></label>
                 <label><span class="label">{{ $t("Button position") }}</span><select v-model="form.position" class="input"><option value="right">{{ $t("Right") }}</option><option value="left">{{ $t("Left") }}</option></select></label>
-                <label v-if="!widget?.ready.public_chat"><span class="label">{{ $t("Session length (days)") }}</span><input v-model.number="form.session_days" class="input" type="number" min="1" max="90" /></label>
+                <label v-if="audience !== 'public'"><span class="label">{{ $t("Session length (days)") }}</span><input v-model.number="form.session_days" class="input" type="number" min="1" max="90" /></label>
+                </template>
               </div>
             </details>
           </fieldset>
@@ -294,7 +328,7 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audi
           </div>
         </details>
 
-        <div v-if="widget" class="card card-pad space-y-3">
+        <div v-if="widget?.snippet" class="card card-pad space-y-3">
           <h2 class="section-title">{{ $t("Add it to a website") }}</h2>
           <p class="text-sm text-subtle">{{ $t("Paste this before") }} <code class="code">&lt;/body&gt;</code> {{ $t("on a site listed above. Nothing else is needed on that site.") }}</p>
           <CodeBlock :code="widget.snippet" max-height="8rem" />
@@ -307,7 +341,7 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audi
         </div>
       </div>
 
-      <aside v-if="editable && !widget?.ready.public_chat" class="card card-pad space-y-3 self-start">
+      <aside v-if="editable && audience !== 'public'" class="card card-pad space-y-3 self-start">
         <div class="flex items-center justify-between gap-2">
           <h2 class="section-title">{{ $t("Signed-in users") }}</h2>
           <span class="badge-neutral">{{ users.length }}</span>
@@ -316,7 +350,8 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, audi
         <ul v-if="users.length" class="divide-y divide-line text-sm">
           <li v-for="user in users" :key="user.id" class="flex items-center justify-between gap-2 py-2">
             <div class="min-w-0">
-              <p class="truncate font-medium">{{ user.name || $t("Unnamed user") }}</p>
+              <p class="flex items-center gap-2 truncate font-medium">{{ user.name || $t("Unnamed user") }}
+                <span v-if="user.role === 'admin'" class="badge-neutral">{{ $t("Admin") }}</span></p>
               <p class="text-xs text-subtle" :title="dateTime(user.expires_at)">
                 {{ user.last_used_at ? $t("Used {time}", { time: timeAgo(user.last_used_at) }) : $t("Signed in {time}", { time: timeAgo(user.created_at) }) }}</p>
             </div>
