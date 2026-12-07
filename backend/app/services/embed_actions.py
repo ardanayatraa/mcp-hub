@@ -54,7 +54,9 @@ def prepare(db: Session, widget: EmbedWidget, profile: EmbedWidget, signed: embe
     mapping = db.get(RestToolMapping, tool.mapping_id)
     if mapping is None:
         raise HubError("CONFLICT", "The action mapping is no longer available", 409)
-    path, _ = render_path(mapping.path_template, arguments)
+    # Path values say which record changes; the rest is what the user is asked to approve.
+    _path, changes = render_path(mapping.path_template, arguments)
+    target = {key: value for key, value in arguments.items() if key not in changes}
     now = utcnow()
     action = EmbedAction(id=new_id(), widget_id=widget.id, link_id=signed.link.id,
                          tool_name=name, tool_hash=tool.content_hash, widget_hash=widget_hash(profile),
@@ -64,9 +66,9 @@ def prepare(db: Session, widget: EmbedWidget, profile: EmbedWidget, signed: embe
     record_audit(db, action="embed.action.prepare", actor_ref=caller.actor_ref, app_key=caller.application.key,
                  environment=caller.application.environment, tool_key=tool.tool_key, trace_id=action.trace_id, result="success")
     db.commit()
+    # The card shows the change in plain words: never the request line or raw body.
     return {"id": action.id, "title": catalog.tool_title(tool), "operation": tool.template,
-            "method": mapping.method, "path": path, "arguments": arguments,
-            "status": "pending", "expires_at": action.expires_at.isoformat()}
+            "target": target, "changes": changes, "status": "pending", "expires_at": action.expires_at.isoformat()}
 
 
 async def decide(db: Session, widget: EmbedWidget, profile: EmbedWidget, application, connector,

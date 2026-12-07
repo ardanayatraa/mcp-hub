@@ -130,6 +130,28 @@ def _shown(payload) -> dict | None:
     return shown
 
 
+NAME_KEYS = ("name", "title", "label", "nama", "judul", "product_name", "display_name")
+
+
+def _rows(payload) -> list[dict]:
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if isinstance(data, dict):
+        data = data.get("rows") if isinstance(data.get("rows"), list) else [data]
+    return [row for row in data if isinstance(row, dict)] if isinstance(data, list) else []
+
+
+def _record_name(target: dict, rows: list[dict]) -> str | None:
+    """The name of the record an action changes, from what this turn already read (never from the model)."""
+
+    for key, value in target.items():
+        for row in rows:
+            if key in row and str(row[key]) == str(value):
+                name = next((row[field] for field in NAME_KEYS if isinstance(row.get(field), str) and row[field].strip()), None)
+                if name:
+                    return name.strip()[:120]
+    return None
+
+
 def _trim(tools: list[Tool]) -> list[Tool]:
     if len(tools) <= MAX_TOOLS:
         return tools
@@ -438,6 +460,7 @@ class Turn:
         exports: list[dict] = []
         files: list[dict] = []
         notices: list[dict] = []
+        seen: list[dict] = []
         steps = 0
 
         async def on_text(delta: str) -> None:
@@ -485,6 +508,9 @@ class Turn:
                     elif name in writes and self.pending_action is not None:
                         try:
                             action = self.pending_action(name, call.arguments)
+                            subject = _record_name(action.get("target") or {}, seen)
+                            if subject:
+                                action["subject"] = subject
                             await emit("action", action)
                             payload = {"success": True, "data": {"action_id": action["id"], "status": "pending"},
                                        "meta": {"pending_action": True, "sent": False}}
@@ -494,6 +520,8 @@ class Turn:
                         outcome = await dispatch.execute(self.db, name, call.arguments, caller_for=lambda _db: self.caller,
                                                          delegation=self.delegation_header, trace=self.trace)
                         payload, failure = outcome.payload, outcome.error
+                        if failure is None and name not in writes and len(seen) < 1000:
+                            seen.extend(_rows(payload)[:1000 - len(seen)])
                         if failure is not None and failure.code == "UPSTREAM_UNAUTHORIZED":
                             self.unauthorized = True
                     status = "error" if failure else "done"

@@ -167,7 +167,11 @@ def test_actions_send_once_only_after_confirmation(admin, upstream, model, tool,
     client = admin["client"]
     session = sign_in(client, owner).json()["data"]["session"]
     action = pending(client, owner, session, script, tool, arguments)
-    assert action["method"] == method and writes(upstream) == []
+    # The card reads as a plain change: the record it touches and the new values, never the request line.
+    assert "method" not in action and "path" not in action and "arguments" not in action and writes(upstream) == []
+    assert action["operation"] == ("update" if tool == "replace" else tool)
+    assert action["target"] == ({"id": 1} if "id" in arguments else {})
+    assert action["changes"] == {key: value for key, value in arguments.items() if key != "id"}
     with open_session() as db:
         stored = db.get(EmbedAction, action["id"])
         assert stored.status == "pending" and json.dumps(arguments) not in stored.arguments_ciphertext
@@ -379,3 +383,16 @@ def test_public_resources_must_only_read(admin, upstream):
     invalid = copy.deepcopy(MIXED)
     invalid["resources"]["management"]["audience"] = "public"
     assert "can only read" in api(admin, "PUT", f"/connectors/{cid}/custom-api", invalid, expect=422).text
+
+
+def test_action_card_names_the_record_read_in_the_same_turn(admin, upstream, model):  # noqa: F811
+    script, _record = model
+    _cid, _customer, owner = setup(admin)
+    client = admin["client"]
+    session = sign_in(client, owner).json()["data"]["session"]
+    script[:] = [providers.Step(calls=[providers.ToolCall("r", "shop__products__list", {})]),
+                 providers.Step(calls=[providers.ToolCall("w", "shop__management__update", {"id": 1, "status": "active"})]),
+                 providers.Step(text="Review the card.")]
+    response = request_turn(client, owner, session)
+    action = next(data for event, data in events(response) if event == "action")
+    assert action["subject"] == "Coffee" and action["changes"] == {"status": "active"}

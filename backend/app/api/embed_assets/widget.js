@@ -13,7 +13,7 @@
       failed: "Something went wrong. Try again.", reading: "Reading", read: "Read", failedRead: "Could not read", preview: "Admin preview as %s · read-only",
       signedAs: "Signed in as %s", expired: "Your session ended. Sign in again.", offline: "Can't reach the chat. Check your connection.",
       hostOnly: "Open this chat from a page where you are signed in.", reconnecting: "Reconnecting…", publicChat: "Public chat", opening: "Opening chat…",
-      publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm action", cancel: "Cancel", pending: "Review this action before sending it to the application.", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared", download: "Download", view: "View", fileExpires: "Link works for 24 hours", previewLoading: "Opening the report…", previewGone: "This report has expired. Ask the assistant to make it again.", previewFailed: "The report could not be opened. Try downloading it.", previewUnsupported: "This device cannot show a PDF here. Download it to open it.", fileGone: "Expired · ask for the report again", closePreview: "Close preview", history: "Conversations", newChat: "New chat", continueLast: "Continue: %s", noHistory: "No saved conversations yet.", remove: "Delete", back: "Back to chat", kept: "Conversations are kept for 30 days.",
+      publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm", cancel: "Cancel", pending: "Nothing changes until you confirm.", actUpdate: "Confirm this change", actCreate: "Confirm adding this", actDelete: "Delete this?", deleteNow: "Delete", actDeleteHint: "Once confirmed, it is deleted for good.", actRecord: "Record", actGone: "This request has expired or was already used. Ask the assistant again.", actDenied: "The app refused this change. Your account may not be allowed to make it.", actInvalid: "The app did not accept these values. Check them and ask the assistant again.", actMissing: "The item to change could not be found.", yes: "Yes", no: "No", empty: "(empty)", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared", download: "Download", view: "View", fileExpires: "Link works for 24 hours", previewLoading: "Opening the report…", previewGone: "This report has expired. Ask the assistant to make it again.", previewFailed: "The report could not be opened. Try downloading it.", previewUnsupported: "This device cannot show a PDF here. Download it to open it.", fileGone: "Expired · ask for the report again", closePreview: "Close preview", history: "Conversations", newChat: "New chat", continueLast: "Continue: %s", noHistory: "No saved conversations yet.", remove: "Delete", back: "Back to chat", kept: "Conversations are kept for 30 days.",
       thinking: "Understanding your question…", fetching: "Getting %s…", preparing: "Preparing %s…",
       reporting: "Putting the numbers together…", makingPdf: "Making your PDF report…", remembering: "Checking what I remember…",
       checking: "Checking a few things…", composing: "Writing the answer…", almost: "almost there" },
@@ -22,7 +22,7 @@
       failed: "Terjadi kesalahan. Coba lagi.", reading: "Membaca", read: "Dibaca:", failedRead: "Gagal membaca", preview: "Pratinjau admin sebagai %s · hanya baca",
       signedAs: "Masuk sebagai %s", expired: "Sesi kamu berakhir. Silakan masuk lagi.", offline: "Chat tidak bisa dihubungi. Periksa koneksimu.",
       hostOnly: "Buka chat ini dari halaman tempat kamu sudah login.", reconnecting: "Menyambungkan ulang…", publicChat: "Chat publik", opening: "Membuka chat…",
-      publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi aksi", cancel: "Batalkan", pending: "Periksa aksi ini sebelum dikirim ke aplikasi.", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan", download: "Unduh", view: "Lihat", fileExpires: "Link berlaku 24 jam", previewLoading: "Membuka laporan…", previewGone: "Laporan ini sudah kedaluwarsa. Minta asisten membuatnya lagi.", previewFailed: "Laporan tidak bisa dibuka. Coba unduh saja.", previewUnsupported: "Perangkat ini tidak bisa menampilkan PDF di sini. Unduh untuk membukanya.", fileGone: "Kedaluwarsa · minta laporannya lagi", closePreview: "Tutup pratinjau", history: "Riwayat percakapan", newChat: "Percakapan baru", continueLast: "Lanjutkan: %s", noHistory: "Belum ada percakapan tersimpan.", remove: "Hapus", back: "Kembali ke chat", kept: "Percakapan disimpan selama 30 hari.",
+      publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi", cancel: "Batalkan", pending: "Belum ada yang berubah sampai kamu menekan Konfirmasi.", actUpdate: "Konfirmasi perubahan", actCreate: "Konfirmasi penambahan", actDelete: "Hapus data ini?", deleteNow: "Hapus", actDeleteHint: "Setelah dikonfirmasi, data ini dihapus dan tidak bisa dikembalikan.", actRecord: "Data", actGone: "Permintaan ini sudah kedaluwarsa atau sudah dipakai. Minta asisten menyiapkannya lagi.", actDenied: "Aplikasi menolak perubahan ini. Mungkin akunmu tidak diizinkan melakukannya.", actInvalid: "Aplikasi tidak menerima nilai ini. Periksa lagi lalu minta asisten mengulang.", actMissing: "Data yang mau diubah tidak ditemukan.", yes: "Ya", no: "Tidak", empty: "(kosong)", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan", download: "Unduh", view: "Lihat", fileExpires: "Link berlaku 24 jam", previewLoading: "Membuka laporan…", previewGone: "Laporan ini sudah kedaluwarsa. Minta asisten membuatnya lagi.", previewFailed: "Laporan tidak bisa dibuka. Coba unduh saja.", previewUnsupported: "Perangkat ini tidak bisa menampilkan PDF di sini. Unduh untuk membukanya.", fileGone: "Kedaluwarsa · minta laporannya lagi", closePreview: "Tutup pratinjau", history: "Riwayat percakapan", newChat: "Percakapan baru", continueLast: "Lanjutkan: %s", noHistory: "Belum ada percakapan tersimpan.", remove: "Hapus", back: "Kembali ke chat", kept: "Percakapan disimpan selama 30 hari.",
       thinking: "Sedang memahami pertanyaanmu…", fetching: "Mengambil data %s…", preparing: "Menyiapkan %s…",
       reporting: "Menghitung datanya…", makingPdf: "Membuat laporan PDF…", remembering: "Mengecek catatan…",
       checking: "Sedang mengecek…", composing: "Menyusun jawaban…", almost: "sebentar lagi ya" }
@@ -474,44 +474,102 @@
     main.appendChild(form); scroll();
   }
 
+  // Field names the app uses, in words people read. Unknown names are spelled out from the key.
+  var FIELD_WORDS = {
+    id: { name: "Nama", title: "Judul", description: "Deskripsi", price: "Harga", discount_price: "Harga diskon", sale_price: "Harga promo",
+      stock: "Stok", quantity: "Jumlah", qty: "Jumlah", status: "Status", active: "Tampil di toko", is_active: "Tampil di toko",
+      featured: "Unggulan", is_featured: "Unggulan", material: "Bahan", category: "Kategori", note: "Catatan", notes: "Catatan",
+      weight: "Berat", size: "Ukuran", color: "Warna", sku: "SKU", total: "Total", amount: "Jumlah", date: "Tanggal",
+      due_date: "Jatuh tempo", address: "Alamat", phone: "Telepon", email: "Email", type: "Jenis", priority: "Prioritas" },
+    en: { is_active: "Active", is_featured: "Featured", qty: "Quantity", discount_price: "Discount price" }
+  };
+  var MONEY_FIELD = /(^|_)(price|harga|amount|total|cost|fee|biaya|subtotal|nominal)(_|$)/;
+  function fieldLabel(key) {
+    var words = FIELD_WORDS[lang === "id" ? "id" : "en"];
+    if (words[key]) return words[key];
+    var text = String(key).replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim();
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+  function fieldValue(key, value) {
+    if (value === null || value === "" || value === undefined) return T.empty;
+    if (typeof value === "boolean") return value ? T.yes : T.no;
+    if (typeof value === "number") {
+      var number = value.toLocaleString(lang === "id" ? "id-ID" : "en-US");
+      return MONEY_FIELD.test(String(key).toLowerCase()) && lang === "id" ? "Rp" + number : number;
+    }
+    if (typeof value === "object") return Array.isArray(value) ? value.map(function (item) { return typeof item === "object" ? JSON.stringify(item) : String(item); }).join(", ") : JSON.stringify(value);
+    return String(value);
+  }
+  function actionError(code, message) {
+    if (code === "CONFLICT") return T.actGone;
+    if (code === "PERMISSION_DENIED" || code === "UPSTREAM_UNAUTHORIZED") return T.actDenied;
+    if (code === "VALIDATION_FAILED" || code === "SCHEMA_MISMATCH") return T.actInvalid;
+    if (code === "NOT_FOUND") return T.actMissing;
+    return code === "RATE_LIMITED" ? (message || T.failed) : T.failed;
+  }
+  // Errors worth another try: nothing was sent, or the app was briefly out of reach.
+  var RETRYABLE = { RATE_LIMITED: 1, UPSTREAM_TIMEOUT: 1, UPSTREAM_UNAVAILABLE: 1, UPSTREAM_ERROR: 1, INTERNAL: 1 };
+
+  // A change the assistant prepared: what changes, in plain words, with Confirm and Cancel. The request itself
+  // (address, raw body) is never shown.
   function actionCard(action) {
-    var card = el("div", "card");
-    card.appendChild(el("h4", null, action.title));
-    card.appendChild(el("p", "muted", T.pending));
-    card.appendChild(el("code", null, action.method + " " + action.path));
-    card.appendChild(el("pre", null, JSON.stringify(action.arguments, null, 2)));
-    var note = el("p", "muted"); card.appendChild(note);
-    var confirm = el("button", "primary", T.confirm); confirm.type = "button";
-    var cancel = el("button", "chip", T.cancel); cancel.type = "button";
+    var removing = action.operation === "delete";
+    var card = el("div", "act" + (removing ? " danger" : ""));
+    var head = el("div", "act-head");
+    head.appendChild(el("strong", null, removing ? T.actDelete : action.operation === "create" ? T.actCreate : T.actUpdate));
+    var target = action.target && typeof action.target === "object" ? action.target : {};
+    var keys = Object.keys(target);
+    var subject = action.subject ? String(action.subject)
+      : keys.length ? T.actRecord + " " + keys.map(function (key) { return "#" + fieldValue(key, target[key]); }).join(" ") : "";
+    if (subject) head.appendChild(el("span", "act-subject", subject));
+    card.appendChild(head);
+    var changes = action.changes && typeof action.changes === "object" ? action.changes : {};
+    var names = Object.keys(changes);
+    if (names.length) {
+      var list = el("dl", "act-fields");
+      names.forEach(function (key) {
+        list.appendChild(el("dt", null, fieldLabel(key)));
+        list.appendChild(el("dd", null, fieldValue(key, changes[key])));
+      });
+      card.appendChild(list);
+    }
+    var note = el("p", "act-note", removing ? T.actDeleteHint : T.pending); card.appendChild(note);
+    var buttons = el("div", "act-buttons");
+    var confirm = el("button", removing ? "primary bad" : "primary", removing ? T.deleteNow : T.confirm); confirm.type = "button";
+    var cancel = el("button", "secondary", T.cancel); cancel.type = "button";
+    buttons.appendChild(cancel); buttons.appendChild(confirm); card.appendChild(buttons);
+    var heading = (removing ? T.actDelete : action.operation === "create" ? T.actCreate : T.actUpdate) + (subject ? " · " + subject : "");
     function decide(decision) {
       if (busy) return;
       busy = true; send.disabled = true; confirm.disabled = true; cancel.disabled = true;
-      note.textContent = ""; note.className = "muted";
+      note.className = "act-note";
       var handled = false;
       fetch(api + "/actions/" + encodeURIComponent(action.id), { method: "POST", headers: headers(true), body: JSON.stringify({ decision: decision }) })
         .then(function (response) { return response.json(); })
         .then(function (body) {
           if (!body.success) {
             var code = body.error && body.error.code;
-            // Already handled, expired or gone: the server will never accept this card again.
-            handled = code === "CONFLICT" || code === "NOT_FOUND";
-            throw new Error((body.error && body.error.message) || T.failed);
+            // The server uses an action once: unless nothing was sent, this card can't be used again.
+            handled = !RETRYABLE[code];
+            throw new Error(actionError(code, body.error && body.error.message));
           }
           handled = true;
-          note.textContent = body.data.status === "cancelled" ? T.cancelled : T.completed;
-          history.push({ role: "assistant", text: note.textContent + ": " + action.title });
+          var done = body.data.status === "cancelled";
+          note.textContent = done ? T.cancelled : T.completed;
+          note.className = "act-note " + (done ? "muted" : "ok");
+          card.classList.add("closed");
+          history.push({ role: "assistant", text: note.textContent + ": " + heading });
         })
         .catch(function (error) {
-          note.textContent = error.message || T.failed; note.className = "error";
-          // A network or verification failure before the action was used: allow another try. The
-          // server consumes an action atomically, so a retry can never send the write twice.
-          if (!handled) { confirm.disabled = false; cancel.disabled = false; }
+          note.textContent = (error && error.message) || T.failed; note.className = "act-note error";
+          if (handled) card.classList.add("closed");
+          else { confirm.disabled = false; cancel.disabled = false; }
         })
         .then(function () { busy = false; send.disabled = false; scroll(); });
     }
     confirm.addEventListener("click", function () { decide("confirm"); });
     cancel.addEventListener("click", function () { decide("cancel"); });
-    card.appendChild(confirm); card.appendChild(cancel); main.appendChild(card); scroll();
+    main.appendChild(card); scroll();
   }
 
   // A file the assistant made (a PDF report). Only the Hub's own download path is linked, on this page's origin.
