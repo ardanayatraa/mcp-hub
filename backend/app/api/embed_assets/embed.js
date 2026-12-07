@@ -39,19 +39,30 @@
     root.innerHTML =
       "<style>" +
       ".b{position:fixed;bottom:20px;" + side + ":20px;width:56px;height:56px;border-radius:50%;border:0;cursor:pointer;" +
-      "background:" + accent + ";color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.25);display:flex;align-items:center;" +
-      "justify-content:center;z-index:2147483646;transition:transform .15s}.b:hover{transform:scale(1.06)}" +
-      ".b:focus-visible{outline:3px solid #fff;outline-offset:2px}" +
-      ".p{position:fixed;bottom:88px;" + side + ":20px;width:380px;height:600px;max-height:calc(100vh - 110px);" +
-      "border-radius:16px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.28);z-index:2147483647;display:none;background:#fff}" +
-      ".p.o{display:block}.p iframe{width:100%;height:100%;border:0}" +
-      "@media (max-width:480px){.p{left:0;right:0;bottom:0;width:100%;height:100%;max-height:none;border-radius:0}" +
+      "background:" + accent + ";color:#fff;box-shadow:0 8px 24px rgba(15,23,42,.22),0 2px 6px rgba(15,23,42,.12);" +
+      "display:flex;align-items:center;justify-content:center;z-index:2147483646;transition:transform .2s ease}" +
+      ".b:hover{transform:scale(1.06)}.b:active{transform:scale(.96)}" +
+      ".b:focus-visible{outline:3px solid " + accent + ";outline-offset:3px}" +
+      ".b svg{position:absolute;transition:opacity .2s ease,transform .2s ease}" +
+      ".b .x{opacity:0;transform:rotate(-90deg) scale(.6)}.b.on .c{opacity:0;transform:rotate(90deg) scale(.6)}" +
+      ".b.on .x{opacity:1;transform:none}" +
+      ".p{position:fixed;bottom:90px;" + side + ":20px;width:384px;height:620px;max-height:calc(100vh - 112px);" +
+      "border-radius:20px;overflow:hidden;background:#fff;z-index:2147483647;border:1px solid rgba(15,23,42,.08);" +
+      "box-shadow:0 24px 60px rgba(15,23,42,.22),0 4px 14px rgba(15,23,42,.1);visibility:hidden;opacity:0;" +
+      "transform:translateY(12px) scale(.98);transform-origin:bottom " + side + ";" +
+      "transition:opacity .2s ease,transform .2s ease,visibility 0s linear .2s}" +
+      ".p.o{visibility:visible;opacity:1;transform:none;transition:opacity .2s ease,transform .2s ease}" +
+      ".p iframe{width:100%;height:100%;border:0;display:block}" +
+      "@media (prefers-reduced-motion:reduce){.p,.b,.b svg{transition:none}}" +
+      "@media (max-width:480px){.p{left:0;right:0;bottom:0;width:100%;height:100%;max-height:none;border-radius:0;border:0}" +
       ".b.h{display:none}}</style>" +
       "<div class='p' role='dialog' aria-label='Chat'></div>" +
       "<button class='b' type='button' aria-label='" + openLabel + "' aria-expanded='false'>" +
-      "<svg width='26' height='26' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' " +
+      "<svg class='c' width='26' height='26' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' " +
       "stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 " +
-      "0 0 1 2-2h14a2 2 0 0 1 2 2z'/></svg></button>";
+      "0 0 1 2-2h14a2 2 0 0 1 2 2z'/></svg>" +
+      "<svg class='x' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.2' " +
+      "stroke-linecap='round' aria-hidden='true'><path d='M6 6l12 12M18 6 6 18'/></svg></button>";
     var panel = root.querySelector(".p");
     var button = root.querySelector(".b");
     function toggle(open) {
@@ -67,6 +78,7 @@
       }
       panel.classList.toggle("o", open);
       button.classList.toggle("h", open);
+      button.classList.toggle("on", open);
       button.setAttribute("aria-expanded", open ? "true" : "false");
       button.setAttribute("aria-label", open ? closeLabel : openLabel);
     }

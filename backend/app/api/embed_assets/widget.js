@@ -13,13 +13,19 @@
       failed: "Something went wrong. Try again.", reading: "Reading", read: "Read", failedRead: "Could not read", preview: "Admin preview as %s · read-only",
       signedAs: "Signed in as %s", expired: "Your session ended. Sign in again.", offline: "Can't reach the chat. Check your connection.",
       hostOnly: "Open this chat from a page where you are signed in.", reconnecting: "Reconnecting…", publicChat: "Public chat", opening: "Opening chat…",
-      publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm action", cancel: "Cancel", pending: "Review this action before sending it to the application.", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared", download: "Download", fileExpires: "Link works for 24 hours", history: "Conversations", newChat: "New chat", continueLast: "Continue: %s", noHistory: "No saved conversations yet.", remove: "Delete", back: "Back to chat", kept: "Conversations are kept for 30 days." },
+      publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm action", cancel: "Cancel", pending: "Review this action before sending it to the application.", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared", download: "Download", fileExpires: "Link works for 24 hours", history: "Conversations", newChat: "New chat", continueLast: "Continue: %s", noHistory: "No saved conversations yet.", remove: "Delete", back: "Back to chat", kept: "Conversations are kept for 30 days.",
+      thinking: "Understanding your question…", fetching: "Getting %s…", preparing: "Preparing %s…",
+      reporting: "Putting the numbers together…", makingPdf: "Making your PDF report…", remembering: "Checking what I remember…",
+      checking: "Checking a few things…", composing: "Writing the answer…", almost: "almost there" },
     id: { signIn: "Masuk", signInTo: "Masuk ke %s", signInHint: "Gunakan akun %s kamu. Hanya kamu yang bisa melihat datamu.",
       signOut: "Keluar", working: "Sedang masuk…", type: "Ketik pesan…", unavailable: "Chat ini sedang tidak tersedia.",
       failed: "Terjadi kesalahan. Coba lagi.", reading: "Membaca", read: "Dibaca:", failedRead: "Gagal membaca", preview: "Pratinjau admin sebagai %s · hanya baca",
       signedAs: "Masuk sebagai %s", expired: "Sesi kamu berakhir. Silakan masuk lagi.", offline: "Chat tidak bisa dihubungi. Periksa koneksimu.",
       hostOnly: "Buka chat ini dari halaman tempat kamu sudah login.", reconnecting: "Menyambungkan ulang…", publicChat: "Chat publik", opening: "Membuka chat…",
-      publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi aksi", cancel: "Batalkan", pending: "Periksa aksi ini sebelum dikirim ke aplikasi.", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan", download: "Unduh", fileExpires: "Link berlaku 24 jam", history: "Riwayat percakapan", newChat: "Percakapan baru", continueLast: "Lanjutkan: %s", noHistory: "Belum ada percakapan tersimpan.", remove: "Hapus", back: "Kembali ke chat", kept: "Percakapan disimpan selama 30 hari." }
+      publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi aksi", cancel: "Batalkan", pending: "Periksa aksi ini sebelum dikirim ke aplikasi.", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan", download: "Unduh", fileExpires: "Link berlaku 24 jam", history: "Riwayat percakapan", newChat: "Percakapan baru", continueLast: "Lanjutkan: %s", noHistory: "Belum ada percakapan tersimpan.", remove: "Hapus", back: "Kembali ke chat", kept: "Percakapan disimpan selama 30 hari.",
+      thinking: "Sedang memahami pertanyaanmu…", fetching: "Mengambil data %s…", preparing: "Menyiapkan %s…",
+      reporting: "Menghitung datanya…", makingPdf: "Membuat laporan PDF…", remembering: "Mengecek catatan…",
+      checking: "Sedang mengecek…", composing: "Menyusun jawaban…", almost: "sebentar lagi ya" }
   }[lang];
   var MODEL_CODES = ["MODEL_ERROR", "MODEL_BUSY", "CHAT_NOT_CONFIGURED", "INTERNAL"];
   function t(key, value) { return T[key].replace("%s", value == null ? "" : value); }
@@ -534,9 +540,33 @@
     main.appendChild(bubble("user", displayText));
     var tools = el("div", "tools");
     var answer = el("div", "msg bot");
-    answer.innerHTML = "<span class='dots' aria-label='…'><i></i><i></i><i></i></span>";
+    // Until the first words arrive, the bubble says what the assistant is doing, so nobody waits in silence.
+    var status = el("span", "status");
+    status.setAttribute("role", "status");
+    status.innerHTML = "<span class='dots' aria-hidden='true'><i></i><i></i><i></i></span>";
+    var statusText = el("span", "status-text");
+    status.appendChild(statusText);
+    answer.appendChild(status);
     main.appendChild(tools);
     main.appendChild(answer);
+    var stage = T.thinking, slow = false, running = {};
+    function showStatus() {
+      if (full) return;
+      var text = stage + (slow ? " · " + T.almost : "");
+      if (statusText.textContent === text) return;
+      statusText.textContent = text;
+      statusText.classList.remove("swap"); void statusText.offsetWidth; statusText.classList.add("swap");
+    }
+    function stageFor(payload) {
+      var name = String(payload.name || "");
+      if (name.indexOf("__") >= 0) return t(payload.write ? "preparing" : "fetching", payload.title || name.split("__").pop().replace(/_/g, " "));
+      if (name === "create_pdf_report") return T.makingPdf;
+      if (name === "run_report") return T.reporting;
+      if (/memory/.test(name)) return T.remembering;
+      return T.checking;
+    }
+    var slowTimer = setTimeout(function () { slow = true; showStatus(); }, 12000);
+    showStatus();
     scroll();
     var full = "";
     var expired = false;
@@ -578,6 +608,10 @@
             answer.innerHTML = render(full);
           } else if (event === "tool") {
             if (payload.error && payload.error.code === "UPSTREAM_UNAUTHORIZED") expired = true;
+            if (payload.status === "running") running[payload.id] = stageFor(payload); else delete running[payload.id];
+            var busyWith = Object.keys(running);
+            stage = busyWith.length ? running[busyWith[busyWith.length - 1]] : T.composing;
+            showStatus();
             // Only the app's own data is worth showing; the Hub's built-in helper tools stay out of sight.
             if (String(payload.name || "").indexOf("__") < 0) return;
             var chip = chipsById[payload.id];
@@ -633,7 +667,7 @@
         answer.remove();
         main.appendChild(el("div", "msg err", (exc && exc.message) || T.failed));
       })
-      .then(function () { busy = false; send.disabled = false; scroll(); });
+      .then(function () { clearTimeout(slowTimer); busy = false; send.disabled = false; scroll(); });
   }
 
   load();

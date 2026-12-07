@@ -2,13 +2,14 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
-import CodeBlock from "@/components/CodeBlock.vue";
+import CopyButton from "@/components/CopyButton.vue";
+import EmbedPreview from "@/components/EmbedPreview.vue";
 import CustomApiPanel from "@/components/CustomApiPanel.vue";
 import AssistantApiManager from "@/components/AssistantApiManager.vue";
 import ToggleSwitch from "@/components/ToggleSwitch.vue";
 import { hub, type AppDetail, type EmbedAudience, type EmbedUser, type EmbedWidget, type ToolSwitchRow } from "@/services/hub";
 import type { AssistantAudience } from "@/utils/assistantApi";
-import { t } from "@/i18n";
+import { locale, t } from "@/i18n";
 import { useToast } from "@/stores/toast";
 import { dateTime, errorMessage, timeAgo } from "@/utils/format";
 import { fromSpec } from "@/utils/customApiSpec";
@@ -19,22 +20,18 @@ const toast = useToast();
 const route = useRoute();
 // Two embeds per app: one for visitors, one for everyone who signs in. Administrators sign in to the same Login
 // embed and get the admin settings when the app reports their role.
-const embedTabs = [
-  { key: "public", label: "Public" },
-  { key: "login", label: "Login" },
+const sections = [
+  { key: "public", icon: "globe", label: "Public", hint: "Visitors, no sign-in" },
+  { key: "customer", icon: "lock", label: "Login", hint: "Everyone who signs in" },
+  { key: "admin", icon: "shield", label: "Admin settings", hint: "Inside the Login chat", indent: true },
 ] as const;
-const profileTabs = [
-  { key: "customer", label: "Customers" },
-  { key: "admin", label: "Admins" },
-] as const;
+const swatches = ["#2563eb", "#7c3aed", "#db2777", "#ea580c", "#16a34a", "#0f172a"];
 
 const initial = route.query.audience;
 const audience = ref<EmbedAudience>(initial === "public" || initial === "admin" ? initial : "customer");
-const tab = computed(() => (audience.value === "public" ? "public" : "login"));
 const isAdmin = computed(() => audience.value === "admin");
 // Endpoints for visitors are managed with the customer ones (marked "Everyone").
 const managerAudience = computed<AssistantAudience>(() => (audience.value === "admin" ? "admin" : "customer"));
-const chooseTab = (key: "public" | "login") => { audience.value = key === "public" ? "public" : "customer"; };
 watch(audience, () => { confirming.value = ""; void load(); });
 const widget = ref<EmbedWidget | null>(null);
 const users = ref<EmbedUser[]>([]);
@@ -51,6 +48,8 @@ const toolMode = ref<"all" | "some">("all");
 const picked = ref<string[]>([]);
 const editingEndpoints = ref(false);
 const apiBusy = ref(false);
+// The welcome message and starting prompts are set once for the app, in Chat; the preview shows them.
+const chat = ref<{ welcome: string; suggestions: string[] }>({ welcome: "", suggestions: [] });
 
 function fill(value: EmbedWidget) {
   widget.value = value;
@@ -68,8 +67,12 @@ async function load() {
   try {
     const [value, tools, definitions] = await Promise.all([hub.embed(props.app.id, target), hub.toolSwitches(props.app.id), hub.tools()]);
     // Everyone signs in to the Login embed, administrators too.
-    const members = props.editable && target !== "public" ? await hub.embedUsers(props.app.id, "customer") : [];
+    const [members, chatSettings] = await Promise.all([
+      props.editable && target !== "public" ? hub.embedUsers(props.app.id, "customer") : Promise.resolve([] as EmbedUser[]),
+      hub.chat(props.app.id).catch(() => null),
+    ]);
     if (target !== audience.value) return;
+    chat.value = { welcome: chatSettings?.welcome_message || "", suggestions: chatSettings?.suggestions || [] };
     fill(value);
     const moduleFor = new Map(definitions.filter(tool => tool.connector_id === props.app.id).map(tool => [tool.id, tool.module_key]));
     const resources = new Map(fromSpec(props.app.custom_spec).resources.map(resource => [resource.key, resource.audience || "both"]));
@@ -139,6 +142,53 @@ async function save() {
   }
 }
 
+// The on switch takes effect at once; the other settings wait for Save.
+async function switchOn(on: boolean) {
+  if (loading.value || !widget.value) return;
+  pending.value = "enabled";
+  try {
+    const saved = await hub.updateEmbed(props.app.id, { enabled: on }, audience.value);
+    widget.value = saved;
+    form.value.enabled = saved.enabled;
+    toast.ok(on ? (isAdmin.value ? "Admin settings on" : "Embedded chat on") : (isAdmin.value ? "Admin settings off" : "Embedded chat off"));
+  } catch (exc) {
+    form.value.enabled = !on;
+    toast.error(errorMessage(exc));
+  } finally {
+    pending.value = "";
+  }
+}
+
+const dirty = computed(() => {
+  const value = widget.value;
+  if (!value) return false;
+  const { enabled: _enabled, ...now } = form.value;
+  const saved = { title: value.title, accent: value.accent, position: value.position, session_days: value.session_days,
+                  origins: value.allowed_origins.join("\n"), instructions: value.instructions, allow_actions: value.allow_actions,
+                  skills: (value.allowed_skills ?? []).join("\n"), allSkills: value.allowed_skills === null };
+  return JSON.stringify(now) !== JSON.stringify(saved);
+});
+
+// What the live preview shows, in the dashboard's language.
+const preview = computed(() => {
+  const id = locale.value === "id";
+  const subtitle = audience.value === "public" ? (id ? "Chat publik" : "Public chat")
+    : isAdmin.value ? (id ? "Masuk sebagai Admin" : "Signed in as Admin") : (id ? "Masuk sebagai Andi" : "Signed in as Andi");
+  return {
+    subtitle,
+    welcome: chat.value.welcome || (id ? "Halo! Ada yang bisa aku bantu?" : "Hi! How can I help?"),
+    placeholder: id ? "Ketik pesan…" : "Type a message…",
+    sample: isAdmin.value
+      ? { question: id ? "Stok apa yang hampir habis?" : "Which items are low on stock?", step: id ? "Dibaca: Produk" : "Read: Products",
+          answer: id ? "Ada 2 produk yang stoknya tinggal sedikit: Kaos Hitam (3) dan Hoodie Abu (2). Mau aku tambah stoknya?" : "Two items are running low: Black Tee (3) and Grey Hoodie (2). Want me to restock them?" }
+      : audience.value === "public"
+        ? { question: id ? "Ada kaos warna apa saja?" : "What colours do the tees come in?", step: id ? "Dibaca: Produk" : "Read: Products",
+            answer: id ? "Kaos kami tersedia dalam hitam, putih, dan navy, mulai dari Rp89.000." : "Our tees come in black, white and navy, from $9." }
+        : { question: id ? "Pesanan saya sudah sampai mana?" : "Where is my order?", step: id ? "Dibaca: Pesanan" : "Read: Orders",
+            answer: id ? "Pesanan INV-1024 sedang dikirim dan diperkirakan tiba besok." : "Order INV-1024 is on its way and should arrive tomorrow." },
+  };
+});
+
 async function saveTools() {
   if (loading.value) return;
   if (toolMode.value === "some" && !picked.value.some((name) => known.value.has(name))) {
@@ -195,96 +245,174 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, "cus
 </script>
 
 <template>
-  <div class="space-y-6">
-    <nav class="segmented" role="tablist" :aria-label="$t('Embed')">
-      <button v-for="item in embedTabs" :id="`embed-tab-${item.key}`" :key="item.key" type="button"
-              role="tab" class="segmented-item" :aria-selected="tab === item.key"
-              :aria-controls="`embed-panel-${item.key}`" :disabled="!!pending || loading || apiBusy"
-              @click="chooseTab(item.key)">{{ $t(item.label) }}</button>
-    </nav>
-    <div :id="`embed-panel-${tab}`" role="tabpanel" :aria-labelledby="`embed-tab-${tab}`"
-         :aria-busy="loading" class="space-y-6">
-    <p class="text-sm text-subtle">{{ tab === "public"
-      ? $t("For visitors who have not signed in. Paste its snippet on public pages.")
-      : $t("One chat for everyone who signs in, however they sign in. {name} says who is an administrator; they get the Admins settings in this same chat.", { name: app.name }) }}</p>
-    <div v-if="tab === 'login'" class="flex flex-wrap items-center gap-3">
-      <span class="text-sm font-medium">{{ $t("Settings for") }}</span>
-      <nav class="segmented" role="tablist" :aria-label="$t('Settings for')">
-        <button v-for="item in profileTabs" :key="item.key" type="button" role="tab" class="segmented-item"
-                :aria-selected="audience === item.key" :disabled="!!pending || loading || apiBusy"
-                @click="audience = item.key">{{ $t(item.label) }}</button>
-      </nav>
+  <div class="space-y-6" :aria-busy="loading">
+    <div v-if="widget && !allDone" class="card card-pad space-y-3">
+      <h2 class="section-title">{{ $t("Setup") }}</h2>
+      <ol class="space-y-2 text-sm">
+        <li v-for="(step, index) in steps" :key="index" class="flex items-start gap-2">
+          <span class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs"
+                :class="step.done ? 'bg-ok-soft text-ok' : 'bg-muted text-subtle'">
+            <AppIcon v-if="step.done" name="check" :size="12" /><template v-else>{{ index + 1 }}</template></span>
+          <span :class="step.done ? 'text-subtle line-through' : ''">{{ $t(step.text) }}</span>
+          <button v-if="!step.done && step.action === 'endpoints' && editable" type="button" class="btn-ghost btn-sm ml-auto"
+                  @click="focusApi">{{ $t("Open API settings") }}</button>
+        </li>
+      </ol>
     </div>
-    <KeepAlive><AssistantApiManager v-if="app.connector_type === 'custom_api'" :key="managerAudience" :app="app" :editable="editable" :audience="managerAudience" @saved="endpointsSaved" @advanced="editingEndpoints = true" @busy="apiBusy = $event" /></KeepAlive>
-    <div class="card card-pad flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h2 class="section-title">{{ $t("AI model for this Embed") }}</h2>
-        <p class="mt-1 max-w-xl text-sm text-subtle">{{ $t("Choose your provider and model in Chat. You can use a custom OpenAI-compatible or Anthropic-compatible server.") }}</p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <RouterLink :to="{ path: `/apps/${app.id}`, query: { tab: 'chat' } }" class="btn-secondary">{{ $t("Choose model") }}</RouterLink>
-        <RouterLink to="/providers" class="btn-secondary">{{ $t("Manage AI providers") }}</RouterLink>
-      </div>
-    </div>
-    <section class="grid gap-6 lg:grid-cols-3">
-      <div class="space-y-6 lg:col-span-2">
-        <div v-if="widget && !allDone" class="card card-pad space-y-3">
-          <h2 class="section-title">{{ $t("Setup") }}</h2>
-          <ol class="space-y-2 text-sm">
-            <li v-for="(step, index) in steps" :key="index" class="flex items-start gap-2">
-              <span class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs"
-                    :class="step.done ? 'bg-ok-soft text-ok' : 'bg-muted text-subtle'">
-                <AppIcon v-if="step.done" name="check" :size="12" /><template v-else>{{ index + 1 }}</template></span>
-              <span :class="step.done ? 'text-subtle line-through' : ''">{{ $t(step.text) }}</span>
-              <button v-if="!step.done && step.action === 'endpoints' && editable" type="button" class="btn-ghost btn-sm ml-auto"
-                      @click="focusApi">{{ $t("Open API settings") }}</button>
-            </li>
-          </ol>
+
+    <!-- Share: which embed on the left, its script and a live preview in the middle, its settings on the right. -->
+    <section class="card overflow-hidden">
+      <header class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+        <div>
+          <h2 class="text-base font-semibold tracking-tight">{{ $t("Share your chat") }}</h2>
+          <p class="text-sm text-subtle">{{ $t("Two embeds: Public for visitors, Login for everyone who signs in. {name} says who is an administrator.", { name: app.name }) }}</p>
+        </div>
+        <RouterLink v-if="widget?.enabled" :to="{ path: '/chat-agent', query: { app: app.id, audience: isAdmin ? 'customer' : audience } }" class="btn-secondary btn-sm">
+          <AppIcon name="chat" :size="14" /> {{ $t("Try in Chat Agent") }}</RouterLink>
+      </header>
+
+      <div class="grid xl:grid-cols-[13rem_minmax(0,1fr)_22rem]">
+        <nav class="border-b border-line p-3 xl:border-b-0 xl:border-r" :aria-label="$t('Embed')">
+          <div class="flex gap-1 overflow-x-auto xl:sticky xl:top-20 xl:flex-col">
+          <button v-for="item in sections" :key="item.key" type="button" :aria-current="audience === item.key ? 'page' : undefined"
+                  :disabled="!!pending || loading || apiBusy"
+                  class="flex shrink-0 items-start gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition"
+                  :class="[audience === item.key ? 'bg-muted font-medium text-ink' : 'text-subtle hover:bg-muted/60 hover:text-ink', 'indent' in item ? 'xl:ml-4' : '']"
+                  @click="audience = item.key">
+            <AppIcon :name="item.icon" :size="16" class="mt-0.5 shrink-0" />
+            <span class="min-w-0"><span class="block">{{ $t(item.label) }}</span>
+              <span class="hidden text-xs font-normal text-subtle xl:block">{{ $t(item.hint) }}</span></span>
+          </button>
+          </div>
+        </nav>
+
+        <div class="flex min-w-0 flex-col border-b border-line xl:border-b-0 xl:border-r">
+          <div class="space-y-4 border-b border-line p-5">
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <p class="text-sm font-medium">{{ $t(isAdmin ? "Admin settings on" : audience === "public" ? "Publicly available" : "Embedded chat on") }}</p>
+                <p class="text-xs text-subtle">{{ isAdmin
+                  ? $t("Administrators sign in to the Login chat like everyone else. While this is off, they chat with the customer settings.")
+                  : audience === "public" ? $t("Anyone on the websites you list can chat without signing in. It only reads data open to everyone.")
+                  : $t("Users sign in with their {name} account and the assistant reads only what {name} lets them see.", { name: app.name }) }}</p>
+              </div>
+              <ToggleSwitch v-model="form.enabled" :disabled="!editable || !!pending || loading || (!form.enabled && blocking)"
+                            :label="isAdmin ? 'Admin settings on' : 'Embedded chat on'" @update:model-value="switchOn" />
+            </div>
+            <p v-if="blocking && !form.enabled" class="rounded-lg border border-warn/40 bg-warn-soft px-3 py-2 text-xs">
+              {{ $t("It can be switched on once the first steps of the setup above are done.") }}</p>
+            <div v-if="widget?.snippet">
+              <p class="mb-1.5 text-sm font-medium">{{ $t("Chat bubble script") }}</p>
+              <div class="flex items-center gap-2 rounded-lg border border-line bg-muted/40 py-1.5 pl-3 pr-1.5">
+                <code class="min-w-0 flex-1 truncate font-mono text-xs text-subtle" :title="widget.snippet">{{ widget.snippet }}</code>
+                <CopyButton :text="widget.snippet" />
+              </div>
+              <p class="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-subtle">
+                <span>{{ $t("Paste it before </body> on the websites listed on the right.") }}{{ audience === "customer" ? " " + $t("Add data-token with the signed-in user's token to skip the sign-in form.") : "" }}</span>
+                <button v-if="editable" type="button" class="btn-ghost btn-sm" :disabled="!!pending" @click="rotate">
+                  {{ $t(confirming === "rotate" ? "Click again: the old snippet stops working" : "Change id") }}</button>
+              </p>
+            </div>
+            <p v-else-if="isAdmin" class="flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs text-subtle">
+              <AppIcon name="info" :size="14" /> {{ $t("No script of its own: administrators use the Login chat's script.") }}</p>
+          </div>
+          <div class="relative grid flex-1 place-items-center bg-muted/50 px-6 py-8 [background-image:radial-gradient(rgb(148_163_184/.25)_1px,transparent_1px)] [background-size:16px_16px]">
+            <span class="absolute left-4 top-3 text-xs font-medium uppercase tracking-wide text-subtle">{{ $t("Live preview") }}</span>
+            <EmbedPreview :title="form.title || app.name" :accent="form.accent" :position="form.position" :subtitle="preview.subtitle"
+                          :welcome="preview.welcome" :suggestions="chat.suggestions" :placeholder="preview.placeholder" :sample="preview.sample" />
+          </div>
         </div>
 
-        <form class="card card-pad space-y-4" @submit.prevent="save">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 class="section-title">{{ $t(isAdmin ? "Settings for administrators" : "Embedded chat") }}</h2>
-              <p v-if="isAdmin" class="text-sm text-subtle">{{ $t("Administrators sign in to the Login embed like everyone else. When {name} reports an allowed admin role, they chat with these settings. Actions require explicit confirmation and can be switched off below.", { name: app.name }) }}</p>
-              <p v-else-if="audience === 'public'" class="text-sm text-subtle">{{ $t("Visitors chat right away without signing in. The assistant reads only endpoints open to everyone and never changes data.") }}</p>
-              <p v-else class="text-sm text-subtle">{{ $t("A chat button other websites can show. Users sign in with their {name} account and the assistant reads only what {name} lets them see. It never changes data.", { name: app.name }) }}</p>
-            </div>
-            <RouterLink v-if="widget?.enabled" :to="{ path: '/chat-agent', query: { app: app.id, audience: isAdmin ? 'customer' : audience } }" class="btn-secondary btn-sm">
-              <AppIcon name="chat" :size="14" /> {{ $t("Try in Chat Agent") }}</RouterLink>
-          </div>
-
-          <p v-if="blocking" class="rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm">
-            {{ $t("It can be switched on once the first steps of the setup above are done.") }}</p>
-
-          <fieldset :disabled="!editable || !!pending || loading" class="grid gap-4 sm:grid-cols-2">
-            <label class="flex items-center gap-3 sm:col-span-2"><ToggleSwitch v-model="form.enabled" :label="isAdmin ? 'Admin settings on' : 'Embedded chat on'" />
-              {{ $t(isAdmin ? "Admin settings on" : "Embedded chat on") }}</label>
-            <p v-if="isAdmin && !form.enabled" class="hint sm:col-span-2">{{ $t("While off, administrators chat with the Customers settings.") }}</p>
-            <label class="sm:col-span-2"><span class="label">{{ $t("Instructions for this assistant") }}</span><textarea v-model="form.instructions" class="input" rows="4" maxlength="4000" /></label>
-            <label v-if="audience === 'admin'" class="flex items-center gap-3 sm:col-span-2"><ToggleSwitch v-model="form.allow_actions" label="Enable confirmed data actions" /> {{ $t("Enable confirmed data actions") }} (POST, PUT, PATCH, DELETE)</label>
-            <label v-if="!isAdmin"><span class="label">{{ $t("Title") }}</span><input v-model="form.title" class="input" maxlength="80" /></label>
-            <label v-if="!isAdmin" class="sm:col-span-2"><span class="label">{{ $t("Websites that may show it") }}</span>
-              <textarea v-model="form.origins" class="input font-mono text-xs" rows="3" placeholder="https://www.example.com" />
-              <span class="hint">{{ $t("One per line, scheme and host only. Browsers refuse to show the chat on any other site.") }}</span></label>
-            <details class="sm:col-span-2 rounded-lg border border-line p-3">
-              <summary class="cursor-pointer text-sm font-medium">{{ $t(isAdmin ? "Skills (advanced)" : "Skills, appearance and session (advanced)") }}</summary>
-              <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                <label class="flex items-center gap-2 sm:col-span-2"><input v-model="form.allSkills" type="checkbox" /> {{ $t("Use every available skill") }}</label>
-                <label v-if="!form.allSkills" class="sm:col-span-2"><span class="label">{{ $t("Allowed skills (one key per line)") }}</span><textarea v-model="form.skills" class="input font-mono" rows="3" placeholder="data_overview" /><span class="hint">{{ $t("An empty list turns skills off for this assistant.") }}</span></label>
-                <template v-if="!isAdmin">
-                <label><span class="label">{{ $t("Colour") }}</span><span class="flex gap-2"><input v-model="form.accent" type="color" class="h-10 w-12 rounded border border-line" :aria-label="$t('Colour picker')" /><input v-model="form.accent" class="input font-mono" maxlength="7" /></span></label>
-                <label><span class="label">{{ $t("Button position") }}</span><select v-model="form.position" class="input"><option value="right">{{ $t("Right") }}</option><option value="left">{{ $t("Left") }}</option></select></label>
-                <label v-if="audience !== 'public'"><span class="label">{{ $t("Session length (days)") }}</span><input v-model.number="form.session_days" class="input" type="number" min="1" max="90" /></label>
-                </template>
+        <form class="flex min-w-0 flex-col" @submit.prevent="save">
+          <fieldset :disabled="!editable || !!pending || loading" class="flex-1 divide-y divide-line">
+            <template v-if="!isAdmin">
+              <label class="block space-y-2 p-5">
+                <span class="block text-sm font-medium">{{ $t("Title") }}</span>
+                <span class="block text-xs text-subtle">{{ $t("Shown at the top of the chat.") }}</span>
+                <input v-model="form.title" class="input" maxlength="80" />
+              </label>
+              <div class="space-y-2 p-5">
+                <p class="text-sm font-medium">{{ $t("Colour") }}</p>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button v-for="swatch in swatches" :key="swatch" type="button" class="h-7 w-7 rounded-full border border-ink/20 ring-offset-2 ring-offset-surface transition"
+                          :class="form.accent.toLowerCase() === swatch ? 'ring-2 ring-ink' : 'hover:scale-110'" :style="{ background: swatch }"
+                          :aria-label="swatch" :aria-pressed="form.accent.toLowerCase() === swatch" @click="form.accent = swatch" />
+                  <label class="relative h-7 w-7 cursor-pointer overflow-hidden rounded-full border border-dashed border-line" :title="$t('Colour picker')">
+                    <input v-model="form.accent" type="color" class="absolute inset-0 h-full w-full cursor-pointer opacity-0" :aria-label="$t('Colour picker')" />
+                    <AppIcon name="plus" :size="14" class="m-auto mt-1.5 text-subtle" /></label>
+                  <input v-model="form.accent" class="input h-8 w-24 font-mono text-xs" maxlength="7" :aria-label="$t('Colour')" />
+                </div>
               </div>
-            </details>
+              <div class="space-y-2 p-5">
+                <p class="text-sm font-medium">{{ $t("Button position") }}</p>
+                <div class="segmented" role="group" :aria-label="$t('Button position')">
+                  <button v-for="side in (['left', 'right'] as const)" :key="side" type="button" class="segmented-item" :aria-pressed="form.position === side"
+                          @click="form.position = side">{{ $t(side === "left" ? "Left" : "Right") }}</button>
+                </div>
+              </div>
+              <div class="space-y-1.5 p-5">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-sm font-medium">{{ $t("Welcome and starting prompts") }}</p>
+                  <RouterLink :to="{ path: `/apps/${app.id}`, query: { tab: 'chat' } }" class="text-xs font-medium text-brand hover:underline">{{ $t("Edit in Chat") }}</RouterLink>
+                </div>
+                <p class="text-xs text-subtle">{{ chat.suggestions.length ? $t("{n} starting prompts", { n: chat.suggestions.length }) : $t("No starting prompts yet.") }}
+                  · {{ $t("Shared by every chat of this app.") }}</p>
+              </div>
+              <label class="block space-y-2 p-5">
+                <span class="block text-sm font-medium">{{ $t("Websites that may show it") }}</span>
+                <span class="block text-xs text-subtle">{{ $t("One per line, scheme and host only. Browsers refuse to show the chat on any other site.") }}</span>
+                <textarea v-model="form.origins" class="input font-mono text-xs" rows="3" placeholder="https://www.example.com" />
+              </label>
+              <label v-if="audience !== 'public'" class="flex items-center justify-between gap-4 p-5">
+                <span><span class="block text-sm font-medium">{{ $t("Session length (days)") }}</span>
+                  <span class="block text-xs text-subtle">{{ $t("How long a sign-in lasts.") }}</span></span>
+                <input v-model.number="form.session_days" class="input w-20" type="number" min="1" max="90" />
+              </label>
+            </template>
+            <label class="block space-y-2 p-5">
+              <span class="block text-sm font-medium">{{ $t("Instructions for this assistant") }}</span>
+              <span class="block text-xs text-subtle">{{ $t(isAdmin ? "Only for administrators, on top of the app's instructions in Chat." : "On top of the app's instructions in Chat.") }}</span>
+              <textarea v-model="form.instructions" class="input" rows="4" maxlength="4000" />
+            </label>
+            <div class="space-y-3 p-5">
+              <label class="flex items-center justify-between gap-4">
+                <span><span class="block text-sm font-medium">{{ $t("Use every available skill") }}</span>
+                  <span class="block text-xs text-subtle">{{ $t("Turn off to choose which skills this chat offers.") }}</span></span>
+                <ToggleSwitch v-model="form.allSkills" label="Use every available skill" />
+              </label>
+              <label v-if="!form.allSkills" class="block"><span class="label">{{ $t("Allowed skills (one key per line)") }}</span>
+                <textarea v-model="form.skills" class="input font-mono" rows="3" placeholder="data_overview" />
+                <span class="hint">{{ $t("An empty list turns skills off for this assistant.") }}</span></label>
+            </div>
+            <label v-if="isAdmin" class="flex items-center justify-between gap-4 p-5">
+              <span><span class="block text-sm font-medium">{{ $t("Enable confirmed data actions") }}</span>
+                <span class="block text-xs text-subtle">POST, PUT, PATCH, DELETE · {{ $t("Each one asks the administrator to confirm.") }}</span></span>
+              <ToggleSwitch v-model="form.allow_actions" label="Enable confirmed data actions" />
+            </label>
           </fieldset>
-          <p v-if="error" role="alert" class="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{{ error }}</p>
-          <div v-if="editable" class="flex justify-end border-t border-line pt-4">
-            <button class="btn-primary" type="submit" :disabled="!!pending || loading"><span v-if="pending === 'save'" class="spinner" /> {{ $t("Save") }}</button>
+          <p v-if="error" role="alert" class="mx-5 mb-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{{ error }}</p>
+          <div v-if="editable" class="sticky bottom-0 flex items-center justify-between gap-3 border-t border-line bg-surface px-5 py-3">
+            <span class="text-xs text-subtle">{{ dirty ? $t("Unsaved changes") : $t("All changes saved") }}</span>
+            <button class="btn-primary" type="submit" :disabled="!!pending || loading || !dirty"><span v-if="pending === 'save'" class="spinner" /> {{ $t("Save") }}</button>
           </div>
         </form>
+      </div>
+    </section>
+
+    <KeepAlive><AssistantApiManager v-if="app.connector_type === 'custom_api'" :key="managerAudience" :app="app" :editable="editable" :audience="managerAudience" @saved="endpointsSaved" @advanced="editingEndpoints = true" @busy="apiBusy = $event" /></KeepAlive>
+
+    <section class="grid gap-6 lg:grid-cols-3">
+      <div class="space-y-6 lg:col-span-2">
+        <div class="card card-pad flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 class="section-title">{{ $t("AI model for this Embed") }}</h2>
+            <p class="mt-1 max-w-xl text-sm text-subtle">{{ $t("Choose your provider and model in Chat. You can use a custom OpenAI-compatible or Anthropic-compatible server.") }}</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <RouterLink :to="{ path: `/apps/${app.id}`, query: { tab: 'chat' } }" class="btn-secondary">{{ $t("Choose model") }}</RouterLink>
+            <RouterLink to="/providers" class="btn-secondary">{{ $t("Manage AI providers") }}</RouterLink>
+          </div>
+        </div>
 
         <details v-if="widget" class="card card-pad space-y-4">
           <summary class="cursor-pointer text-sm font-semibold">{{ $t("Limit this assistant's tools (advanced)") }}</summary>
@@ -327,18 +455,6 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, "cus
               <span v-if="pending === 'tools'" class="spinner" /> {{ $t("Save tool choice") }}</button>
           </div>
         </details>
-
-        <div v-if="widget?.snippet" class="card card-pad space-y-3">
-          <h2 class="section-title">{{ $t("Add it to a website") }}</h2>
-          <p class="text-sm text-subtle">{{ $t("Paste this before") }} <code class="code">&lt;/body&gt;</code> {{ $t("on a site listed above. Nothing else is needed on that site.") }}</p>
-          <CodeBlock :code="widget.snippet" max-height="8rem" />
-          <div v-if="editable" class="flex flex-wrap items-center justify-between gap-2 text-xs text-subtle">
-            <span>{{ $t("Copied to a site you did not list? Browsers block it there, but you can also change its id.") }}</span>
-            <button type="button" class="btn-ghost btn-sm" :disabled="!!pending"
-                    @click="rotate">
-              {{ $t(confirming === "rotate" ? "Click again: the old snippet stops working" : "Change id") }}</button>
-          </div>
-        </div>
       </div>
 
       <aside v-if="editable && audience !== 'public'" class="card card-pad space-y-3 self-start">
@@ -368,6 +484,5 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, "cus
     </section>
 
     <CustomApiPanel v-if="editingEndpoints && editable" :app="app" :editable="editable" advanced-only @saved="endpointsSaved" />
-    </div>
   </div>
 </template>
