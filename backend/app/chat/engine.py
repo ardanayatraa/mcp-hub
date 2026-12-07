@@ -388,7 +388,9 @@ class Turn:
     async def _run(self, emit: Emit) -> dict:
         offered = _trim([tool for tool in self.tools if _explicit_write_intent(self.user_text)
                          or tool.annotations is None or tool.annotations.read_only_hint is not False])
-        titles = {tool.name: tool.title or tool.name for tool in offered}
+        # The user sees these titles; aliases written for the model ("also called: ...") stay out of them.
+        titles = {tool.name: re.sub(r"\s*\(also called:[^)]*\)", "", tool.title or tool.name) or tool.name
+                  for tool in offered}
         writes = {tool.name for tool in offered if tool.annotations is not None and tool.annotations.read_only_hint is False}
         trimmed = len(offered) < len(self.tools)
         # Tools a PDF report may draw its tables from: what this turn can already read.

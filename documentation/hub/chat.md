@@ -69,6 +69,23 @@ history. The model is never sent them. After 24 hours the card stays as a grey r
 without buttons, and the user can ask for the report again. Public visitors have no saved conversations,
 so for them a refresh starts an empty chat.
 
+The PDF reads like a business document rather than a data export: a header with the business name the
+model takes from the data, KPI cards, tables with readable column labels and an optional total row,
+highlights, a conclusion, and a footer with the page number. A4, with long tables carried onto the next
+page with their header row repeated.
+
+- **Numbers come from the data.** The model names a section, column and operation (count, sum, average,
+  min, max) for each KPI card, and a column plus highest or lowest for each highlight. The Hub computes them
+  from every row the tool returned (up to 5,000), and works out a highlight's share of the total. A card it
+  cannot compute is left out.
+- **Formats follow the user's language.** Money as `Rp41.028.000` (the report's `currency`, IDR by
+  default), dates as `7 Des 2026` in the reader's zone (Asia/Jakarta for Indonesian unless the report says
+  otherwise), booleans as Ya/Tidak or Aktif/Nonaktif. Money columns are recognised by name (price, harga,
+  total, nilai...) when the model does not set a format. Prices, ratings and ids are not added up in totals.
+- **Nothing technical is printed.** No app, connection, tool or database names (the PDF's author is the
+  business, not the system), no raw field names such as `count` or `sum_total`, no True/False, and none of
+  the tool's own summary sentence ("record(s)", "Showing...", "group(s)"). Resource aliases ("also called")
+  are also kept out of the step titles shown in the chat.
 - The tool is offered only when the turn can read data, and only with tools that turn can read. It cannot
   call write tools.
 - Text with personal data is refused. A user can make 10 reports an hour.

@@ -1,6 +1,7 @@
 """Per-app tool switches and the Hub-hosted chat (with a scripted model)."""
 
 import json
+import re
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
@@ -569,7 +570,8 @@ def test_pdf_tables_come_from_report_rows_records_and_single_records():
     grouped = documents.table_from({"data": {"columns": ["status", "count"], "rows": [{"status": "open", "count": 3}]},
                                     "summary": "1 group", "meta": {"coverage": "partial"}})
     assert grouped.columns == ["status", "count"] and grouped.rows == [["open", 3]]
-    assert "1 group" in grouped.note and "incomplete" in grouped.note
+    # The tool's own sentence is for the model; the reader gets a plain note about incomplete data instead.
+    assert grouped.note == "" and grouped.partial is True
     records = documents.table_from({"data": [{"id": 1, "name": "A"}, {"id": 2, "name": "B", "extra": {"x": 1}}]})
     assert records.columns == ["id", "name", "extra"] and records.rows[1][2] == {"x": 1}
     single = documents.table_from({"data": {"id": 7, "name": "One"}})
@@ -586,3 +588,63 @@ def test_pdf_tables_come_from_report_rows_records_and_single_records():
         "laporan-penjualan-20261207-0905.pdf"
     with pytest.raises(Exception):
         documents.parse({"title": "x", "sections": []})
+
+
+def test_pdf_reports_read_like_business_documents():
+    """KPI cards, totals and highlights are computed from the rows; nothing technical is printed."""
+    from datetime import UTC, datetime
+    from zoneinfo import ZoneInfo
+
+    from app.chat import documents
+
+    fmt = documents.Formatter("id", "IDR", ZoneInfo("Asia/Jakarta"))
+    assert fmt.value(41028000, "currency") == "Rp41.028.000" and fmt.value(-1500.6, "currency") == "-Rp1.501"
+    assert fmt.value(True, "status") == "Aktif" and fmt.value(False, "yes_no") == "Tidak" and fmt.value(None, "text") == "–"
+    assert fmt.value("2026-12-07", "date") == "7 Des 2026" and fmt.value("2026-12", "date") == "Des 2026"
+    assert fmt.value("2026-12-06T20:30:00Z", "text") == "7 Des 2026, 03.30"  # shown in the reader's zone
+    assert fmt.value(1234.5, "number", decimals=True) == "1.234,50" and fmt.value(12.5, "percent") == "12,5%"
+    assert [fmt.label(key) for key in ("count", "sum_total", "avg_price", "period", "stock_value")] ==         ["Jumlah", "Total", "Rata-rata price", "Periode", "Stock value"]
+    english = documents.Formatter("en", "USD", ZoneInfo("UTC"))
+    assert english.value(1234.5, "currency") == "$1,234.50" and english.label("count") == "Number"
+    assert english.today(datetime(2026, 12, 7, tzinfo=UTC)) == "7 December 2026"
+
+    report, calls = documents.parse({
+        "title": "Laporan Produk", "organization": "Toko Contoh", "eyebrow": "Inventaris", "details": ["Surabaya"],
+        "metrics": [{"label": "Produk", "op": "count"}, {"label": "Total stok", "op": "sum", "column": "stock"},
+                    {"label": "Nilai stok", "op": "sum", "column": "stock_value", "format": "currency"},
+                    {"label": "Tidak ada", "op": "sum", "column": "missing"}],
+        "sections": [{"heading": "Daftar produk", "tool": "run_report", "total": True, "count_label": "produk",
+                      "columns": [{"key": "name", "label": "Nama produk"}, {"key": "price", "label": "Harga jual"},
+                                  {"key": "stock", "label": "Stok"}, {"key": "stock_value", "label": "Nilai stok"},
+                                  {"key": "active", "label": "Status", "format": "status"}, {"key": "nope"}]}],
+        "insights": [{"label": "Stok terbanyak", "section": 1, "column": "stock", "pick": "highest", "unit": "unit"},
+                     {"label": "Catatan", "text": "Semua produk aktif."}]})
+    assert calls == [(0, "run_report", {})] and report.organization == "Toko Contoh"
+    rows = [{"id": 1, "name": "Gamis", "price": 379000, "stock": 26, "stock_value": 9854000, "active": True},
+            {"id": 2, "name": "Rok", "price": 159000, "stock": 55, "stock_value": 8745000, "active": True}]
+    report.sections[0].table = documents.table_from({"data": {"columns": list(rows[0]), "rows": rows},
+                                                    "summary": "Products (also called: produk): 2 record(s). Showing 2."})
+    view = documents.view_of(report.sections[0], fmt)
+    assert view.labels == ["Nama produk", "Harga jual", "Stok", "Nilai stok", "Status"]
+    assert view.formats == ["text", "currency", "number", "currency", "status"]  # money found by its column name
+    # Prices are not added up in the total row; stock and stock value are.
+    assert [documents._summable(view, i) for i in range(5)] == [False, False, True, True, False]
+    values = [documents.metric_value(metric, view, fmt) for metric in report.metrics]
+    assert values == ["2", "81", "Rp18.599.000", None]
+    assert documents.insight_lines(report.insights[0], view, fmt) == ("Rok", "55 unit · 67,9% dari total")
+    assert documents.insight_lines(report.insights[1], None, fmt) == ("Semua produk aktif.", "")
+
+    pdf = documents.render(report, app_name="Your App With Token Auth", locale="id",
+                           generated=datetime(2026, 12, 7, tzinfo=UTC))
+    assert pdf.startswith(b"%PDF") and b"Your App" not in pdf and b"MCP Hub" not in pdf
+    assert b"/Author (Toko Contoh)" in pdf and b"/Producer (Toko Contoh)" in pdf
+
+    # A table over a page long carries on with its header repeated; KPI cards still count every row.
+    many = [{"name": f"Produk {i}", "stock": i} for i in range(1, 301)]
+    long, _ = documents.parse({"title": "Stok", "metrics": [{"label": "Total stok", "op": "sum", "column": "stock"}],
+                               "sections": [{"heading": "Semua", "tool": "run_report", "total": True}]})
+    long.sections[0].table = documents.table_from({"data": many})
+    assert len(long.sections[0].table.rows) == documents.MAX_ROWS and long.sections[0].table.total_rows == 300
+    assert documents.metric_value(long.metrics[0], documents.view_of(long.sections[0], fmt), fmt) == "45.150"
+    pages = documents.render(long, locale="id", generated=datetime(2026, 12, 7, tzinfo=UTC))
+    assert len(re.findall(rb"/Type /Page\b(?!s)", pages)) >= 3
