@@ -3,9 +3,10 @@
 import json
 
 import httpx
-from app.chat import providers
+from app.chat import engine, providers
 from app.persistence.models import EmbedConversation
 from app.persistence.session import open_session
+from app.services import embed_history
 from sqlalchemy import select
 from tests import helpers
 from tests.helpers import api
@@ -92,6 +93,51 @@ def test_a_user_continues_their_conversation_after_signing_in_again(admin, monke
         assert client.delete(f"/api/embed/v1/w/{widget['public_id']}/conversations/{conversation_id}",
                              headers={"Authorization": f"Bearer {second}"}).status_code == 200
         assert history(client, widget, second).json()["data"]["conversations"] == []
+
+
+def test_a_report_card_comes_back_with_its_conversation(admin, monkeypatch, model):  # noqa: F811
+    script, record = model
+    helpers.dns(monkeypatch)
+    client = admin["client"]
+    link = "https://hub.test/api/files/v1/" + "r" * 43
+    made = {"name": "laporan-pesanan.pdf", "url": link, "size": 48213, "media_type": "application/pdf",
+            "expires_at": "2026-12-09T10:00:00+00:00"}
+
+    async def report(self, arguments, readable):
+        return {"success": True, "data": {"file": made["name"]}}, dict(made)
+
+    monkeypatch.setattr(engine.Turn, "_report", report)
+    with helpers.source(shop):
+        _cid, widget = base.connect(admin)
+        session = session_for(client, widget, "andi@shop.test")
+        script[:] = [providers.Step(calls=[providers.ToolCall("c1", "create_pdf_report", {"title": "Pesanan", "sections": [{"heading": "Semua"}]})],
+                                    stop="tool_use"),
+                     providers.Step(text="Laporannya sudah siap di bawah.")]
+        got = turn(client, widget, session, "Buatkan laporan pesanan")
+        assert [data["url"] for kind, data in got if kind == "file"] == [link]
+        conversation_id = got[-1][1]["conversation_id"]
+
+        # After a refresh the conversation is opened again: the answer keeps its report card.
+        opened = history(client, widget, session, f"/{conversation_id}").json()["data"]["messages"]
+        assert opened[1] == {"role": "assistant", "text": "Laporannya sudah siap di bawah.",
+                             "files": [{"name": "laporan-pesanan.pdf", "url": link, "size": 48213,
+                                        "expires_at": "2026-12-09T10:00:00+00:00"}]}
+
+        # The model sees only the words when the conversation continues.
+        script[:] = [providers.Step(text="Sama-sama.")]
+        turn(client, widget, session, "Makasih", conversation_id)
+        assert [item["content"] for item in record["messages"]] == [
+            "Buatkan laporan pesanan", "Laporannya sudah siap di bawah.", "Makasih"]
+
+
+def test_only_hub_report_links_are_kept_with_an_answer():
+    kept = embed_history._files([
+        {"name": "a.pdf", "url": "/api/files/v1/" + "a" * 43, "size": 10},
+        {"name": "evil", "url": "javascript:alert(1)"},
+        {"name": "elsewhere", "url": "https://evil.test/download/" + "b" * 43},
+        {"name": "b.pdf", "url": "https://hub.test/api/files/v1/" + "b" * 43, "size": True},
+        "not a file"])
+    assert [(item["name"], item["size"]) for item in kept] == [("a.pdf", 10), ("b.pdf", 0)]
 
 
 def test_without_a_user_id_conversations_last_one_session(admin, monkeypatch, model):  # noqa: F811

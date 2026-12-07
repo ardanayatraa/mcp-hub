@@ -219,7 +219,7 @@ async def turn(public_id: str, request: Request):
 
             def save(session, result: dict) -> dict:
                 saved_id = embed_history.remember(session, settings, widget, owner, conversation_id, said,
-                                                  result.get("text") or "")
+                                                  result.get("text") or "", result.get("files"))
                 session.commit()
                 return {"conversation_id": saved_id}
 

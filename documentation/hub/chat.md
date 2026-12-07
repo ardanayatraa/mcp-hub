@@ -63,6 +63,12 @@ allows only `frame-src blob:` and the download link keeps `frame-ancestors 'none
 button or a click on the backdrop closes it. Browsers that cannot show a PDF inline (most phones) get a
 short note and the Download button instead.
 
+When a signed-in user's conversation is saved, each answer keeps its report cards (name, link, size and
+expiry, never the file itself), so they come back after a refresh or when the conversation is opened from
+history. The model is never sent them. After 24 hours the card stays as a grey record marked expired,
+without buttons, and the user can ask for the report again. Public visitors have no saved conversations,
+so for them a refresh starts an empty chat.
+
 - The tool is offered only when the turn can read data, and only with tools that turn can read. It cannot
   call write tools.
 - Text with personal data is refused. A user can make 10 reports an hour.

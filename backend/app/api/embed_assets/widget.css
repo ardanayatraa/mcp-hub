@@ -95,6 +95,8 @@ input:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;b
 /* A file the assistant made, such as a PDF report */
 .file{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:14px;padding:12px;align-self:flex-start;width:min(100%,300px);background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.04);animation:rise .18s ease-out}
 .file-head{display:flex;align-items:center;gap:10px;min-width:0}
+.file.gone{background:var(--soft);box-shadow:none}
+.file.gone .icon{background:#e2e8f0;color:var(--muted)}
 .file-actions{display:flex;gap:8px}
 .file-actions>*{flex:1;text-align:center}
 .secondary{background:#fff;color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:13px;font-weight:600;transition:border-color .15s,color .15s,background .15s}

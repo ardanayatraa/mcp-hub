@@ -13,7 +13,7 @@
       failed: "Something went wrong. Try again.", reading: "Reading", read: "Read", failedRead: "Could not read", preview: "Admin preview as %s · read-only",
       signedAs: "Signed in as %s", expired: "Your session ended. Sign in again.", offline: "Can't reach the chat. Check your connection.",
       hostOnly: "Open this chat from a page where you are signed in.", reconnecting: "Reconnecting…", publicChat: "Public chat", opening: "Opening chat…",
-      publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm action", cancel: "Cancel", pending: "Review this action before sending it to the application.", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared", download: "Download", view: "View", fileExpires: "Link works for 24 hours", previewLoading: "Opening the report…", previewGone: "This report has expired. Ask the assistant to make it again.", previewFailed: "The report could not be opened. Try downloading it.", previewUnsupported: "This device cannot show a PDF here. Download it to open it.", closePreview: "Close preview", history: "Conversations", newChat: "New chat", continueLast: "Continue: %s", noHistory: "No saved conversations yet.", remove: "Delete", back: "Back to chat", kept: "Conversations are kept for 30 days.",
+      publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm action", cancel: "Cancel", pending: "Review this action before sending it to the application.", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared", download: "Download", view: "View", fileExpires: "Link works for 24 hours", previewLoading: "Opening the report…", previewGone: "This report has expired. Ask the assistant to make it again.", previewFailed: "The report could not be opened. Try downloading it.", previewUnsupported: "This device cannot show a PDF here. Download it to open it.", fileGone: "Expired · ask for the report again", closePreview: "Close preview", history: "Conversations", newChat: "New chat", continueLast: "Continue: %s", noHistory: "No saved conversations yet.", remove: "Delete", back: "Back to chat", kept: "Conversations are kept for 30 days.",
       thinking: "Understanding your question…", fetching: "Getting %s…", preparing: "Preparing %s…",
       reporting: "Putting the numbers together…", makingPdf: "Making your PDF report…", remembering: "Checking what I remember…",
       checking: "Checking a few things…", composing: "Writing the answer…", almost: "almost there" },
@@ -22,7 +22,7 @@
       failed: "Terjadi kesalahan. Coba lagi.", reading: "Membaca", read: "Dibaca:", failedRead: "Gagal membaca", preview: "Pratinjau admin sebagai %s · hanya baca",
       signedAs: "Masuk sebagai %s", expired: "Sesi kamu berakhir. Silakan masuk lagi.", offline: "Chat tidak bisa dihubungi. Periksa koneksimu.",
       hostOnly: "Buka chat ini dari halaman tempat kamu sudah login.", reconnecting: "Menyambungkan ulang…", publicChat: "Chat publik", opening: "Membuka chat…",
-      publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi aksi", cancel: "Batalkan", pending: "Periksa aksi ini sebelum dikirim ke aplikasi.", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan", download: "Unduh", view: "Lihat", fileExpires: "Link berlaku 24 jam", previewLoading: "Membuka laporan…", previewGone: "Laporan ini sudah kedaluwarsa. Minta asisten membuatnya lagi.", previewFailed: "Laporan tidak bisa dibuka. Coba unduh saja.", previewUnsupported: "Perangkat ini tidak bisa menampilkan PDF di sini. Unduh untuk membukanya.", closePreview: "Tutup pratinjau", history: "Riwayat percakapan", newChat: "Percakapan baru", continueLast: "Lanjutkan: %s", noHistory: "Belum ada percakapan tersimpan.", remove: "Hapus", back: "Kembali ke chat", kept: "Percakapan disimpan selama 30 hari.",
+      publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi aksi", cancel: "Batalkan", pending: "Periksa aksi ini sebelum dikirim ke aplikasi.", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan", download: "Unduh", view: "Lihat", fileExpires: "Link berlaku 24 jam", previewLoading: "Membuka laporan…", previewGone: "Laporan ini sudah kedaluwarsa. Minta asisten membuatnya lagi.", previewFailed: "Laporan tidak bisa dibuka. Coba unduh saja.", previewUnsupported: "Perangkat ini tidak bisa menampilkan PDF di sini. Unduh untuk membukanya.", fileGone: "Kedaluwarsa · minta laporannya lagi", closePreview: "Tutup pratinjau", history: "Riwayat percakapan", newChat: "Percakapan baru", continueLast: "Lanjutkan: %s", noHistory: "Belum ada percakapan tersimpan.", remove: "Hapus", back: "Kembali ke chat", kept: "Percakapan disimpan selama 30 hari.",
       thinking: "Sedang memahami pertanyaanmu…", fetching: "Mengambil data %s…", preparing: "Menyiapkan %s…",
       reporting: "Menghitung datanya…", makingPdf: "Membuat laporan PDF…", remembering: "Mengecek catatan…",
       checking: "Sedang mengecek…", composing: "Menyusun jawaban…", almost: "sebentar lagi ya" }
@@ -406,7 +406,10 @@
       });
       main.appendChild(chips);
     }
-    history.forEach(function (item) { main.appendChild(bubble(item.role === "user" ? "user" : "bot", item.text)); });
+    history.forEach(function (item) {
+      if (item.text) main.appendChild(bubble(item.role === "user" ? "user" : "bot", item.text));
+      if (item.role === "assistant" && item.files) item.files.forEach(fileCard);
+    });
     if (config.skills && config.skills.length) {
       var skills = el("div", "chips");
       config.skills.forEach(function (skill) {
@@ -522,16 +525,26 @@
     var info = el("div", "info");
     info.appendChild(el("strong", null, name));
     var size = Number(file.size) > 0 ? Math.max(1, Math.round(Number(file.size) / 1024)) + " KB · " : "";
-    info.appendChild(el("span", "muted", size + T.fileExpires));
+    // A card from a saved conversation whose link has run out stays as a record, without buttons.
+    var ends = Date.parse(String(file.expires_at || ""));
+    var gone = !isNaN(ends) && ends <= Date.now();
+    info.appendChild(el("span", "muted", size + (gone ? T.fileGone : T.fileExpires)));
     var head = el("div", "file-head");
     head.appendChild(el("span", "icon", "PDF")); head.appendChild(info);
+    card.appendChild(head);
+    if (gone) {
+      card.classList.add("gone");
+      main.appendChild(card); scroll();
+      return true;
+    }
     var buttons = el("div", "file-actions");
     var view = el("button", "secondary", T.view);
     view.type = "button";
     view.addEventListener("click", function () { openPreview(location.origin + path, name, view); });
     buttons.appendChild(view); buttons.appendChild(downloadLink(path, name));
-    card.appendChild(head); card.appendChild(buttons);
+    card.appendChild(buttons);
     main.appendChild(card); scroll();
+    return true;
   }
   function downloadLink(path, name) {
     var link = el("a", "primary", T.download);
@@ -639,7 +652,7 @@
     answer.appendChild(status);
     main.appendChild(tools);
     main.appendChild(answer);
-    var stage = T.thinking, slow = false, running = {};
+    var stage = T.thinking, slow = false, running = {}, made = [];
     function showStatus() {
       if (full) return;
       var text = stage + (slow ? " · " + T.almost : "");
@@ -711,7 +724,7 @@
           } else if (event === "action") {
             actionCard(payload);
           } else if (event === "file") {
-            fileCard(payload);
+            if (fileCard(payload)) made.push(payload);
           } else if (event === "done" && payload.conversation_id) {
             setConversation(payload.conversation_id);
           } else if (event === "notice" && payload.message) {
@@ -740,7 +753,7 @@
       .then(function () {
         if (!full) answer.remove();
         history.push({ role: "user", text: displayText });
-        if (full) history.push({ role: "assistant", text: full });
+        if (full || made.length) history.push(made.length ? { role: "assistant", text: full, files: made } : { role: "assistant", text: full });
         // The app refused the user's token: forget it and ask the page for a fresh one.
         if (expired) {
           if (config.access_mode === "public") {

@@ -10,6 +10,7 @@ RETENTION of inactivity. Administrators cannot read them: no admin endpoint retu
 import hashlib
 import hmac
 import json
+import re
 from datetime import timedelta
 
 from sqlalchemy import delete, select
@@ -27,6 +28,9 @@ MAX_CONVERSATIONS = 20
 MAX_MESSAGES = 60
 MAX_TEXT = 8000
 TITLE_CHARS = 60
+MAX_FILES = 5
+# A report the assistant made: its card comes back with the conversation (the link itself expires after a day).
+FILE_URL = re.compile(r"^(?:https?://[^\s/]+)?/api/files/v1/[A-Za-z0-9_-]{40,64}$")
 
 
 def owner_for(settings: Settings, link: EmbedLink) -> str:
@@ -71,12 +75,34 @@ def find(db: Session, widget: EmbedWidget, owner: str, conversation_id) -> Embed
     return row
 
 
+def _files(files) -> list[dict]:
+    """The report cards worth keeping with an answer: name, link, size and when the link stops working."""
+
+    kept = []
+    for item in files if isinstance(files, list) else []:
+        if not isinstance(item, dict) or not isinstance(item.get("url"), str) or not FILE_URL.match(item["url"]):
+            continue
+        size = item.get("size")
+        kept.append({"name": str(item.get("name") or "report.pdf")[:200], "url": item["url"],
+                     "size": size if isinstance(size, int) and not isinstance(size, bool) and size >= 0 else 0,
+                     "expires_at": str(item.get("expires_at") or "")[:40]})
+    return kept[:MAX_FILES]
+
+
 def messages(settings: Settings, row: EmbedConversation) -> list[dict]:
     stored = _read(settings, row.messages_ciphertext)
     if not isinstance(stored, list):
         return []
-    return [item for item in stored if isinstance(item, dict) and item.get("role") in ("user", "assistant")
-            and isinstance(item.get("text"), str)]
+    shown = []
+    for item in stored:
+        if not isinstance(item, dict) or item.get("role") not in ("user", "assistant") or not isinstance(item.get("text"), str):
+            continue
+        message = {"role": item["role"], "text": item["text"]}
+        files = _files(item.get("files")) if item["role"] == "assistant" else []
+        if files:
+            message["files"] = files
+        shown.append(message)
+    return shown
 
 
 def view(settings: Settings, row: EmbedConversation) -> dict:
@@ -89,13 +115,20 @@ def remove(db: Session, widget: EmbedWidget, owner: str, conversation_id) -> Non
 
 
 def remember(db: Session, settings: Settings, widget: EmbedWidget, owner: str, conversation_id: str | None,
-             user_text: str, answer: str) -> str:
-    """Add one exchange to a conversation (a new one when conversation_id is None) and return its id."""
+             user_text: str, answer: str, files=None) -> str:
+    """Add one exchange to a conversation (a new one when conversation_id is None) and return its id.
+
+    files are the reports the answer made, so their cards come back when the conversation is opened again.
+    """
 
     now = utcnow()
     added = [{"role": "user", "text": user_text[:MAX_TEXT]}]
-    if answer.strip():
-        added.append({"role": "assistant", "text": answer.strip()[:MAX_TEXT]})
+    made = _files(files)
+    if answer.strip() or made:
+        reply = {"role": "assistant", "text": answer.strip()[:MAX_TEXT]}
+        if made:
+            reply["files"] = made
+        added.append(reply)
     # Older history with personal data is never replayed to the model; it is not kept either.
     added = [item for item in added if not tree_contains_pii(item["text"])]
     if conversation_id is None:
