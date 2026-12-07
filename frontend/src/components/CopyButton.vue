@@ -22,6 +22,6 @@ async function copy() {
 
 <template>
   <button type="button" class="btn-secondary btn-sm" @click="copy">
-    <AppIcon :name="copied ? 'check' : 'copy'" :size="14" /> {{ copied ? "Copied" : label }}
+    <AppIcon :name="copied ? 'check' : 'copy'" :size="14" /> {{ $t(copied ? "Copied" : label) }}
   </button>
 </template>

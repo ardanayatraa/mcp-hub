@@ -12,7 +12,7 @@ const shown = ref(false);
     <input v-bind="{ ...$attrs, class: undefined }" v-model="model" class="input pr-10 font-mono placeholder:font-sans" :type="shown ? 'text' : 'password'"
            autocomplete="new-password" spellcheck="false" />
     <button type="button" class="absolute inset-y-0 right-0 grid w-9 place-items-center rounded-r-lg text-subtle hover:text-ink"
-            :aria-label="shown ? 'Hide value' : 'Show value'" :aria-pressed="shown" @click="shown = !shown">
+            :aria-label="$t(shown ? 'Hide value' : 'Show value')" :aria-pressed="shown" @click="shown = !shown">
       <AppIcon :name="shown ? 'eye-off' : 'eye'" :size="16" />
     </button>
   </div>

@@ -7,6 +7,7 @@ import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import ToolName from "@/components/ToolName.vue";
 import { hub, type AppSummary, type Overview, type SystemInfo } from "@/services/hub";
+import { numberLocale, plural, t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import { actionLabel, appStatus, badgeClass, errorMessage, resultTone, timeAgo } from "@/utils/format";
 import { kindStyle } from "@/utils/toolKinds";
@@ -54,10 +55,10 @@ watch(period, load);
 const steps = computed(() => {
   const done = data.value?.checklist;
   return [
-    { done: done?.app_connected, title: "Set up embedded chat", text: "Add your API, select endpoints, and configure the chat widget.", to: "/apps/new", action: "Set up Embed" },
-    { done: done?.source_enabled, title: "Allow a data source", text: "Choose which data the AI may read and which fields stay hidden.", to: "/apps", action: "Open apps" },
-    { done: done?.key_created, title: "Create a client key", text: "Give your AI client a key. It can use run_report right away.", to: "/access", action: "Create key" },
-    { done: done?.tool_published, title: "Publish a custom tool (optional)", text: "Turn a list, lookup or saved report into a named tool.", to: "/tools/new", action: "New tool" },
+    { done: done?.app_connected, key: "embed", title: t("Set up embedded chat"), text: t("Add your API, select endpoints, and configure the chat widget."), to: "/apps/new", action: t("Set up Embed") },
+    { done: done?.source_enabled, key: "source", title: t("Allow a data source"), text: t("Choose which data the AI may read and which fields stay hidden."), to: "/apps", action: t("Open apps") },
+    { done: done?.key_created, key: "key", title: t("Create a client key"), text: t("Give your AI client a key. It can use run_report right away."), to: "/access", action: t("Create key") },
+    { done: done?.tool_published, key: "tool", title: t("Publish a custom tool (optional)"), text: t("Turn a list, lookup or saved report into a named tool."), to: "/tools/new", action: t("New tool") },
   ];
 });
 const allDone = computed(() => steps.value.every((step) => step.done));
@@ -66,14 +67,14 @@ const stats = computed(() => {
   if (!value) return [];
   const rate = value.success_rate == null ? "—" : `${Math.round(value.success_rate * 100)}%`;
   return [
-    { label: "Active apps", icon: "apps", to: "/apps", value: String(value.connectors_active), suffix: `/ ${value.apps_total}`,
-      hint: value.connectors_failing ? `${value.connectors_failing} need attention` : "All healthy", alert: value.connectors_failing > 0 },
-    { label: "Live tools", icon: "tools", to: "/tools", value: String(value.tools_published), suffix: "",
-      hint: `${value.tools_draft} draft · ${value.modules_enabled} data sources on`, alert: false },
-    { label: `Tool calls (${period.value})`, icon: "activity", to: "/activity", value: value.executions.toLocaleString(), suffix: "",
-      hint: `${rate} success · ${value.denied} denied`, alert: false },
-    { label: "Response time (p95)", icon: "clock", to: "/activity", value: String(value.latency_p95_ms), suffix: "ms",
-      hint: `${value.keys_active} active client keys`, alert: false },
+    { key: "apps", label: t("Active apps"), icon: "apps", to: "/apps", value: String(value.connectors_active), suffix: `/ ${value.apps_total}`,
+      hint: value.connectors_failing ? t("{n} need attention", { n: value.connectors_failing }) : t("All healthy"), alert: value.connectors_failing > 0 },
+    { key: "tools", label: t("Live tools"), icon: "tools", to: "/tools", value: String(value.tools_published), suffix: "",
+      hint: t("{drafts} draft · {sources} data sources on", { drafts: value.tools_draft, sources: value.modules_enabled }), alert: false },
+    { key: "calls", label: t("Tool calls ({period})", { period: period.value }), icon: "activity", to: "/activity", value: value.executions.toLocaleString(numberLocale()), suffix: "",
+      hint: t("{rate} success · {denied} denied", { rate, denied: value.denied }), alert: false },
+    { key: "latency", label: t("Response time (p95)"), icon: "clock", to: "/activity", value: String(value.latency_p95_ms), suffix: "ms",
+      hint: t("{n} active client keys", { n: value.keys_active }), alert: false },
   ];
 });
 const topApps = computed(() => apps.value.filter((app) => app.status !== "archived").slice(0, 5));
@@ -86,9 +87,9 @@ function share(app: AppSummary) {
   return app.sources_total ? Math.round((app.sources_enabled / app.sources_total) * 100) : 0;
 }
 function health(app: AppSummary) {
-  if (app.circuit_open) return "failing repeatedly";
-  if (!app.health) return "not tested";
-  return app.health.status === "ok" ? `healthy · ${app.health.latency_ms ?? "?"} ms` : `check failed (${app.health.error_category})`;
+  if (app.circuit_open) return t("failing repeatedly");
+  if (!app.health) return t("not tested");
+  return app.health.status === "ok" ? t("healthy · {ms} ms", { ms: app.health.latency_ms ?? "?" }) : t("check failed ({reason})", { reason: app.health.error_category });
 }
 function actorIcon(ref_: string) {
   return { admin: "users", service: "key", system: "bolt" }[ref_.split(":")[0]] ?? "activity";
@@ -98,9 +99,9 @@ function actorIcon(ref_: string) {
 <template>
   <PageHeader title="Overview" subtitle="Health of your connected apps and how AI clients use them.">
     <template #actions>
-      <div class="segmented" role="group" aria-label="Period">
+      <div class="segmented" role="group" :aria-label="$t('Period')">
         <button v-for="[value, label] in PERIODS" :key="value" type="button" class="segmented-item" :aria-pressed="period === value"
-                :title="label" @click="period = value">{{ value }}</button>
+                :title="$t(label)" @click="period = value">{{ value }}</button>
       </div>
     </template>
   </PageHeader>
@@ -109,11 +110,11 @@ function actorIcon(ref_: string) {
 
   <section v-if="data && !allDone && session.canWrite" class="card mb-6">
     <div class="card-header">
-      <h2 class="card-title">Get started</h2>
-      <p class="card-description">Four steps from a connected app to an AI client that can answer questions about your data.</p>
+      <h2 class="card-title">{{ $t("Get started") }}</h2>
+      <p class="card-description">{{ $t("Four steps from a connected app to an AI client that can answer questions about your data.") }}</p>
     </div>
     <ol class="grid gap-3 px-6 pb-6 md:grid-cols-2 xl:grid-cols-4">
-      <li v-for="(step, index) in steps" :key="step.title" class="flex flex-col rounded-lg border border-line p-4" :class="step.done ? 'bg-muted/50' : ''">
+      <li v-for="(step, index) in steps" :key="step.key" class="flex flex-col rounded-lg border border-line p-4" :class="step.done ? 'bg-muted/50' : ''">
         <span class="mb-3 grid h-6 w-6 place-items-center rounded-full text-xs font-semibold"
               :class="step.done ? 'bg-ok text-canvas' : 'bg-muted text-subtle'">
           <AppIcon v-if="step.done" name="check" :size="14" /><template v-else>{{ index + 1 }}</template>
@@ -132,7 +133,7 @@ function actorIcon(ref_: string) {
 
   <template v-if="data">
     <section class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <RouterLink v-for="stat in stats" :key="stat.label" :to="stat.to" class="card block transition-colors hover:bg-muted/40">
+      <RouterLink v-for="stat in stats" :key="stat.key" :to="stat.to" class="card block transition-colors hover:bg-muted/40">
         <div class="flex items-center justify-between gap-2 p-6 pb-2">
           <p class="truncate text-sm font-medium">{{ stat.label }}</p>
           <AppIcon :name="stat.icon" :size="18" class="text-subtle" />
@@ -148,18 +149,18 @@ function actorIcon(ref_: string) {
     <section class="card mb-6 transition-opacity" :class="loading ? 'opacity-60' : ''" :aria-busy="loading">
       <div class="flex flex-wrap items-start justify-between gap-3 p-6 pb-4">
         <div class="min-w-0">
-          <h2 class="card-title">Tool calls</h2>
-          <p class="card-description mt-1.5">All calls and unsuccessful calls {{ SERIES_TEXT[period] }}</p>
+          <h2 class="card-title">{{ $t("Tool calls") }}</h2>
+          <p class="card-description mt-1.5">{{ $t("All calls and unsuccessful calls") }} {{ $t(SERIES_TEXT[period]) }}</p>
         </div>
-        <div class="segmented" role="group" aria-label="View">
-          <button type="button" class="segmented-item" :aria-pressed="!showTable" @click="showTable = false">Chart</button>
-          <button type="button" class="segmented-item" :aria-pressed="showTable" @click="showTable = true">Table</button>
+        <div class="segmented" role="group" :aria-label="$t('View')">
+          <button type="button" class="segmented-item" :aria-pressed="!showTable" @click="showTable = false">{{ $t("Chart") }}</button>
+          <button type="button" class="segmented-item" :aria-pressed="showTable" @click="showTable = true">{{ $t("Table") }}</button>
         </div>
       </div>
       <div class="px-6 pb-6">
         <CallsChart v-if="data.series" :points="data.series" :table="showTable" />
         <p v-else class="rounded-lg border border-dashed border-line px-4 py-10 text-center text-sm text-subtle">
-          Call history needs a newer Hub API. Restart the Hub server to load it.</p>
+          {{ $t("Call history needs a newer Hub API. Restart the Hub server to load it.") }}</p>
       </div>
     </section>
 
@@ -167,20 +168,20 @@ function actorIcon(ref_: string) {
       <section class="card min-w-0">
         <div class="flex items-start justify-between gap-3 p-6 pb-4">
           <div>
-            <h2 class="card-title">Connected apps</h2>
-            <p class="card-description mt-1.5">Data sources AI clients may read, per app</p>
+            <h2 class="card-title">{{ $t("Connected apps") }}</h2>
+            <p class="card-description mt-1.5">{{ $t("Data sources AI clients may read, per app") }}</p>
           </div>
-          <RouterLink to="/apps" class="link text-xs">View all</RouterLink>
+          <RouterLink to="/apps" class="link text-xs">{{ $t("View all") }}</RouterLink>
         </div>
         <div class="px-6 pb-6">
-          <div v-if="!appsLoaded" class="space-y-5" aria-label="Loading apps" role="status">
+          <div v-if="!appsLoaded" class="space-y-5" :aria-label="$t('Loading apps')" role="status">
             <div v-for="n in 3" :key="n" class="space-y-2" aria-hidden="true">
               <div class="flex justify-between"><span class="skeleton h-4 w-32" /><span class="skeleton h-5 w-14" /></div>
               <span class="skeleton h-3 w-48" /><span class="skeleton h-2 w-full rounded-full" />
             </div>
           </div>
           <p v-else-if="!topApps.length" class="py-6 text-center text-sm text-subtle">
-            No apps set up yet. <RouterLink v-if="session.canWrite" to="/apps/new" class="link">Set up Embed</RouterLink>
+            {{ $t("No apps set up yet.") }} <RouterLink v-if="session.canWrite" to="/apps/new" class="link">{{ $t("Set up Embed") }}</RouterLink>
           </p>
           <ul v-else class="-mx-2 flex flex-col gap-1">
             <li v-for="app in topApps" :key="app.id">
@@ -192,13 +193,13 @@ function actorIcon(ref_: string) {
                 <p class="truncate text-xs text-subtle"><span class="font-mono">{{ app.app_key }}</span> · {{ app.environment }} · {{ health(app) }}</p>
                 <div class="flex items-center gap-3">
                   <div class="progress" role="progressbar" :aria-valuenow="share(app)" aria-valuemin="0" aria-valuemax="100"
-                       :aria-label="`${app.name}: data sources allowed`"><span :style="{ width: `${share(app)}%` }" /></div>
+                       :aria-label="$t('{name}: data sources allowed', { name: app.name })"><span :style="{ width: `${share(app)}%` }" /></div>
                   <span class="shrink-0 text-xs tabular-nums text-subtle">
-                    {{ app.source_sync_error ? "—" : `${app.sources_enabled}/${app.sources_total}` }} sources</span>
+                    {{ app.source_sync_error ? "—" : `${app.sources_enabled}/${app.sources_total}` }} {{ $t("sources") }}</span>
                 </div>
                 <p class="flex justify-between gap-2 text-xs text-subtle">
-                  <span>{{ app.tools_published }} live tool{{ app.tools_published === 1 ? "" : "s" }}</span>
-                  <span v-if="app.health?.checked_at">checked {{ timeAgo(app.health.checked_at) }}</span>
+                  <span>{{ plural(app.tools_published, "{count} live tool", "{count} live tools") }}</span>
+                  <span v-if="app.health?.checked_at">{{ $t("checked {time}", { time: timeAgo(app.health.checked_at) }) }}</span>
                 </p>
               </RouterLink>
             </li>
@@ -209,10 +210,10 @@ function actorIcon(ref_: string) {
       <section class="card min-w-0">
         <div class="flex items-start justify-between gap-3 p-6 pb-4">
           <div>
-            <h2 class="card-title">Recent activity</h2>
-            <p class="card-description mt-1.5">Latest calls and configuration changes</p>
+            <h2 class="card-title">{{ $t("Recent activity") }}</h2>
+            <p class="card-description mt-1.5">{{ $t("Latest calls and configuration changes") }}</p>
           </div>
-          <RouterLink to="/activity" class="link text-xs">View all</RouterLink>
+          <RouterLink to="/activity" class="link text-xs">{{ $t("View all") }}</RouterLink>
         </div>
         <ol v-if="data.recent.length" class="flex flex-col gap-4 px-6 pb-6">
           <li v-for="event in data.recent" :key="event.trace_id + event.created_at" class="flex items-start gap-3">
@@ -233,18 +234,18 @@ function actorIcon(ref_: string) {
                 <template v-else>{{ event.app_key ?? "hub" }}</template>
                 · {{ timeAgo(event.created_at) }}<template v-if="event.error_code"> · {{ event.error_code }}</template></p>
             </div>
-            <span :class="badgeClass(resultTone(event.result))">{{ event.result }}</span>
+            <span :class="badgeClass(resultTone(event.result))">{{ $t(event.result) }}</span>
           </li>
         </ol>
-        <p v-else class="px-6 pb-10 pt-4 text-center text-sm text-subtle">Nothing yet.</p>
+        <p v-else class="px-6 pb-10 pt-4 text-center text-sm text-subtle">{{ $t("Nothing yet.") }}</p>
       </section>
     </div>
 
     <div class="grid gap-6 lg:grid-cols-2">
       <section class="card min-w-0">
         <div class="card-header">
-          <h2 class="card-title">Connect an AI client</h2>
-          <p class="card-description">Point any MCP client (Claude, Cursor, your app's AI gateway) at this endpoint with a client key.</p>
+          <h2 class="card-title">{{ $t("Connect an AI client") }}</h2>
+          <p class="card-description">{{ $t("Point any MCP client (Claude, Cursor, your app's AI gateway) at this endpoint with a client key.") }}</p>
         </div>
         <div class="space-y-3 px-6 pb-6">
           <div class="flex items-center gap-2">
@@ -253,30 +254,30 @@ function actorIcon(ref_: string) {
           </div>
           <CodeBlock :code="clientConfig" max-height="12rem" />
           <div class="flex flex-wrap gap-2">
-            <RouterLink to="/access" class="btn-secondary btn-sm">Create a client key</RouterLink>
-            <RouterLink to="/docs/guide#clients" class="btn-ghost btn-sm"><AppIcon name="book" :size="14" /> How to connect a client</RouterLink>
+            <RouterLink to="/access" class="btn-secondary btn-sm">{{ $t("Create a client key") }}</RouterLink>
+            <RouterLink to="/docs/guide#clients" class="btn-ghost btn-sm"><AppIcon name="book" :size="14" /> {{ $t("How to connect a client") }}</RouterLink>
           </div>
         </div>
       </section>
 
       <section class="card min-w-0">
         <div class="card-header">
-          <h2 class="card-title">Most used tools</h2>
-          <p class="card-description">Calls in the last {{ PERIODS.find(([value]) => value === period)?.[1] }}</p>
+          <h2 class="card-title">{{ $t("Most used tools") }}</h2>
+          <p class="card-description">{{ $t("Calls in the last {period}", { period: $t(PERIODS.find(([value]) => value === period)?.[1] ?? "") }) }}</p>
         </div>
         <ul v-if="data.top_tools.length" class="space-y-4 px-6 pb-6">
           <li v-for="item in data.top_tools" :key="item.tool_key">
             <div class="flex items-center justify-between gap-3">
               <ToolName :card="item.tool" :fallback="item.tool_key" />
-              <span class="shrink-0 text-right"><span class="block text-sm font-semibold tabular-nums">{{ item.calls.toLocaleString() }}</span>
-                <span class="block text-xs text-subtle">calls</span></span>
+              <span class="shrink-0 text-right"><span class="block text-sm font-semibold tabular-nums">{{ item.calls.toLocaleString(numberLocale()) }}</span>
+                <span class="block text-xs text-subtle">{{ $t("calls") }}</span></span>
             </div>
             <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
               <span class="block h-full rounded-full bg-chart-1" :style="{ width: `${(item.calls / topToolMax) * 100}%` }" />
             </div>
           </li>
         </ul>
-        <p v-else class="px-6 pb-10 pt-4 text-center text-sm text-subtle">No tool calls in this period.</p>
+        <p v-else class="px-6 pb-10 pt-4 text-center text-sm text-subtle">{{ $t("No tool calls in this period.") }}</p>
       </section>
     </div>
   </template>

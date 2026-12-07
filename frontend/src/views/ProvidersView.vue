@@ -9,6 +9,7 @@ import ProviderDialog from "@/components/ProviderDialog.vue";
 import SecretInput from "@/components/SecretInput.vue";
 import ToggleSwitch from "@/components/ToggleSwitch.vue";
 import { hub, type BuiltinProvider, type ModelProvider, type ProviderPreset } from "@/services/hub";
+import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import { useToast } from "@/stores/toast";
 import { errorMessage, timeAgo } from "@/utils/format";
@@ -54,7 +55,7 @@ async function test(row: ModelProvider) {
     const tested = await hub.testProvider(row.id);
     replace(tested);
     if (tested.status === "ok") toast.ok(tested.status_message);
-    else toast.error(tested.status_message || "The provider did not answer");
+    else toast.error(tested.status_message || t("The provider did not answer"));
   } catch (exc) {
     toast.error(errorMessage(exc));
   } finally {
@@ -63,8 +64,8 @@ async function test(row: ModelProvider) {
 }
 
 const keySource = (item: BuiltinProvider) => item.key_source === "hub"
-  ? `Key saved in the Hub${item.api_key_hint ? ` (…${item.api_key_hint})` : ""}.`
-  : item.key_source === "environment" ? `Key from ${item.configured_by} in the Hub's environment.` : "No key yet.";
+  ? t("Key saved in the Hub{hint}.", { hint: item.api_key_hint ? ` (…${item.api_key_hint})` : "" })
+  : item.key_source === "environment" ? t("Key from {name} in the Hub's environment.", { name: item.configured_by }) : t("No key yet.");
 
 function replaceBuiltin(updated: BuiltinProvider) {
   builtin.value = builtin.value.map((item) => (item.key === updated.key ? updated : item));
@@ -77,8 +78,8 @@ async function saveClaude() {
     claudeKey.value = "";
     // Loading the model list checks the new key with Anthropic.
     const catalog = await hub.providerModels("anthropic", true);
-    if (catalog.error) toast.error(`Key saved, but ${catalog.error}`);
-    else toast.ok(`Claude key saved · ${catalog.models.length} models available`);
+    if (catalog.error) toast.error(t("Key saved, but {error}", { error: catalog.error }));
+    else toast.ok(t("Claude key saved · {n} models available", { n: catalog.models.length }));
   } catch (exc) {
     toast.error(errorMessage(exc));
   } finally {
@@ -90,7 +91,7 @@ async function clearClaude() {
   busy.value = "claude:clear";
   try {
     replaceBuiltin(await hub.clearClaudeKey());
-    toast.ok("Saved Claude key removed");
+    toast.ok(t("Saved Claude key removed"));
   } catch (exc) {
     toast.error(errorMessage(exc));
   } finally {
@@ -101,7 +102,7 @@ async function clearClaude() {
 async function saved(provider: ModelProvider, created: boolean) {
   dialog.value = null;
   replace(provider);
-  toast.ok(created ? `${provider.name} added` : `${provider.name} saved`);
+  toast.ok(t(created ? "{name} added" : "{name} saved", { name: provider.name }));
   if (created || provider.status === "untested") await test(provider);
 }
 
@@ -123,7 +124,7 @@ async function remove() {
   try {
     await hub.deleteProvider(row.id);
     rows.value = rows.value.filter((item) => item.id !== row.id);
-    toast.ok(`${row.name} removed`);
+    toast.ok(t("{name} removed", { name: row.name }));
     removing.value = null;
   } catch (exc) {
     toast.error(errorMessage(exc));
@@ -140,7 +141,7 @@ const statusInfo = (row: ModelProvider) => !row.enabled ? { label: "Off", tone: 
 <template>
   <PageHeader title="AI providers" subtitle="The models an app's chat can use. Each app picks one on its Chat tab.">
     <template #actions>
-      <button v-if="canEdit" class="btn-primary" type="button" @click="dialog = {}"><AppIcon name="plus" :size="16" /> Add provider</button>
+      <button v-if="canEdit" class="btn-primary" type="button" @click="dialog = {}"><AppIcon name="plus" :size="16" /> {{ $t("Add provider") }}</button>
     </template>
   </PageHeader>
 
@@ -152,22 +153,22 @@ const statusInfo = (row: ModelProvider) => !row.enabled ? { label: "Off", tone: 
         <div class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-muted"><AppIcon name="sparkles" :size="18" /></div>
         <div class="min-w-0 flex-1">
           <p class="flex flex-wrap items-center gap-2 font-medium">{{ item.name }}
-            <span :class="item.ready ? 'badge-ok' : 'badge-warn'">{{ item.ready ? "Ready" : "No key" }}</span></p>
+            <span :class="item.ready ? 'badge-ok' : 'badge-warn'">{{ $t(item.ready ? "Ready" : "No key") }}</span></p>
           <template v-if="item.key === 'anthropic'">
             <p class="mt-1 text-xs text-subtle">{{ keySource(item) }}</p>
             <form v-if="canEdit" class="mt-3 flex flex-wrap items-center gap-2" @submit.prevent="saveClaude">
-              <SecretInput v-model="claudeKey" class="min-w-0 flex-1" aria-label="Claude API key" maxlength="1000"
-                           :placeholder="item.ready ? 'Paste a new key to replace it' : 'Paste the API key (sk-ant-…)'" />
+              <SecretInput v-model="claudeKey" class="min-w-0 flex-1" :aria-label="$t('Claude API key')" maxlength="1000"
+                           :placeholder="$t(item.ready ? 'Paste a new key to replace it' : 'Paste the API key (sk-ant-…)')" />
               <button class="btn-primary" type="submit" :disabled="!claudeKey.trim() || busy !== ''">
-                <span v-if="busy === 'claude:save'" class="spinner" /> Save</button>
+                <span v-if="busy === 'claude:save'" class="spinner" /> {{ $t("Save") }}</button>
               <button v-if="item.key_source === 'hub'" class="btn-ghost text-bad" type="button" :disabled="busy !== ''"
-                      :title="`Remove the saved key; ${item.configured_by} applies again when set`" @click="clearClaude">
-                <span v-if="busy === 'claude:clear'" class="spinner" /> Remove</button>
+                      :title="$t('Remove the saved key; {name} applies again when set', { name: item.configured_by })" @click="clearClaude">
+                <span v-if="busy === 'claude:clear'" class="spinner" /> {{ $t("Remove") }}</button>
             </form>
           </template>
-          <p v-else class="mt-1 text-xs text-subtle">Set by <code class="code">{{ item.configured_by }}</code> in the Hub's environment.
-            {{ item.ready ? "" : "Add it and restart the Hub to use it." }} To manage its key here, add it as a provider instead.</p>
-          <p v-if="item.used_by.length" class="mt-1 text-xs text-subtle">Used by {{ item.used_by.join(", ") }}</p>
+          <p v-else class="mt-1 text-xs text-subtle">{{ $t("Set by") }} <code class="code">{{ item.configured_by }}</code> {{ $t("in the Hub's environment.") }}
+            {{ item.ready ? "" : $t("Add it and restart the Hub to use it.") }} {{ $t("To manage its key here, add it as a provider instead.") }}</p>
+          <p v-if="item.used_by.length" class="mt-1 text-xs text-subtle">{{ $t("Used by {list}", { list: item.used_by.join(", ") }) }}</p>
         </div>
       </div>
     </section>
@@ -178,46 +179,46 @@ const statusInfo = (row: ModelProvider) => !row.enabled ? { label: "Off", tone: 
       <article v-for="row in rows" :key="row.id" class="flex flex-wrap items-start gap-4 p-5">
         <div class="min-w-0 flex-1">
           <p class="flex flex-wrap items-center gap-2 font-medium">{{ row.name }} <span class="badge-outline font-mono">{{ row.key }}</span>
-            <span :class="statusInfo(row).tone">{{ statusInfo(row).label }}</span></p>
+            <span :class="statusInfo(row).tone">{{ $t(statusInfo(row).label) }}</span></p>
           <p class="mt-1 truncate font-mono text-xs text-subtle">{{ row.base_url }}</p>
-          <p class="mt-1 text-xs text-subtle">{{ row.protocol === 'anthropic' ? 'Anthropic-compatible · Messages API' : 'OpenAI-compatible · Chat Completions API' }}</p>
+          <p class="mt-1 text-xs text-subtle">{{ $t(row.protocol === 'anthropic' ? 'Anthropic-compatible · Messages API' : 'OpenAI-compatible · Chat Completions API') }}</p>
           <p class="mt-1.5 text-xs text-subtle">
-            {{ row.auth_style === "none" ? "No key" : row.api_key_set ? `Key saved${row.api_key_hint ? ` (…${row.api_key_hint})` : ""}` : "No key yet" }}
-            · {{ row.models.length ? `${row.models.length} models` : "Model list not loaded" }}
-            <template v-if="row.default_model"> · default <span class="font-mono">{{ row.default_model }}</span></template>
-            <template v-if="row.checked_at"> · tested {{ timeAgo(row.checked_at) }}</template>
+            {{ row.auth_style === "none" ? $t("No key") : row.api_key_set ? $t("Key saved{hint}", { hint: row.api_key_hint ? ` (…${row.api_key_hint})` : "" }) : $t("No key yet") }}
+            · {{ row.models.length ? $t("{n} models", { n: row.models.length }) : $t("Model list not loaded") }}
+            <template v-if="row.default_model"> · {{ $t("default") }} <span class="font-mono">{{ row.default_model }}</span></template>
+            <template v-if="row.checked_at"> · {{ $t("tested {time}", { time: timeAgo(row.checked_at) }) }}</template>
           </p>
           <p v-if="row.status_message" class="mt-1 text-xs" :class="row.status === 'error' ? 'text-bad' : 'text-subtle'">{{ row.status_message }}</p>
-          <p v-if="row.used_by.length" class="mt-1 text-xs text-subtle">Used by {{ row.used_by.join(", ") }}</p>
+          <p v-if="row.used_by.length" class="mt-1 text-xs text-subtle">{{ $t("Used by {list}", { list: row.used_by.join(", ") }) }}</p>
         </div>
         <div class="flex items-center gap-2">
-          <ToggleSwitch :model-value="row.enabled" :label="`${row.name} on or off`" :disabled="!canEdit || busy !== ''"
+          <ToggleSwitch :model-value="row.enabled" :label="$t('{name} on or off', { name: row.name })" :disabled="!canEdit || busy !== ''"
                         @update:model-value="(on: boolean) => setEnabled(row, on)" />
           <template v-if="canEdit">
             <button class="btn-secondary" type="button" :disabled="busy !== ''" @click="test(row)">
-              <span v-if="busy === `test:${row.id}`" class="spinner" /><AppIcon v-else name="plug" :size="16" /> Test</button>
-            <button class="btn-ghost" type="button" :disabled="busy !== ''" @click="dialog = { provider: row }"><AppIcon name="pencil" :size="16" /> Edit</button>
-            <button class="btn-ghost text-bad" type="button" :disabled="busy !== ''" :aria-label="`Remove ${row.name}`" @click="removing = row">
+              <span v-if="busy === `test:${row.id}`" class="spinner" /><AppIcon v-else name="plug" :size="16" /> {{ $t("Test") }}</button>
+            <button class="btn-ghost" type="button" :disabled="busy !== ''" @click="dialog = { provider: row }"><AppIcon name="pencil" :size="16" /> {{ $t("Edit") }}</button>
+            <button class="btn-ghost text-bad" type="button" :disabled="busy !== ''" :aria-label="$t('Remove {name}', { name: row.name })" @click="removing = row">
               <AppIcon name="trash" :size="16" /></button>
           </template>
         </div>
       </article>
     </section>
 
-    <p class="text-xs text-subtle">Provider addresses follow the Hub's egress rules: private and loopback addresses (such as a local Ollama)
-      only when <code class="code">EGRESS_ALLOW_PRIVATE</code> / <code class="code">EGRESS_ALLOW_LOOPBACK</code> allow them, and plain HTTP only when
-      <code class="code">ALLOW_INSECURE_HTTP</code> is on.</p>
+    <p class="text-xs text-subtle">{{ $t("Provider addresses follow the Hub's egress rules: private and loopback addresses (such as a local Ollama) only when") }}
+      <code class="code">EGRESS_ALLOW_PRIVATE</code> / <code class="code">EGRESS_ALLOW_LOOPBACK</code> {{ $t("allow them, and plain HTTP only when") }}
+      <code class="code">ALLOW_INSECURE_HTTP</code> {{ $t("is on.") }}</p>
   </div>
 
   <ProviderDialog v-if="dialog" :provider="dialog.provider" :presets="presets" :taken="rows.map((row) => row.key)"
                   @close="dialog = null" @saved="saved" />
-  <ModalDialog v-if="removing" :title="`Remove ${removing.name}?`" @close="busy || (removing = null)">
-    <p class="text-sm text-subtle">{{ removing.used_by.length ? `It is used by ${removing.used_by.join(", ")}. Choose another provider on their Chat tab first.`
-      : "The saved key is deleted. Apps can no longer choose this provider." }}</p>
+  <ModalDialog v-if="removing" :title="$t('Remove {name}?', { name: removing.name })" @close="busy || (removing = null)">
+    <p class="text-sm text-subtle">{{ removing.used_by.length ? $t("It is used by {list}. Choose another provider on their Chat tab first.", { list: removing.used_by.join(", ") })
+      : $t("The saved key is deleted. Apps can no longer choose this provider.") }}</p>
     <template #footer>
-      <button class="btn-secondary" type="button" :disabled="busy !== ''" @click="removing = null">Cancel</button>
+      <button class="btn-secondary" type="button" :disabled="busy !== ''" @click="removing = null">{{ $t("Cancel") }}</button>
       <button class="btn-danger" type="button" :disabled="busy !== '' || removing.used_by.length > 0" @click="remove">
-        <span v-if="busy.startsWith('delete')" class="spinner" /> Remove</button>
+        <span v-if="busy.startsWith('delete')" class="spinner" /> {{ $t("Remove") }}</button>
     </template>
   </ModalDialog>
 </template>

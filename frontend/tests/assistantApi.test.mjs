@@ -59,25 +59,25 @@ test("new endpoints are assigned to the selected assistant", () => {
 
 test("renaming an endpoint cannot overwrite an admin or legacy shared endpoint", () => {
   for (const key of ["admin_orders", "shared_info"]) {
-    assert.throws(() => mergeAssistantSpec(base(), { public_chat: true, resources: { [key]: {} } }, base(), "customer"), /sudah digunakan/);
+    assert.throws(() => mergeAssistantSpec(base(), { public_chat: true, resources: { [key]: {} } }, base(), "customer"), /is already used/);
   }
 });
 
 test("editing an endpoint that changed elsewhere produces a conflict", () => {
   const latest = base(); latest.resources.customer_products.endpoints[0].path = "/new-products";
-  assert.throws(() => mergeAssistantSpec(base(), { public_chat: true, resources: {} }, latest, "customer"), /berubah di tempat lain/);
+  assert.throws(() => mergeAssistantSpec(base(), { public_chat: true, resources: {} }, latest, "customer"), /endpoints changed elsewhere/);
 });
 
 test("concurrent access and source changes are not silently overwritten", () => {
   const latest = base(); latest.public_chat = false;
-  assert.throws(() => mergeAssistantSpec(base(), { public_chat: true, resources: {} }, latest, "customer"), /Pengaturan akses/);
+  assert.throws(() => mergeAssistantSpec(base(), { public_chat: true, resources: {} }, latest, "customer"), /access settings changed/);
   const changed = base(); changed.sources.public_api.base_url = "https://other.test";
   const draft = { public_chat: true, resources: {}, sources: { public_api: { base_url: "https://mine.test", auth: "none" } } };
-  assert.throws(() => mergeAssistantSpec(base(), draft, changed, "customer"), /Alamat API berubah/);
+  assert.throws(() => mergeAssistantSpec(base(), draft, changed, "customer"), /API address changed/);
 });
 
 test("customer actions and incomplete admin identity are rejected by guided setup", () => {
   const model = { publicChat: true, userAuth: { enabled: false }, adminAuth: { enabled: true, me_path: "", role_path: "", admin_roles: "" }, resources: [{ endpoints: [{ method: "DELETE" }] }] };
-  assert.match(assistantProblems(model, "customer").join(" "), /hanya untuk membaca/);
-  assert.match(assistantProblems(model, "admin").join(" "), /identitas admin/);
+  assert.match(assistantProblems(model, "customer").join(" "), /read-only \(GET\)/);
+  assert.match(assistantProblems(model, "admin").join(" "), /admin identity endpoint/);
 });

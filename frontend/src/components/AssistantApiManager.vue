@@ -5,6 +5,7 @@ import CustomApiEditor from "@/components/CustomApiEditor.vue";
 import CustomApiSimple from "@/components/CustomApiSimple.vue";
 import CustomApiUserBar from "@/components/CustomApiUserBar.vue";
 import { hub, type AppDetail } from "@/services/hub";
+import { t, tProblem } from "@/i18n";
 import { useToast } from "@/stores/toast";
 import { assistantProblems, mergeAssistantSpec, type AssistantAudience } from "@/utils/assistantApi";
 import { fromSpec, problems, toSpec, type Model } from "@/utils/customApiSpec";
@@ -13,7 +14,7 @@ import { errorMessage } from "@/utils/format";
 const props = defineProps<{ app: AppDetail; editable: boolean; audience: AssistantAudience }>();
 const emit = defineEmits<{ (event: "saved"): void; (event: "advanced"): void; (event: "busy", value: boolean): void }>();
 const toast = useToast();
-const title = computed(() => props.audience === "admin" ? "Admin Assistant" : "Customer Service");
+const title = computed(() => t(props.audience === "admin" ? "Admin Assistant" : "Customer Service"));
 const model = reactive<Model>(fromSpec(null));
 const apiSource = ref("");
 const newUrl = ref("");
@@ -59,10 +60,10 @@ const eligibleSources = computed(() => model.sources.filter(source => source.key
 const issueList = computed(() => {
   const all = fromSpec(baseline.value).resources.length;
   const result = [...assistantProblems(model, props.audience), ...problems(model).filter(issue => issue !== "Add at least one endpoint." || !all)];
-  if (apiSource.value === "__new__" && !/^https?:\/\//.test(newUrl.value.trim())) result.unshift("Isi alamat API lengkap, misalnya https://api.example.com.");
+  if (apiSource.value === "__new__" && !/^https?:\/\//.test(newUrl.value.trim())) result.unshift(t("Enter the full API address, for example https://api.example.com."));
   const source = model.sources.find(item => item.key === defaultSource.value);
   const needsToken = props.audience === "admin" || model.userAuth.enabled;
-  if (source && source.auth !== (needsToken ? "user_token" : "none")) result.unshift("Pilih API publik untuk pengunjung, atau API dengan token untuk pengguna yang login. Gunakan URL lain jika perlu.");
+  if (source && source.auth !== (needsToken ? "user_token" : "none")) result.unshift(t("Choose a public API for visitors, or an API with a token for signed-in users. Use another URL if needed."));
   return result;
 });
 
@@ -82,7 +83,7 @@ watch(() => model.userAuth.enabled, () => { if (apiSource.value === "__new__") a
 
 async function save() {
   error.value = "";
-  if (issueList.value.length) { error.value = issueList.value[0]; return; }
+  if (issueList.value.length) { error.value = tProblem(issueList.value[0]); return; }
   saving.value = true;
   emit("busy", true);
   try {
@@ -91,9 +92,11 @@ async function save() {
     const saved = await hub.saveCustomApi(props.app.id, body);
     load(saved.custom_spec);
     emit("saved");
-    toast.ok(`API ${title.value} disimpan`);
+    toast.ok(t("{name} API saved", { name: title.value }));
   } catch (exc) {
-    error.value = errorMessage(exc);
+    const message = errorMessage(exc);
+    const used = /^The endpoint name '(.+)' is already used\. Choose another name\.$/.exec(message);
+    error.value = used ? t("The endpoint name '{key}' is already used. Choose another name.", { key: used[1] }) : tProblem(message);
   } finally {
     saving.value = false;
     emit("busy", false);
@@ -105,70 +108,70 @@ async function save() {
   <section :id="`assistant-api-${audience}`" class="card card-pad space-y-5">
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 class="section-title">API untuk {{ title }}</h2>
-        <p class="mt-1 text-sm text-subtle">{{ audience === 'admin' ? 'Hubungkan API admin, verifikasi role, lalu tambahkan endpoint yang boleh dipakai.' : 'Pilih akses pengunjung atau member, lalu masukkan endpoint layanan customer.' }}</p>
+        <h2 class="section-title">{{ $t("API for {name}", { name: title }) }}</h2>
+        <p class="mt-1 text-sm text-subtle">{{ $t(audience === 'admin' ? 'Connect the admin API, verify the role, then add the endpoints it may use.' : 'Choose visitor or member access, then enter the customer service endpoints.') }}</p>
       </div>
-      <span class="badge-neutral">{{ audience === 'admin' ? 'Login admin wajib' : 'Hanya baca' }}</span>
+      <span class="badge-neutral">{{ $t(audience === 'admin' ? 'Admin sign-in required' : 'Read only') }}</span>
     </header>
 
     <fieldset :disabled="!editable || saving" class="min-w-0 space-y-5">
       <section class="space-y-3 rounded-lg border border-line p-4">
-        <h3 class="text-sm font-semibold">1. Koneksi API</h3>
-        <label class="block"><span class="label">API yang digunakan</span>
+        <h3 class="text-sm font-semibold">{{ $t("1. API connection") }}</h3>
+        <label class="block"><span class="label">{{ $t("API to use") }}</span>
           <select v-model="apiSource" class="input" @change="applySource">
-            <option value="">API aplikasi ini</option>
+            <option value="">{{ $t("This app's API") }}</option>
             <option v-for="source in eligibleSources" :key="source.key" :value="source.key">{{ source.key }} - {{ source.base_url }}</option>
-            <option value="__new__">Gunakan URL API lain</option>
+            <option value="__new__">{{ $t("Use another API URL") }}</option>
           </select>
         </label>
-        <label v-if="apiSource === '__new__'" class="block"><span class="label">Alamat API {{ title }}</span><input v-model="newUrl" class="input font-mono" type="url" placeholder="https://api.example.com" @input="applySource" /></label>
+        <label v-if="apiSource === '__new__'" class="block"><span class="label">{{ $t("{name} API address", { name: title }) }}</span><input v-model="newUrl" class="input font-mono" type="url" placeholder="https://api.example.com" @input="applySource" /></label>
         <p v-else class="break-all font-mono text-xs text-subtle">{{ sourceUrl }}</p>
-        <p class="text-xs text-subtle">Pilihan API berlaku untuk endpoint asisten ini. Pengaturan asisten lainnya disimpan terpisah.</p>
+        <p class="text-xs text-subtle">{{ $t("The API choice applies to this assistant's endpoints. The other assistant's settings are saved separately.") }}</p>
       </section>
 
       <section class="space-y-3">
-        <h3 class="text-sm font-semibold">2. Akses {{ title }}</h3>
+        <h3 class="text-sm font-semibold">{{ $t("2. {name} access", { name: title }) }}</h3>
         <CustomApiAccess v-if="audience === 'customer'" :model="model" :editable="editable && !saving" :public-api="app.auth_type === 'none'" compact />
         <div v-else class="space-y-3 rounded-lg border border-line p-4">
-          <label class="block"><span class="label">Cara admin masuk</span><select v-model="model.adminAuth.mode" class="input"><option value="token">Pakai token admin dari website</option><option value="form">Login melalui API</option></select></label>
-          <p class="text-xs text-subtle">Token diverifikasi ke API Anda. Akun member biasa tidak bisa mengakses asisten admin.</p>
+          <label class="block"><span class="label">{{ $t("How admins sign in") }}</span><select v-model="model.adminAuth.mode" class="input"><option value="token">{{ $t("Use the admin token from the website") }}</option><option value="form">{{ $t("Sign in through the API") }}</option></select></label>
+          <p class="text-xs text-subtle">{{ $t("The token is verified against your API. Regular member accounts cannot reach the admin assistant.") }}</p>
           <div v-if="model.adminAuth.mode === 'form'" class="grid gap-3 sm:grid-cols-2">
-            <label><span class="label">Endpoint login</span><input v-model="model.adminAuth.login_path" class="input font-mono" placeholder="/api/login" /></label>
-            <label><span class="label">Lokasi token pada respons</span><input v-model="model.adminAuth.token_path" class="input font-mono" placeholder="data.access_token" /></label>
-            <label class="sm:col-span-2"><span class="label">Field login</span><input v-model="model.adminAuth.fields" class="input" placeholder="email, password" /></label>
+            <label><span class="label">{{ $t("Login endpoint") }}</span><input v-model="model.adminAuth.login_path" class="input font-mono" placeholder="/api/login" /></label>
+            <label><span class="label">{{ $t("Token location in the response") }}</span><input v-model="model.adminAuth.token_path" class="input font-mono" placeholder="data.access_token" /></label>
+            <label class="sm:col-span-2"><span class="label">{{ $t("Login fields") }}</span><input v-model="model.adminAuth.fields" class="input" placeholder="email, password" /></label>
           </div>
-          <label class="block"><span class="label">Endpoint identitas admin</span><input v-model="model.adminAuth.me_path" class="input font-mono" placeholder="/api/me" /></label>
+          <label class="block"><span class="label">{{ $t("Admin identity endpoint") }}</span><input v-model="model.adminAuth.me_path" class="input font-mono" placeholder="/api/me" /></label>
           <div class="grid gap-3 sm:grid-cols-2">
-            <label><span class="label">Lokasi role pada respons</span><input v-model="model.adminAuth.role_path" class="input font-mono" placeholder="role" /></label>
-            <label><span class="label">Role yang diizinkan</span><input v-model="model.adminAuth.admin_roles" class="input" placeholder="owner, admin" /></label>
+            <label><span class="label">{{ $t("Role location in the response") }}</span><input v-model="model.adminAuth.role_path" class="input font-mono" placeholder="role" /></label>
+            <label><span class="label">{{ $t("Allowed roles") }}</span><input v-model="model.adminAuth.admin_roles" class="input" placeholder="owner, admin" /></label>
           </div>
-          <details><summary class="cursor-pointer text-sm text-subtle">Pengaturan respons tambahan</summary><label class="mt-3 block"><span class="label">Lokasi nama pengguna</span><input v-model="model.adminAuth.name_path" class="input font-mono" placeholder="name" /></label></details>
+          <details><summary class="cursor-pointer text-sm text-subtle">{{ $t("More response settings") }}</summary><label class="mt-3 block"><span class="label">{{ $t("User name location") }}</span><input v-model="model.adminAuth.name_path" class="input font-mono" placeholder="name" /></label></details>
         </div>
       </section>
 
       <section class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-sm font-semibold">3. Endpoint {{ title }}</h3>
-          <button type="button" class="btn-ghost btn-sm" @click="grouped = !grouped">{{ grouped ? 'Tampilan sederhana' : 'Kelompokkan endpoint' }}</button>
+          <h3 class="text-sm font-semibold">{{ $t("3. {name} endpoints", { name: title }) }}</h3>
+          <button type="button" class="btn-ghost btn-sm" @click="grouped = !grouped">{{ $t(grouped ? 'Simple view' : 'Group endpoints') }}</button>
         </div>
-        <p class="text-xs text-subtle">Endpoint baru otomatis khusus {{ title }}. {{ audience === 'admin' ? 'Action tetap perlu diaktifkan di pengaturan Embed dan dikonfirmasi saat digunakan.' : 'Customer Service hanya menggunakan endpoint GET.' }}</p>
+        <p class="text-xs text-subtle">{{ $t("New endpoints belong to {name} automatically.", { name: title }) }} {{ $t(audience === 'admin' ? 'Actions still need to be enabled in the Embed settings and confirmed when used.' : 'Customer Service only uses GET endpoints.') }}</p>
         <CustomApiUserBar v-if="auth.enabled" v-model="testLinkId" v-model:signing-in="signingIn" :connector-id="app.id" :user-auth="auth" :editable="editable && !saving" />
         <CustomApiSimple v-if="!grouped" :model="model" :connector-id="app.id" :editable="editable && !saving" :link-id="testLinkId" :default-audience="audience" :default-source="defaultSource" @advanced="grouped = true" @sign-in="signingIn = true" />
         <CustomApiEditor v-else :model="model" :connector-id="app.id" :editable="editable && !saving" :link-id="testLinkId" :default-audience="audience" :default-source="defaultSource" @sign-in="signingIn = true" />
-        <p class="text-xs text-subtle">Untuk URL API baru, simpan pengaturan dahulu sebelum memakai Send. Field awal dapat diisi manual lalu dideteksi dari respons GET.</p>
+        <p class="text-xs text-subtle">{{ $t("For a new API URL, save the settings before using Send. Starting fields can be entered by hand and then detected from a GET response.") }}</p>
       </section>
     </fieldset>
 
     <details v-if="shared.length" class="rounded-lg border border-line p-4">
-      <summary class="cursor-pointer text-sm font-medium">{{ shared.length }} resource lama dipakai bersama</summary>
-      <p class="mt-2 text-xs text-subtle">Endpoint bersama tetap tersedia untuk kedua asisten sesuai izin aksesnya. Kelola pembagiannya melalui editor lanjutan.</p>
-      <ul class="my-3 space-y-1 text-sm"><li v-for="resource in shared" :key="resource.key">{{ resource.name || resource.key }} <span class="text-subtle">({{ resource.endpoints.length }} endpoint)</span></li></ul>
-      <button type="button" class="btn-secondary btn-sm" :disabled="saving" @click="emit('advanced')">Kelola endpoint bersama</button>
+      <summary class="cursor-pointer text-sm font-medium">{{ $t("{n} older resources are shared", { n: shared.length }) }}</summary>
+      <p class="mt-2 text-xs text-subtle">{{ $t("Shared endpoints stay available to both assistants under their access rules. Manage the split in the advanced editor.") }}</p>
+      <ul class="my-3 space-y-1 text-sm"><li v-for="resource in shared" :key="resource.key">{{ resource.name || resource.key }} <span class="text-subtle">({{ $t("{n} endpoints", { n: resource.endpoints.length }) }})</span></li></ul>
+      <button type="button" class="btn-secondary btn-sm" :disabled="saving" @click="emit('advanced')">{{ $t("Manage shared endpoints") }}</button>
     </details>
     <p v-if="error" role="alert" class="rounded-lg bg-bad-soft p-3 text-sm text-bad">{{ error }}</p>
     <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-      <span class="text-xs text-subtle">{{ dirty ? 'Ada perubahan yang belum disimpan' : 'Pengaturan tersimpan' }}</span>
-      <div class="flex gap-2"><button v-if="dirty" type="button" class="btn-ghost" :disabled="saving" @click="load(app.custom_spec)">Batalkan</button><button v-if="editable" type="button" class="btn-primary" :disabled="saving || !dirty" @click="save"><span v-if="saving" class="spinner" /> Simpan API {{ title }}</button></div>
+      <span class="text-xs text-subtle">{{ $t(dirty ? 'There are unsaved changes' : 'Settings saved') }}</span>
+      <div class="flex gap-2"><button v-if="dirty" type="button" class="btn-ghost" :disabled="saving" @click="load(app.custom_spec)">{{ $t("Discard") }}</button><button v-if="editable" type="button" class="btn-primary" :disabled="saving || !dirty" @click="save"><span v-if="saving" class="spinner" /> {{ $t("Save {name} API", { name: title }) }}</button></div>
     </div>
   </section>
 </template>

@@ -61,6 +61,7 @@ const PATHS: Record<string, string> = {
   tidy: "M4 5h6v5H4zM14 5h6v5h-6zM4 14h6v5H4zM14 14h6v5h-6z",
   maximize: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
   minimize: "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3.5 9h17M3.5 15h17M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z",
 };
 
 const d = () => PATHS[props.name] ?? PATHS.info;

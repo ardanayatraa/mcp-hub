@@ -2,6 +2,7 @@
 import { computed } from "vue";
 
 import type { ToolCard } from "@/services/hub";
+import { t } from "@/i18n";
 import { kindStyle } from "@/utils/toolKinds";
 
 // A tool as people read it: an icon for what it does, its name, and where it lives. The raw key stays available.
@@ -9,7 +10,7 @@ const props = withDefaults(defineProps<{ card?: ToolCard | null; fallback?: stri
   { card: null, fallback: null, size: "md", showKey: false });
 const style = computed(() => kindStyle(props.card?.kind));
 const where = computed(() => props.card
-  ? (props.card.app_name ? [props.card.app_name, props.card.module_name].filter(Boolean).join(" · ") : style.value.label)
+  ? (props.card.app_name ? [props.card.app_name, props.card.module_name].filter(Boolean).join(" · ") : t(style.value.label))
   : "");
 const link = computed(() => props.card?.tool_id ? `/tools/${props.card.tool_id}` : null);
 </script>
@@ -22,7 +23,7 @@ const link = computed(() => props.card?.tool_id ? `/tools/${props.card.tool_id}`
     </span>
     <span class="min-w-0">
       <span class="block truncate font-medium text-ink" :class="[size === 'sm' ? 'text-xs' : 'text-sm', link ? 'group-hover:underline' : '']">
-        {{ card?.title ?? fallback ?? "Unknown tool" }}</span>
+        {{ card?.title ?? fallback ?? $t("Unknown tool") }}</span>
       <span v-if="where || showKey || !card" class="block truncate text-xs text-subtle">
         <template v-if="where">{{ where }}</template>
         <template v-if="(showKey || !card) && (card?.mcp_name || fallback)"><template v-if="where"> · </template>

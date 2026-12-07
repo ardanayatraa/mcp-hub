@@ -6,6 +6,7 @@ import EmptyState from "@/components/EmptyState.vue";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { hub, type AppSummary } from "@/services/hub";
+import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import { appStatus, badgeClass, errorMessage, timeAgo } from "@/utils/format";
 import { useSlowFlag } from "@/utils/loading";
@@ -42,18 +43,18 @@ function removed() {
 }
 
 function health(app: AppSummary) {
-  if (app.circuit_open) return { tone: "bad", text: "Failing repeatedly" };
-  if (!app.health) return { tone: "neutral", text: "Not tested" };
+  if (app.circuit_open) return { tone: "bad", text: t("Failing repeatedly") };
+  if (!app.health) return { tone: "neutral", text: t("Not tested") };
   return app.health.status === "ok"
-    ? { tone: "ok", text: `Healthy · ${app.health.latency_ms ?? "?"} ms` }
-    : { tone: "bad", text: `Check failed (${app.health.error_category})` };
+    ? { tone: "ok", text: t("Healthy · {ms} ms", { ms: app.health.latency_ms ?? "?" }) }
+    : { tone: "bad", text: t("Check failed ({reason})", { reason: app.health.error_category }) };
 }
 </script>
 
 <template>
   <PageHeader title="Apps" subtitle="Set up APIs for embedded chat. Each app owns its data; the Hub only calls endpoints you allow.">
     <template #actions>
-      <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary"><AppIcon name="plus" :size="16" /> Set up Embed</RouterLink>
+      <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary"><AppIcon name="plus" :size="16" /> {{ $t("Set up Embed") }}</RouterLink>
     </template>
   </PageHeader>
 
@@ -62,16 +63,16 @@ function health(app: AppSummary) {
   <template v-if="!loaded">
     <LoadingSkeleton variant="cards" label="Loading apps" />
     <p v-if="slow" class="mt-4 flex items-center gap-2 text-xs text-subtle">
-      <span class="spinner h-3 w-3 text-brand" /> Checking connected apps for their current permissions. A slow app can take a few seconds.
+      <span class="spinner h-3 w-3 text-brand" /> {{ $t("Checking connected apps for their current permissions. A slow app can take a few seconds.") }}
     </p>
   </template>
 
   <div v-else-if="error" class="text-sm text-subtle">
-    The app list is unavailable. <button type="button" class="link" @click="load">Try again</button>
+    {{ $t("The app list is unavailable.") }} <button type="button" class="link" @click="load">{{ $t("Try again") }}</button>
   </div>
   <EmptyState v-else-if="!visible.length" icon="plug" title="No apps set up yet"
               text="Add your API, choose its endpoints, then configure the embedded chat widget.">
-    <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary">Set up your first Embed</RouterLink>
+    <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary">{{ $t("Set up your first Embed") }}</RouterLink>
   </EmptyState>
 
   <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -90,23 +91,23 @@ function health(app: AppSummary) {
           <span v-if="app.health?.checked_at" class="text-subtle">· {{ timeAgo(app.health.checked_at) }}</span>
         </p>
         <dl class="grid grid-cols-2 gap-2 border-t border-line pt-3 text-xs">
-          <div><dt class="text-subtle">Data sources on</dt><dd class="text-base font-semibold">{{ app.source_sync_error ? "—" : app.sources_enabled }}<span v-if="!app.source_sync_error" class="text-xs font-normal text-subtle"> / {{ app.sources_total }}</span></dd></div>
-          <div><dt class="text-subtle">Live tools</dt><dd class="text-base font-semibold">{{ app.source_sync_error ? "—" : app.tools_published }}<span v-if="!app.source_sync_error" class="text-xs font-normal text-subtle"> / {{ app.tools_total }}</span></dd></div>
+          <div><dt class="text-subtle">{{ $t("Data sources on") }}</dt><dd class="text-base font-semibold">{{ app.source_sync_error ? "—" : app.sources_enabled }}<span v-if="!app.source_sync_error" class="text-xs font-normal text-subtle"> / {{ app.sources_total }}</span></dd></div>
+          <div><dt class="text-subtle">{{ $t("Live tools") }}</dt><dd class="text-base font-semibold">{{ app.source_sync_error ? "—" : app.tools_published }}<span v-if="!app.source_sync_error" class="text-xs font-normal text-subtle"> / {{ app.tools_total }}</span></dd></div>
         </dl>
-        <p v-if="app.source_sync_error" class="text-xs text-bad">Permissions unavailable. Check connection.</p>
+        <p v-if="app.source_sync_error" class="text-xs text-bad">{{ $t("Permissions unavailable. Check connection.") }}</p>
       </RouterLink>
       <footer class="flex items-center gap-1 border-t border-line px-3 py-2">
-        <RouterLink :to="`/apps/${app.id}?tab=keys`" class="btn-ghost btn-sm"><AppIcon name="key" :size="14" /> API keys</RouterLink>
+        <RouterLink :to="`/apps/${app.id}?tab=keys`" class="btn-ghost btn-sm"><AppIcon name="key" :size="14" /> {{ $t("API keys") }}</RouterLink>
         <RouterLink v-if="session.canWrite && app.status !== 'archived'" :to="`/apps/${app.id}?tab=connection`" class="btn-ghost btn-sm">
-          <AppIcon name="pencil" :size="14" /> Edit</RouterLink>
+          <AppIcon name="pencil" :size="14" /> {{ $t("Edit") }}</RouterLink>
         <button v-if="session.canWrite" type="button" class="btn-ghost btn-sm ml-auto text-bad hover:bg-bad-soft hover:text-bad"
-                :aria-label="`Delete ${app.name}`" @click="deleting = app"><AppIcon name="trash" :size="14" /> Delete</button>
+                :aria-label="$t('Delete {name}', { name: app.name })" @click="deleting = app"><AppIcon name="trash" :size="14" /> {{ $t("Delete") }}</button>
       </footer>
     </article>
   </div>
 
   <button v-if="archivedCount" type="button" class="btn-ghost btn-sm mt-4" @click="showArchived = !showArchived">
-    {{ showArchived ? "Hide" : "Show" }} {{ archivedCount }} archived
+    {{ $t(showArchived ? "Hide {n} archived" : "Show {n} archived", { n: archivedCount }) }}
   </button>
 
   <DeleteAppDialog v-if="deleting" :app="deleting" @close="deleting = null" @deleted="removed" @changed="load" />

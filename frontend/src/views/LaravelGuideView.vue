@@ -16,12 +16,12 @@ const kit = {
   <GuidePage :guide="GUIDE" :sections="SECTIONS" markdown-name="MCP_HUB_LARAVEL_GUIDE.md" :kit="kit">
     <template #footer>
       <section class="card mb-6 p-6">
-        <h2 class="card-title">Ready to connect?</h2>
-        <p class="card-description mt-1.5">Add the app, check the connection, then give your AI client a key.</p>
+        <h2 class="card-title">{{ $t("Ready to connect?") }}</h2>
+        <p class="card-description mt-1.5">{{ $t("Add the app, check the connection, then give your AI client a key.") }}</p>
         <div class="mt-4 flex flex-wrap gap-2">
-          <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary"><AppIcon name="plus" :size="16" /> Connect app</RouterLink>
-          <RouterLink to="/docs/guide" class="btn-secondary">User guide</RouterLink>
-          <RouterLink to="/access" class="btn-ghost">Client keys</RouterLink>
+          <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary"><AppIcon name="plus" :size="16" /> {{ $t("Connect app") }}</RouterLink>
+          <RouterLink to="/docs/guide" class="btn-secondary">{{ $t("User guide") }}</RouterLink>
+          <RouterLink to="/access" class="btn-ghost">{{ $t("Client keys") }}</RouterLink>
         </div>
       </section>
     </template>

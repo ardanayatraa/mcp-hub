@@ -67,42 +67,42 @@ function saveAsTool() {
   <div class="grid gap-6 xl:grid-cols-5">
     <section class="card card-pad min-w-0 space-y-5 xl:col-span-2">
       <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-        <label><span class="label">App</span>
-          <select v-model="connectorId" class="input"><option value="" disabled>Choose an app</option>
+        <label><span class="label">{{ $t("App") }}</span>
+          <select v-model="connectorId" class="input"><option value="" disabled>{{ $t("Choose an app") }}</option>
             <option v-for="app in apps" :key="app.id" :value="app.id">{{ app.name }} · {{ app.environment }}</option></select></label>
-        <label><span class="label">Data source</span>
+        <label><span class="label">{{ $t("Data source") }}</span>
           <select v-model="moduleKey" class="input" :disabled="!connectorId">
-            <option v-for="item in appSources" :key="item.id" :value="item.module_key">{{ item.name }}{{ item.enabled ? "" : " (off for AI)" }}</option></select></label>
+            <option v-for="item in appSources" :key="item.id" :value="item.module_key">{{ item.name }}{{ item.enabled ? "" : ` ${$t("(off for AI)")}` }}</option></select></label>
       </div>
-      <p v-if="connectorId && !appSources.length" class="text-sm text-subtle">This app has no data source with a list route.</p>
+      <p v-if="connectorId && !appSources.length" class="text-sm text-subtle">{{ $t("This app has no data source with a list route.") }}</p>
       <ReportBuilder v-if="source" :key="builderKey" v-model="spec" :fields="reportFields(source)" />
     </section>
 
     <section class="min-w-0 space-y-6 xl:col-span-3">
       <div class="card card-pad space-y-4">
         <div class="flex flex-wrap items-center gap-3">
-          <div class="flex rounded-lg border border-line p-0.5" role="group" aria-label="Data">
+          <div class="flex rounded-lg border border-line p-0.5" role="group" :aria-label="$t('Data')">
             <button v-for="option in ['sample', 'live']" :key="option" type="button" class="rounded-md px-3 py-1.5 text-xs font-medium"
                     :class="mode === option ? 'bg-brand-soft text-brand' : 'text-subtle'" @click="mode = option as 'sample' | 'live'">
-              {{ option === "sample" ? "Sample data" : "Live data" }}</button>
+              {{ $t(option === "sample" ? "Sample data" : "Live data") }}</button>
           </div>
-          <button class="btn-primary" type="button" :disabled="busy || !source" @click="run"><AppIcon name="play" :size="16" /> Run report</button>
-          <button class="btn-secondary ml-auto" type="button" :disabled="!source" @click="saveAsTool"><AppIcon name="plus" :size="16" /> Save as tool</button>
+          <button class="btn-primary" type="button" :disabled="busy || !source" @click="run"><AppIcon name="play" :size="16" /> {{ $t("Run report") }}</button>
+          <button class="btn-secondary ml-auto" type="button" :disabled="!source" @click="saveAsTool"><AppIcon name="plus" :size="16" /> {{ $t("Save as tool") }}</button>
         </div>
         <label v-if="mode === 'live' && source?.endpoints.find((item) => item.key === source?.report_endpoint_effective)?.requires_user_context" class="block">
-          <span class="label">Delegation token from the app</span>
+          <span class="label">{{ $t("Delegation token from the app") }}</span>
           <input v-model="delegation" class="input font-mono text-xs" type="password" autocomplete="off" />
-          <span class="hint">This data source is user-scoped. Live previews need a short-lived token the app signs for a user.</span>
+          <span class="hint">{{ $t("This data source is user-scoped. Live previews need a short-lived token the app signs for a user.") }}</span>
         </label>
         <template v-if="result">
           <p v-if="!result.passed" class="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{{ result.error_code }}: {{ result.error_message }}</p>
           <ResultView v-if="result.preview" :result="result.preview" />
         </template>
-        <p v-else class="text-sm text-subtle">Run the report to see the summary, totals and rows an AI client would receive.</p>
+        <p v-else class="text-sm text-subtle">{{ $t("Run the report to see the summary, totals and rows an AI client would receive.") }}</p>
       </div>
       <div class="card card-pad">
-        <h2 class="section-title mb-1">run_report arguments</h2>
-        <p class="mb-3 text-xs text-subtle">What an AI client sends for this report. Useful for prompts and app gateways.</p>
+        <h2 class="section-title mb-1">{{ $t("run_report arguments") }}</h2>
+        <p class="mb-3 text-xs text-subtle">{{ $t("What an AI client sends for this report. Useful for prompts and app gateways.") }}</p>
         <CodeBlock :code="argumentsJson" max-height="16rem" />
       </div>
     </section>

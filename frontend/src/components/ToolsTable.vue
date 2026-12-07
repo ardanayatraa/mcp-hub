@@ -5,6 +5,7 @@ import { useRouter } from "vue-router";
 import ModalDialog from "@/components/ModalDialog.vue";
 import PaginationBar from "@/components/PaginationBar.vue";
 import type { BuiltinTool, Tool } from "@/services/hub";
+import { numberLocale, t } from "@/i18n";
 import { badgeClass, timeAgo, toolStatus } from "@/utils/format";
 import { TOOL_KINDS, kindStyle, toolKind } from "@/utils/toolKinds";
 
@@ -31,17 +32,17 @@ const rows = computed<Row[]>(() => [
   ...props.builtins.map((tool) => ({
     key: tool.name, title: tool.title, name: tool.name, description: tool.description,
     kind: tool.requires === "memory" ? "memory" : tool.name === "run_report" ? "report" : "hub",
-    app: "Hub", source: tool.requires === "memory" ? "Apps with memory on" : "Every allowed data source",
-    status: tool.requires === "memory" ? { label: "Opt-in per app", tone: "neutral" } : { label: "Always on", tone: "ok" },
-    calls: props.usage[tool.name] ?? 0, check: { text: "Built in", tone: "text-subtle", when: null }, link: null, builtin: tool,
+    app: "Hub", source: tool.requires === "memory" ? t("Apps with memory on") : t("Every allowed data source"),
+    status: tool.requires === "memory" ? { label: t("Opt-in per app"), tone: "neutral" } : { label: t("Always on"), tone: "ok" },
+    calls: props.usage[tool.name] ?? 0, check: { text: t("Built in"), tone: "text-subtle", when: null }, link: null, builtin: tool,
   })),
   ...props.tools.map((tool) => ({
     key: tool.id, title: tool.display_title, name: tool.mcp_name, description: tool.description,
     kind: toolKind(tool.template, tool.tool_key), app: tool.app_name ?? "", source: tool.module_name ?? "",
     status: toolStatus(tool), calls: props.usage[tool.tool_key] ?? 0,
     check: tool.last_test
-      ? { text: tool.last_test.passed ? "Passed" : "Failed", tone: tool.last_test.passed ? "text-ok" : "text-bad", when: tool.last_test.created_at }
-      : { text: tool.source_managed ? "Managed by app" : "Not tested", tone: "text-subtle", when: null },
+      ? { text: t(tool.last_test.passed ? "Passed" : "Failed"), tone: tool.last_test.passed ? "text-ok" : "text-bad", when: tool.last_test.created_at }
+      : { text: t(tool.source_managed ? "Managed by app" : "Not tested"), tone: "text-subtle", when: null },
     link: `/tools/${tool.id}`, builtin: null,
   })),
 ]);
@@ -66,7 +67,7 @@ const filtered = computed(() => {
     && (!status.value || row.status.label === status.value)
     && words.every((word) => `${row.title} ${row.name} ${row.app} ${row.source} ${row.description}`.toLowerCase().includes(word)));
   const value = (row: Row) => sortBy.value === "calls" ? row.calls
-    : sortBy.value === "kind" ? kindStyle(row.kind).label : sortBy.value === "status" ? row.status.label : row[sortBy.value];
+    : sortBy.value === "kind" ? t(kindStyle(row.kind).label) : sortBy.value === "status" ? row.status.label : row[sortBy.value];
   return [...list].sort((a, b) => {
     const left = value(a);
     const right = value(b);
@@ -119,15 +120,15 @@ function clear() {
     <div class="flex flex-wrap items-center gap-2">
       <div class="relative min-w-[14rem] flex-1">
         <AppIcon name="search" :size="14" class="pointer-events-none absolute left-2.5 top-2.5 text-subtle" />
-        <input v-model="search" class="input pl-8" placeholder="Search name, app, data source or description" aria-label="Search tools" />
+        <input v-model="search" class="input pl-8" :placeholder="$t('Search name, app, data source or description')" :aria-label="$t('Search tools')" />
       </div>
-      <select v-model="app" class="input w-44" aria-label="App"><option value="">All apps</option>
-        <option v-for="name in appOptions" :key="name" :value="name">{{ name === "Hub" ? "Hub tools" : name }}</option></select>
-      <select v-model="kind" class="input w-40" aria-label="Kind"><option value="">Any kind</option>
-        <option v-for="[key, style] in kindOptions" :key="key" :value="key">{{ style.label }}</option></select>
-      <select v-model="status" class="input w-40" aria-label="Status"><option value="">Any status</option>
+      <select v-model="app" class="input w-44" :aria-label="$t('App')"><option value="">{{ $t("All apps") }}</option>
+        <option v-for="name in appOptions" :key="name" :value="name">{{ name === "Hub" ? $t("Hub tools") : name }}</option></select>
+      <select v-model="kind" class="input w-40" :aria-label="$t('Kind')"><option value="">{{ $t("Any kind") }}</option>
+        <option v-for="[key, style] in kindOptions" :key="key" :value="key">{{ $t(style.label) }}</option></select>
+      <select v-model="status" class="input w-40" :aria-label="$t('Status')"><option value="">{{ $t("Any status") }}</option>
         <option v-for="label in statusOptions" :key="label">{{ label }}</option></select>
-      <button v-if="search || app || kind || status" type="button" class="btn-ghost text-xs" @click="clear">Clear filters</button>
+      <button v-if="search || app || kind || status" type="button" class="btn-ghost text-xs" @click="clear">{{ $t("Clear filters") }}</button>
     </div>
 
     <div class="card overflow-x-auto">
@@ -137,12 +138,12 @@ function clear() {
             <th v-for="column in ([['title', 'Tool'], ['kind', 'Kind'], ['app', 'App · data source'], ['status', 'Status'], ['calls', 'Calls (7 days)']] as const)"
                 :key="column[0]" :aria-sort="ariaSort(column[0])" :class="column[0] === 'calls' ? 'text-right' : ''">
               <button type="button" class="inline-flex items-center gap-1 font-medium hover:text-ink" @click="sort(column[0])">
-                {{ column[1] }}
+                {{ $t(column[1]) }}
                 <AppIcon :name="sortBy === column[0] ? (descending ? 'chevron-down' : 'chevron-up') : 'chevrons-up-down'" :size="12"
                          :class="sortBy === column[0] ? 'text-ink' : 'text-subtle/60'" />
               </button>
             </th>
-            <th>Last test</th>
+            <th>{{ $t("Last test") }}</th>
           </tr>
         </thead>
         <tbody>
@@ -155,14 +156,14 @@ function clear() {
                   <span class="block truncate font-mono text-xs text-subtle">{{ row.name }}</span></span>
               </span>
             </td>
-            <td class="whitespace-nowrap text-xs">{{ kindStyle(row.kind).label }}</td>
-            <td class="text-xs"><p>{{ row.app === "Hub" ? "Hub tool" : row.app }}</p><p class="text-subtle">{{ row.source }}</p></td>
+            <td class="whitespace-nowrap text-xs">{{ $t(kindStyle(row.kind).label) }}</td>
+            <td class="text-xs"><p>{{ row.app === "Hub" ? $t("Hub tool") : row.app }}</p><p class="text-subtle">{{ row.source }}</p></td>
             <td><span :class="badgeClass(row.status.tone as never)">{{ row.status.label }}</span></td>
-            <td class="text-right tabular-nums" :class="row.calls ? 'font-medium' : 'text-subtle'">{{ row.calls.toLocaleString() }}</td>
+            <td class="text-right tabular-nums" :class="row.calls ? 'font-medium' : 'text-subtle'">{{ row.calls.toLocaleString(numberLocale()) }}</td>
             <td class="whitespace-nowrap text-xs"><span :class="row.check.tone">{{ row.check.text }}</span>
               <span v-if="row.check.when" class="text-subtle"> · {{ timeAgo(row.check.when) }}</span></td>
           </tr>
-          <tr v-if="!shown.length"><td colspan="6" class="py-10 text-center text-subtle">No tools match these filters.</td></tr>
+          <tr v-if="!shown.length"><td colspan="6" class="py-10 text-center text-subtle">{{ $t("No tools match these filters.") }}</td></tr>
         </tbody>
       </table>
     </div>
@@ -177,7 +178,7 @@ function clear() {
         </div>
         <p class="text-sm">{{ opened.description }}</p>
         <div>
-          <p class="label">What it takes</p>
+          <p class="label">{{ $t("What it takes") }}</p>
           <ul v-if="parameters(opened.builtin).length" class="space-y-1.5">
             <li v-for="param in parameters(opened.builtin)" :key="param.name" class="text-sm">
               <span class="font-mono font-medium">{{ param.name }}</span><span v-if="param.required" class="text-bad">*</span>
@@ -185,14 +186,14 @@ function clear() {
               <span v-if="param.description" class="block text-xs text-subtle">{{ param.description }}</span>
             </li>
           </ul>
-          <p v-else class="text-sm text-subtle">No parameters.</p>
+          <p v-else class="text-sm text-subtle">{{ $t("No parameters.") }}</p>
         </div>
-        <p class="text-xs text-subtle">{{ opened.calls ? `Called ${opened.calls === 1 ? "once" : `${opened.calls.toLocaleString()} times`} in the last 7 days.` : "Not called in the last 7 days." }}</p>
+        <p class="text-xs text-subtle">{{ opened.calls ? $plural(opened.calls, "Called once in the last 7 days.", "Called {count} times in the last 7 days.") : $t("Not called in the last 7 days.") }}</p>
       </div>
       <template #footer>
         <RouterLink v-if="opened.name === 'run_report'" to="/tools/report" class="btn-secondary">
-          <AppIcon name="chart" :size="16" /> Try it in the playground</RouterLink>
-        <button type="button" class="btn-primary" @click="opened = null">Done</button>
+          <AppIcon name="chart" :size="16" /> {{ $t("Try it in the playground") }}</RouterLink>
+        <button type="button" class="btn-primary" @click="opened = null">{{ $t("Done") }}</button>
       </template>
     </ModalDialog>
   </section>

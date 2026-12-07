@@ -2,6 +2,7 @@
 import { computed, reactive } from "vue";
 
 import CustomApiResourceAccess from "@/components/CustomApiResourceAccess.vue";
+import { t } from "@/i18n";
 import { hub, type CustomApiProbe } from "@/services/hub";
 import { errorMessage } from "@/utils/format";
 import { emptyEndpoint, FIELD_TYPES, slug, type Field, type Model, type Resource } from "@/utils/customApiSpec";
@@ -48,7 +49,7 @@ async function send(resource: Resource) {
     for (const match of endpoint.path.matchAll(/\{([A-Za-z][A-Za-z0-9_]*)\}/g)) {
       if (!(match[1] in params)) {
         more[at] = true;
-        throw new Error(`Give a test value for {${match[1]}} under More options.`);
+        throw new Error(t("Give a test value for {name} under More options.", { name: `{${match[1]}}` }));
       }
     }
     const found = await hub.probeCustomApi(props.connectorId, {
@@ -106,24 +107,24 @@ const tone = (status: number) => (status >= 200 && status < 300 ? "text-ok" : "t
 <template>
   <div class="space-y-4">
     <p v-if="!model.resources.length" class="rounded-lg border border-dashed border-line p-6 text-center text-sm text-subtle">
-      No endpoints yet. Add one: give it a name and an address, then click Send.
+      {{ $t("No endpoints yet. Add one: give it a name and an address, then click Send.") }}
     </p>
 
     <template v-for="resource in model.resources" :key="indexOf(resource)">
       <article v-if="single(resource)" class="space-y-3 rounded-lg border border-line p-4">
         <div class="flex flex-wrap items-center gap-2">
-          <input v-model="resource.name" class="input w-44 font-medium" placeholder="Name, e.g. My orders" :disabled="!editable"
-                 aria-label="Endpoint name" @input="rename(resource)" />
-          <select v-model="resource.endpoints[0].method" class="input w-28 font-mono" :disabled="!editable" aria-label="HTTP method"><option v-for="method in defaultAudience === 'customer' ? ['GET'] : ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']" :key="method" :value="method">{{ method }}</option></select>
-          <input v-model="resource.endpoints[0].path" class="input min-w-[12rem] flex-1 font-mono" placeholder="/api/pesanan" :disabled="!editable" aria-label="Address" />
+          <input v-model="resource.name" class="input w-44 font-medium" :placeholder="$t('Name, e.g. My orders')" :disabled="!editable"
+                 :aria-label="$t('Endpoint name')" @input="rename(resource)" />
+          <select v-model="resource.endpoints[0].method" class="input w-28 font-mono" :disabled="!editable" :aria-label="$t('HTTP method')"><option v-for="method in defaultAudience === 'customer' ? ['GET'] : ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']" :key="method" :value="method">{{ method }}</option></select>
+          <input v-model="resource.endpoints[0].path" class="input min-w-[12rem] flex-1 font-mono" placeholder="/api/pesanan" :disabled="!editable" :aria-label="$t('Address')" />
           <button type="button" class="btn-primary btn-sm" :disabled="resource.endpoints[0].method !== 'GET' || probes[indexOf(resource)]?.busy || !resource.endpoints[0].path.startsWith('/')" @click="send(resource)">
-            <span v-if="probes[indexOf(resource)]?.busy" class="spinner" /> Send</button>
-          <button v-if="editable" type="button" class="btn-ghost btn-sm text-bad" aria-label="Remove endpoint" @click="model.resources.splice(indexOf(resource), 1)">✕</button>
+            <span v-if="probes[indexOf(resource)]?.busy" class="spinner" /> {{ $t("Send") }}</button>
+          <button v-if="editable" type="button" class="btn-ghost btn-sm text-bad" :aria-label="$t('Remove endpoint')" @click="model.resources.splice(indexOf(resource), 1)">✕</button>
         </div>
 
         <CustomApiResourceAccess v-if="!defaultAudience" :model="model" :resource="resource" :editable="editable" />
-        <p v-if="resource.endpoints[0].method !== 'GET'" class="text-xs text-subtle">Action parameters become the request body. Review and confirm actions in the admin chat. Send only probes GET requests.</p>
-        <input v-model="resource.endpoints[0].description" class="input" placeholder="What does it return? e.g. The signed-in user's orders" :disabled="!editable" aria-label="Description" />
+        <p v-if="resource.endpoints[0].method !== 'GET'" class="text-xs text-subtle">{{ $t("Action parameters become the request body. Review and confirm actions in the admin chat. Send only probes GET requests.") }}</p>
+        <input v-model="resource.endpoints[0].description" class="input" :placeholder="$t(`What does it return? e.g. The signed-in user's orders`)" :disabled="!editable" :aria-label="$t('Description')" />
 
         <template v-if="probes[indexOf(resource)] && !probes[indexOf(resource)].busy">
           <p v-if="probes[indexOf(resource)].error" class="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{{ probes[indexOf(resource)].error }}</p>
@@ -131,69 +132,69 @@ const tone = (status: number) => (status >= 200 && status < 300 ? "text-ok" : "t
             <span class="font-mono font-semibold" :class="tone(probes[indexOf(resource)].status)">{{ probes[indexOf(resource)].status }}</span>
             <span class="text-subtle"> · {{ probes[indexOf(resource)].elapsed_ms }} ms</span>
             <span v-if="probes[indexOf(resource)].user_rejected" class="text-subtle">
-              · this user's sign-in was refused.
-              <button v-if="editable" type="button" class="font-medium underline" @click="emit('signIn')">Sign in again</button>
+              · {{ $t("this user's sign-in was refused.") }}
+              <button v-if="editable" type="button" class="font-medium underline" @click="emit('signIn')">{{ $t("Sign in again") }}</button>
             </span>
             <span v-else-if="probes[indexOf(resource)].needs_user_sign_in || ([401, 403].includes(probes[indexOf(resource)].status) && !linkId)" class="text-subtle">
-              · this API wants a signed-in user.
-              <button v-if="editable" type="button" class="font-medium underline" @click="emit('signIn')">Sign in as user</button>
-              or add the fields below by hand.
+              · {{ $t("this API wants a signed-in user.") }}
+              <button v-if="editable" type="button" class="font-medium underline" @click="emit('signIn')">{{ $t("Sign in as user") }}</button>
+              {{ $t("or add the fields below by hand.") }}
             </span>
-            <span v-else-if="!probes[indexOf(resource)].json" class="text-subtle"> · the answer is not JSON</span>
-            <span v-else-if="probes[indexOf(resource)].count !== undefined" class="text-subtle"> · {{ probes[indexOf(resource)].count }} records found</span>
+            <span v-else-if="!probes[indexOf(resource)].json" class="text-subtle"> · {{ $t("the answer is not JSON") }}</span>
+            <span v-else-if="probes[indexOf(resource)].count !== undefined" class="text-subtle"> · {{ $t("{n} records found", { n: probes[indexOf(resource)].count }) }}</span>
           </p>
         </template>
 
         <div>
-          <span class="label">Fields AI may see</span>
+          <span class="label">{{ $t("Fields AI may see") }}</span>
           <div class="flex flex-wrap gap-2">
             <label v-for="name in candidates(resource)" :key="name"
                    class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs"
                    :class="locked(resource, name) ? 'border-line text-subtle opacity-60' : on(resource, name) ? 'border-brand bg-brand-soft text-ink' : 'border-line text-subtle'">
               <input type="checkbox" :checked="on(resource, name)" :disabled="!editable || locked(resource, name)" @change="toggle(resource, name)" />
               <span class="font-mono">{{ name }}</span>
-              <span v-if="locked(resource, name)" title="Looks sensitive: always blocked from AI">🔒</span>
+              <span v-if="locked(resource, name)" :title="$t('Looks sensitive: always blocked from AI')">🔒</span>
             </label>
           </div>
           <form v-if="editable" class="mt-2 flex flex-wrap items-center gap-2" @submit.prevent="addField(resource)">
-            <input :value="draft[indexOf(resource)]?.name ?? ''" class="input w-44 font-mono" placeholder="add a field by hand"
-                   aria-label="New field name" @input="draft[indexOf(resource)] = { name: ($event.target as HTMLInputElement).value, type: draft[indexOf(resource)]?.type ?? 'string' }" />
-            <select :value="draft[indexOf(resource)]?.type ?? 'string'" class="input w-32" aria-label="New field type"
+            <input :value="draft[indexOf(resource)]?.name ?? ''" class="input w-44 font-mono" :placeholder="$t('add a field by hand')"
+                   :aria-label="$t('New field name')" @input="draft[indexOf(resource)] = { name: ($event.target as HTMLInputElement).value, type: draft[indexOf(resource)]?.type ?? 'string' }" />
+            <select :value="draft[indexOf(resource)]?.type ?? 'string'" class="input w-32" :aria-label="$t('New field type')"
                     @change="draft[indexOf(resource)] = { name: draft[indexOf(resource)]?.name ?? '', type: ($event.target as HTMLSelectElement).value as Field['type'] }">
               <option v-for="t in FIELD_TYPES" :key="t">{{ t }}</option></select>
-            <button type="submit" class="btn-ghost btn-sm">Add</button>
+            <button type="submit" class="btn-ghost btn-sm">{{ $t("Add") }}</button>
           </form>
         </div>
 
         <details :open="more[indexOf(resource)]" @toggle="more[indexOf(resource)] = ($event.target as HTMLDetailsElement).open">
-          <summary class="cursor-pointer text-sm font-medium text-subtle">More options: parameters, headers, where the data is</summary>
+          <summary class="cursor-pointer text-sm font-medium text-subtle">{{ $t("More options: parameters, headers, where the data is") }}</summary>
           <div class="mt-3 space-y-4">
-            <label class="block"><span class="label">Records are at</span>
-              <input v-model="resource.endpoints[0].result_path" class="input font-mono" placeholder="products (empty = the whole answer)" :disabled="!editable" /></label>
+            <label class="block"><span class="label">{{ $t("Records are at") }}</span>
+              <input v-model="resource.endpoints[0].result_path" class="input font-mono" :placeholder="$t('products (empty = the whole answer)')" :disabled="!editable" /></label>
             <div>
               <div class="mb-1 flex items-center justify-between">
-                <span class="label mb-0">Parameters</span>
-                <button v-if="editable" type="button" class="btn-ghost btn-sm" @click="resource.endpoints[0].params.push({ name: '', type: 'string', required: false, test: '' })">+ Parameter</button>
+                <span class="label mb-0">{{ $t("Parameters") }}</span>
+                <button v-if="editable" type="button" class="btn-ghost btn-sm" @click="resource.endpoints[0].params.push({ name: '', type: 'string', required: false, test: '' })">{{ $t("+ Parameter") }}</button>
               </div>
-              <p v-if="!resource.endpoints[0].params.length" class="text-xs text-subtle">None. Use <span class="code">{id}</span> in the address for a value taken from the question.</p>
+              <p v-if="!resource.endpoints[0].params.length" class="text-xs text-subtle">{{ $t("None. Use") }} <span class="code">{id}</span> {{ $t("in the address for a value taken from the question.") }}</p>
               <div v-for="(param, n) in resource.endpoints[0].params" :key="n" class="mb-2 grid grid-cols-[1fr_6.5rem_auto_1fr_auto] items-center gap-2">
-                <input v-model="param.name" class="input font-mono" placeholder="q" :disabled="!editable" aria-label="Parameter name" />
-                <select v-model="param.type" class="input" :disabled="!editable" aria-label="Parameter type"><option v-for="t in FIELD_TYPES" :key="t">{{ t }}</option></select>
-                <label class="flex items-center gap-1 text-xs"><input v-model="param.required" type="checkbox" :disabled="!editable" /> required</label>
-                <input v-model="param.test" class="input" placeholder="test value (not saved)" aria-label="Test value" />
-                <button v-if="editable" type="button" class="btn-ghost btn-sm text-bad" aria-label="Remove parameter" @click="resource.endpoints[0].params.splice(n, 1)">✕</button>
+                <input v-model="param.name" class="input font-mono" placeholder="q" :disabled="!editable" :aria-label="$t('Parameter name')" />
+                <select v-model="param.type" class="input" :disabled="!editable" :aria-label="$t('Parameter type')"><option v-for="t in FIELD_TYPES" :key="t">{{ t }}</option></select>
+                <label class="flex items-center gap-1 text-xs"><input v-model="param.required" type="checkbox" :disabled="!editable" /> {{ $t("required") }}</label>
+                <input v-model="param.test" class="input" :placeholder="$t('test value (not saved)')" :aria-label="$t('Test value')" />
+                <button v-if="editable" type="button" class="btn-ghost btn-sm text-bad" :aria-label="$t('Remove parameter')" @click="resource.endpoints[0].params.splice(n, 1)">✕</button>
               </div>
             </div>
             <div>
               <div class="mb-1 flex items-center justify-between">
-                <span class="label mb-0">Headers</span>
-                <button v-if="editable" type="button" class="btn-ghost btn-sm" @click="resource.endpoints[0].headers.push({ name: '', value: '' })">+ Header</button>
+                <span class="label mb-0">{{ $t("Headers") }}</span>
+                <button v-if="editable" type="button" class="btn-ghost btn-sm" @click="resource.endpoints[0].headers.push({ name: '', value: '' })">{{ $t("+ Header") }}</button>
               </div>
-              <p v-if="!resource.endpoints[0].headers.length" class="text-xs text-subtle">None. Fixed, non-secret headers only; the API key belongs to the connection.</p>
+              <p v-if="!resource.endpoints[0].headers.length" class="text-xs text-subtle">{{ $t("None. Fixed, non-secret headers only; the API key belongs to the connection.") }}</p>
               <div v-for="(header, n) in resource.endpoints[0].headers" :key="n" class="mb-2 grid grid-cols-[1fr_1fr_auto] items-center gap-2">
-                <input v-model="header.name" class="input font-mono" placeholder="Accept-Language" :disabled="!editable" aria-label="Header name" />
-                <input v-model="header.value" class="input font-mono" placeholder="id" :disabled="!editable" aria-label="Header value" />
-                <button v-if="editable" type="button" class="btn-ghost btn-sm text-bad" aria-label="Remove header" @click="resource.endpoints[0].headers.splice(n, 1)">✕</button>
+                <input v-model="header.name" class="input font-mono" placeholder="Accept-Language" :disabled="!editable" :aria-label="$t('Header name')" />
+                <input v-model="header.value" class="input font-mono" placeholder="id" :disabled="!editable" :aria-label="$t('Header value')" />
+                <button v-if="editable" type="button" class="btn-ghost btn-sm text-bad" :aria-label="$t('Remove header')" @click="resource.endpoints[0].headers.splice(n, 1)">✕</button>
               </div>
             </div>
           </div>
@@ -202,10 +203,10 @@ const tone = (status: number) => (status >= 200 && status < 300 ? "text-ok" : "t
     </template>
 
     <p v-if="several.length" class="rounded-lg bg-muted/60 px-3 py-2 text-sm text-subtle">
-      {{ several.map((item) => item.name || item.key).join(", ") }} groups several endpoints and can only be edited in
-      <button type="button" class="font-medium underline" @click="emit('advanced')">Advanced</button> mode.
+      {{ $t("{names} groups several endpoints and can only be edited in", { names: several.map((item) => item.name || item.key).join(", ") }) }}
+      <button type="button" class="font-medium underline" @click="emit('advanced')">{{ $t("Advanced") }}</button> {{ $t("mode.") }}
     </p>
 
-    <button v-if="editable" type="button" class="btn-secondary" @click="add">+ Endpoint</button>
+    <button v-if="editable" type="button" class="btn-secondary" @click="add">{{ $t("+ Endpoint") }}</button>
   </div>
 </template>

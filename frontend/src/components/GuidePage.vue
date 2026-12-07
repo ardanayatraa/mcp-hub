@@ -8,6 +8,7 @@ import InlineText from "@/components/InlineText.vue";
 import { guideMarkdown, withMcpUrl, type GuideMeta, type GuideSection } from "@/docs/guide";
 import { hub } from "@/services/hub";
 import { useToast } from "@/stores/toast";
+import { t } from "@/i18n";
 import { download, zipFiles } from "@/utils/download";
 
 // A long-form guide: sections with a table of contents, copyable code, Markdown download and print.
@@ -59,7 +60,7 @@ onBeforeUnmount(() => scroller?.removeEventListener("scroll", onScroll));
 function downloadKit() {
   if (!props.kit) return;
   download(props.kit.fileName, zipFiles(props.kit.files(mcpUrl.value)));
-  toast.ok(`${props.kit.title} downloaded`);
+  toast.ok(t("{name} downloaded", { name: t(props.kit.title) }));
 }
 
 function downloadGuide() {
@@ -82,17 +83,17 @@ function printPage() {
           <li v-for="item in guide.meta" :key="item" class="badge-neutral">{{ item }}</li>
         </ul>
         <div class="mt-6 flex flex-wrap gap-2 print:hidden">
-          <button v-if="kit" type="button" class="btn-primary" @click="downloadKit"><AppIcon name="download" :size="16" /> Download {{ kit.title.toLowerCase() }} (.zip)</button>
-          <button type="button" :class="kit ? 'btn-secondary' : 'btn-primary'" @click="downloadGuide"><AppIcon name="file" :size="16" /> Download guide (.md)</button>
-          <button type="button" class="btn-ghost" @click="printPage">Print or save as PDF</button>
+          <button v-if="kit" type="button" class="btn-primary" @click="downloadKit"><AppIcon name="download" :size="16" /> {{ $t("Download {name} (.zip)", { name: $t(kit.title).toLowerCase() }) }}</button>
+          <button type="button" :class="kit ? 'btn-secondary' : 'btn-primary'" @click="downloadGuide"><AppIcon name="file" :size="16" /> {{ $t("Download guide (.md)") }}</button>
+          <button type="button" class="btn-ghost" @click="printPage">{{ $t("Print or save as PDF") }}</button>
         </div>
         <p v-if="kit" class="hint print:hidden">
-          The kit holds {{ kitCount }} files. {{ kit.description }}<template v-if="mcpUrl"> Examples already use this Hub's MCP endpoint.</template>
+          {{ $t("The kit holds {n} files.", { n: kitCount }) }} {{ $t(kit.description) }}<template v-if="mcpUrl"> {{ $t("Examples already use this Hub's MCP endpoint.") }}</template>
         </p>
-        <p v-else-if="mcpUrl" class="hint print:hidden">Examples on this page already use this Hub's MCP endpoint, <span class="code">{{ mcpUrl }}</span>.</p>
+        <p v-else-if="mcpUrl" class="hint print:hidden">{{ $t("Examples on this page already use this Hub's MCP endpoint,") }} <span class="code">{{ mcpUrl }}</span>.</p>
 
         <details class="card mt-6 p-4 lg:hidden print:hidden">
-          <summary class="cursor-pointer text-sm font-medium">On this page</summary>
+          <summary class="cursor-pointer text-sm font-medium">{{ $t("On this page") }}</summary>
           <ul class="mt-3 space-y-1.5 text-sm">
             <li v-for="section in sections" :key="section.id">
               <button type="button" class="text-left text-subtle hover:text-ink" @click="jump(section.id)">
@@ -150,8 +151,8 @@ function printPage() {
     </article>
 
     <aside class="hidden lg:block print:hidden">
-      <nav class="sticky top-0 pt-1 text-sm" aria-label="On this page">
-        <p class="mb-3 font-medium">On this page</p>
+      <nav class="sticky top-0 pt-1 text-sm" :aria-label="$t('On this page')">
+        <p class="mb-3 font-medium">{{ $t("On this page") }}</p>
         <ul class="border-l border-line">
           <li v-for="section in sections" :key="section.id">
             <button type="button" class="-ml-px block w-full border-l-2 py-1.5 pl-3 text-left transition-colors"
@@ -162,9 +163,9 @@ function printPage() {
           </li>
         </ul>
         <div v-if="kit" class="card mt-6 p-4">
-          <p class="text-sm font-medium">{{ kit.title }}</p>
-          <p class="mt-1 text-xs text-subtle">Every file on this page, ready to copy into your project.</p>
-          <button type="button" class="btn-secondary btn-sm mt-3 w-full" @click="downloadKit"><AppIcon name="download" :size="14" /> Download .zip</button>
+          <p class="text-sm font-medium">{{ $t(kit.title) }}</p>
+          <p class="mt-1 text-xs text-subtle">{{ $t("Every file on this page, ready to copy into your project.") }}</p>
+          <button type="button" class="btn-secondary btn-sm mt-3 w-full" @click="downloadKit"><AppIcon name="download" :size="14" /> {{ $t("Download .zip") }}</button>
         </div>
         <slot name="aside" />
       </nav>

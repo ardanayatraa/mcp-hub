@@ -6,6 +6,7 @@ import GatewayPanel from "@/components/GatewayPanel.vue";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import ToggleSwitch from "@/components/ToggleSwitch.vue";
 import { hub, type AppSummary, type ChatSettings, type ChatSettingsUpdate, type ModelCatalog } from "@/services/hub";
+import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import { useToast } from "@/stores/toast";
 import { errorMessage, timeAgo } from "@/utils/format";
@@ -71,7 +72,7 @@ const listedModels = computed(() => {
   const shown = models.filter((model) => words.every((word) => `${model.id} ${model.label}`.toLowerCase().includes(word)));
   // Keep the saved model visible even when a filter or refreshed list leaves it out.
   return form.value.model && !shown.some((model) => model.id === form.value.model)
-    ? [{ id: form.value.model, label: selectedModelMissing.value ? `${form.value.model} (no longer listed)` : form.value.model }, ...shown] : shown;
+    ? [{ id: form.value.model, label: selectedModelMissing.value ? `${form.value.model} ${t("(no longer listed)")}` : form.value.model }, ...shown] : shown;
 });
 
 function pickDefault(list: ModelCatalog) {
@@ -163,19 +164,18 @@ Content-Type: application/json
       <section class="card">
         <div class="flex items-start justify-between gap-4 p-6">
           <div>
-            <h2 class="card-title">AI chat for {{ app.name }}</h2>
+            <h2 class="card-title">{{ $t("AI chat for {name}", { name: app.name }) }}</h2>
             <p class="card-description mt-1.5 max-w-xl">
-              A chat window your users open inside {{ app.name }}. The Hub runs the model with this app's tools and rules;
-              {{ app.name }} only passes the signed-in user and shows the answer. Conversations are never stored in the Hub.
+              {{ $t("A chat window your users open inside {name}. The Hub runs the model with this app's tools and rules; {name} only passes the signed-in user and shows the answer. Conversations are never stored in the Hub.", { name: app.name }) }}
             </p>
             <p class="card-description mt-1.5 max-w-xl">
-              While this is on, {{ app.name }} may also run its own chat on the Hub's models: it lists the models allowed
-              under Model gateway access and calls the one its users pick through <code class="code">/gateway</code>, with the keys kept here.
+              {{ $t("While this is on, {name} may also run its own chat on the Hub's models: it lists the models allowed under Model gateway access and calls the one its users pick through", { name: app.name }) }}
+              <code class="code">/gateway</code>{{ $t(", with the keys kept here.") }}
             </p>
           </div>
           <span class="flex items-center gap-3">
             <button v-if="settings.enabled" type="button" class="btn-secondary btn-sm" @click="emit('try')">
-              <AppIcon name="sparkles" :size="14" /> Try it</button>
+              <AppIcon name="sparkles" :size="14" /> {{ $t("Try it") }}</button>
             <span v-if="pending === 'toggle'" class="spinner text-subtle" />
             <ToggleSwitch :model-value="settings.enabled" label="Chat" :disabled="!editable || pending !== ''"
                           @update:model-value="(on: boolean) => save({ enabled: on }, 'toggle', on ? 'Chat turned on' : 'Chat turned off')" />
@@ -183,30 +183,30 @@ Content-Type: application/json
         </div>
         <div v-if="provider && !provider.ready" class="mx-6 mb-5 flex items-start gap-3 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm">
           <AppIcon name="alert" class="mt-0.5 shrink-0 text-warn" />
-          <p v-if="form.provider === 'openai_compatible'">The Hub has no address for {{ provider.label }} yet. Add
-            <code class="code">CHAT_OPENAI_BASE_URL</code> to the Hub's environment and restart it, or add the gateway under
-            <RouterLink to="/providers" class="font-medium underline">AI providers</RouterLink>. Chat answers fail until then.</p>
-          <p v-else-if="form.provider === 'anthropic'">The Hub has no key for {{ provider.label }} yet. A super admin can paste it under
-            <RouterLink to="/providers" class="font-medium underline">AI providers</RouterLink>. Chat answers fail until then.</p>
-          <p v-else>{{ provider.label }} has no API key or is turned off. A super admin can fix it under
-            <RouterLink to="/providers" class="font-medium underline">AI providers</RouterLink>. Chat answers fail until then.</p>
+          <p v-if="form.provider === 'openai_compatible'">{{ $t("The Hub has no address for {name} yet. Add", { name: provider.label }) }}
+            <code class="code">CHAT_OPENAI_BASE_URL</code> {{ $t("to the Hub's environment and restart it, or add the gateway under") }}
+            <RouterLink to="/providers" class="font-medium underline">{{ $t("AI providers") }}</RouterLink>. {{ $t("Chat answers fail until then.") }}</p>
+          <p v-else-if="form.provider === 'anthropic'">{{ $t("The Hub has no key for {name} yet. A super admin can paste it under", { name: provider.label }) }}
+            <RouterLink to="/providers" class="font-medium underline">{{ $t("AI providers") }}</RouterLink>. {{ $t("Chat answers fail until then.") }}</p>
+          <p v-else>{{ $t("{name} has no API key or is turned off. A super admin can fix it under", { name: provider.label }) }}
+            <RouterLink to="/providers" class="font-medium underline">{{ $t("AI providers") }}</RouterLink>. {{ $t("Chat answers fail until then.") }}</p>
         </div>
 
         <form class="space-y-5 border-t border-line p-6" @submit.prevent="save(form, 'save', 'Chat settings saved')">
           <fieldset :disabled="!editable || pending !== ''" class="space-y-5">
             <div>
-              <span class="label">Model provider</span>
+              <span class="label">{{ $t("Model provider") }}</span>
               <div class="flex flex-wrap items-center gap-2">
-                <select :value="form.provider" class="input max-w-sm" aria-label="Model provider"
+                <select :value="form.provider" class="input max-w-sm" :aria-label="$t('Model provider')"
                         @change="chooseProvider(($event.target as HTMLSelectElement).value)">
                   <option v-for="item in settings.options.providers" :key="item.id" :value="item.id">
-                    {{ item.label }}{{ item.ready ? "" : " (not ready)" }}</option>
+                    {{ item.label }}{{ item.ready ? "" : ` ${$t("(not ready)")}` }}</option>
                 </select>
-                <RouterLink to="/providers" class="btn-ghost text-xs"><AppIcon name="plus" :size="14" /> Add a provider</RouterLink>
+                <RouterLink to="/providers" class="btn-ghost text-xs"><AppIcon name="plus" :size="14" /> {{ $t("Add a provider") }}</RouterLink>
               </div>
-              <span class="hint">Use Claude or your own OpenAI-compatible or Anthropic-compatible server from AI providers. Embed uses this provider and model too.</span>
+              <span class="hint">{{ $t("Use Claude or your own OpenAI-compatible or Anthropic-compatible server from AI providers. Embed uses this provider and model too.") }}</span>
             </div>
-            <div v-if="claude" class="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Model">
+            <div v-if="claude" class="grid gap-2 sm:grid-cols-3" role="radiogroup" :aria-label="$t('Model')">
               <label v-for="model in settings.options.models" :key="model.id"
                      class="flex cursor-pointer flex-col gap-1 rounded-lg border p-3 text-sm transition"
                      :class="form.model === model.id ? 'border-brand ring-1 ring-brand' : 'border-line hover:bg-muted/60'">
@@ -215,84 +215,84 @@ Content-Type: application/json
                 <span class="text-xs text-subtle">{{ model.hint }}</span>
               </label>
             </div>
-            <label v-if="claude && otherClaude.length" class="block"><span class="label">Other Claude models</span>
-              <select class="input max-w-md" :value="recommendedIds.has(form.model) ? '' : form.model" aria-label="Other Claude models"
+            <label v-if="claude && otherClaude.length" class="block"><span class="label">{{ $t("Other Claude models") }}</span>
+              <select class="input max-w-md" :value="recommendedIds.has(form.model) ? '' : form.model" :aria-label="$t('Other Claude models')"
                       @change="form.model = ($event.target as HTMLSelectElement).value || form.model">
-                <option value="">Choose another Claude model…</option>
+                <option value="">{{ $t("Choose another Claude model…") }}</option>
                 <option v-for="model in otherClaude" :key="model.id" :value="model.id">{{ model.label }} ({{ model.id }})</option>
               </select></label>
             <div v-if="!claude">
               <div class="flex items-center justify-between gap-2">
-                <span class="label">Model</span>
-                <button v-if="!typeModel" type="button" class="btn-ghost text-xs" @click="typeModel = true">Type a name instead</button>
-                <button v-else-if="catalog?.models.length" type="button" class="btn-ghost text-xs" @click="typeModel = false">Pick from the list</button>
+                <span class="label">{{ $t("Model") }}</span>
+                <button v-if="!typeModel" type="button" class="btn-ghost text-xs" @click="typeModel = true">{{ $t("Type a name instead") }}</button>
+                <button v-else-if="catalog?.models.length" type="button" class="btn-ghost text-xs" @click="typeModel = false">{{ $t("Pick from the list") }}</button>
               </div>
-              <input v-if="typeModel" v-model.trim="form.model" class="input font-mono" required aria-label="Model name"
-                     placeholder="The model name exactly as the provider spells it" />
+              <input v-if="typeModel" v-model.trim="form.model" class="input font-mono" required :aria-label="$t('Model name')"
+                     :placeholder="$t('The model name exactly as the provider spells it')" />
               <template v-else>
-                <input v-if="(catalog?.models.length ?? 0) > 15" v-model="modelFilter" class="input mb-2" aria-label="Search models"
-                       :placeholder="`Search ${catalog?.models.length} models`" />
-                <select v-model="form.model" class="input font-mono" aria-label="Model" required :disabled="catalogLoading && !catalog">
-                  <option v-if="catalogLoading && !catalog" value="">Loading models…</option>
+                <input v-if="(catalog?.models.length ?? 0) > 15" v-model="modelFilter" class="input mb-2" :aria-label="$t('Search models')"
+                       :placeholder="$t('Search {n} models', { n: catalog?.models.length })" />
+                <select v-model="form.model" class="input font-mono" :aria-label="$t('Model')" required :disabled="catalogLoading && !catalog">
+                  <option v-if="catalogLoading && !catalog" value="">{{ $t("Loading models…") }}</option>
                   <option v-for="model in listedModels" :key="model.id" :value="model.id">{{ model.label }}</option>
                 </select>
               </template>
             </div>
             <p class="-mt-2 flex flex-wrap items-center gap-2 text-xs text-subtle">
               <span v-if="catalogLoading" class="spinner h-3 w-3" />
-              <template v-if="catalogLoading">Loading models from {{ provider?.label }}…</template>
+              <template v-if="catalogLoading">{{ $t("Loading models from {name}…", { name: provider?.label }) }}</template>
               <template v-else-if="catalog?.error"><span class="text-warn">{{ catalog.error }}</span></template>
-              <template v-else-if="catalog">{{ catalog.models.length }} models from {{ provider?.label }}<template v-if="catalog.fetched_at">
-                · updated {{ timeAgo(catalog.fetched_at) }}</template><template v-if="!claude">. Pick one that supports tool calling.</template></template>
+              <template v-else-if="catalog">{{ $t("{n} models from {name}", { n: catalog.models.length, name: provider?.label }) }}<template v-if="catalog.fetched_at">
+                · {{ $t("updated {time}", { time: timeAgo(catalog.fetched_at) }) }}</template><template v-if="!claude">. {{ $t("Pick one that supports tool calling.") }}</template></template>
               <button type="button" class="btn-ghost h-6 px-2 text-xs" :disabled="catalogLoading" @click="loadModels(true)">
-                <AppIcon name="refresh" :size="12" /> Refresh list</button>
+                <AppIcon name="refresh" :size="12" /> {{ $t("Refresh list") }}</button>
             </p>
-            <p v-if="selectedModelMissing" class="-mt-2 text-xs text-warn">{{ form.model }} is not in the latest provider list. Check the name or choose another model.</p>
+            <p v-if="selectedModelMissing" class="-mt-2 text-xs text-warn">{{ $t("{name} is not in the latest provider list. Check the name or choose another model.", { name: form.model }) }}</p>
             <p v-if="fallbackModel" class="flex items-start gap-2 text-xs text-subtle">
               <AppIcon name="shield" :size="14" class="mt-0.5 shrink-0" />
-              Server-side fallback is on: if Claude declines a request, Anthropic retries it on a fallback model within the same answer.
+              {{ $t("Server-side fallback is on: if Claude declines a request, Anthropic retries it on a fallback model within the same answer.") }}
             </p>
-            <div v-if="claude"><span class="label">Effort</span>
-              <div class="segmented" role="tablist" aria-label="Effort">
+            <div v-if="claude"><span class="label">{{ $t("Effort") }}</span>
+              <div class="segmented" role="tablist" :aria-label="$t('Effort')">
                 <button v-for="level in settings.options.efforts" :key="level" type="button" class="segmented-item capitalize" role="tab"
-                        :aria-selected="form.effort === level" @click="form.effort = level">{{ level }}</button>
+                        :aria-selected="form.effort === level" @click="form.effort = level">{{ $t(level) }}</button>
               </div>
-              <span class="hint block">Higher effort thinks longer and costs more. Medium suits most chats.</span>
+              <span class="hint block">{{ $t("Higher effort thinks longer and costs more. Medium suits most chats.") }}</span>
             </div>
             <div class="grid gap-4 sm:grid-cols-2">
-              <label><span class="label">Tool steps per answer</span>
+              <label><span class="label">{{ $t("Tool steps per answer") }}</span>
                 <input v-model.number="form.max_steps" class="input" type="number" :min="settings.options.max_steps[0]" :max="settings.options.max_steps[1]" />
-                <span class="hint">Rounds of tool calls before it must answer.</span></label>
-              <label><span class="label">Messages per user per day</span>
+                <span class="hint">{{ $t("Rounds of tool calls before it must answer.") }}</span></label>
+              <label><span class="label">{{ $t("Messages per user per day") }}</span>
                 <input v-model.number="form.daily_limit" class="input" type="number" :min="settings.options.daily_limit[0]" :max="settings.options.daily_limit[1]" />
-                <span class="hint">0 means no limit.</span></label>
+                <span class="hint">{{ $t("0 means no limit.") }}</span></label>
             </div>
-            <label class="block"><span class="label">Instructions for the assistant</span>
+            <label class="block"><span class="label">{{ $t("Instructions for the assistant") }}</span>
               <textarea v-model="form.instructions" class="input min-h-28" maxlength="4000"
-                        placeholder="For example: Our users call projects 'campaigns'. Amounts are in IDR. Keep answers under 120 words." />
-              <span class="hint">Added to the Hub's built-in safety rules, which always apply. No personal data.</span></label>
-            <label class="block"><span class="label">Welcome message</span>
-              <input v-model="form.welcome_message" class="input" maxlength="300" placeholder="Hi! Ask me about your campaigns, invoices or customers." /></label>
+                        :placeholder="$t(`For example: Our users call projects 'campaigns'. Amounts are in IDR. Keep answers under 120 words.`)" />
+              <span class="hint">{{ $t("Added to the Hub's built-in safety rules, which always apply. No personal data.") }}</span></label>
+            <label class="block"><span class="label">{{ $t("Welcome message") }}</span>
+              <input v-model="form.welcome_message" class="input" maxlength="300" :placeholder="$t('Hi! Ask me about your campaigns, invoices or customers.')" /></label>
             <div>
-              <span class="label">Suggested questions</span>
+              <span class="label">{{ $t("Suggested questions") }}</span>
               <ul v-if="form.suggestions.length" class="mb-2 space-y-1.5">
                 <li v-for="(text, index) in form.suggestions" :key="index" class="flex items-center gap-2 rounded-md bg-muted px-3 py-1.5 text-sm">
                   <span class="flex-1">{{ text }}</span>
-                  <button type="button" class="text-subtle hover:text-bad" :aria-label="`Remove ${text}`" @click="form.suggestions.splice(index, 1)">
+                  <button type="button" class="text-subtle hover:text-bad" :aria-label="$t('Remove {name}', { name: text })" @click="form.suggestions.splice(index, 1)">
                     <AppIcon name="x" :size="14" /></button>
                 </li>
               </ul>
               <div v-if="form.suggestions.length < 6" class="flex gap-2">
-                <input v-model="newSuggestion" class="input" maxlength="120" placeholder="How many campaigns ran this month?"
+                <input v-model="newSuggestion" class="input" maxlength="120" :placeholder="$t('How many campaigns ran this month?')"
                        @keydown.enter.prevent="addSuggestion" />
-                <button type="button" class="btn-secondary" :disabled="!newSuggestion.trim()" @click="addSuggestion"><AppIcon name="plus" :size="16" /> Add</button>
+                <button type="button" class="btn-secondary" :disabled="!newSuggestion.trim()" @click="addSuggestion"><AppIcon name="plus" :size="16" /> {{ $t("Add") }}</button>
               </div>
-              <span class="hint">Shown as one-tap chips when a user opens the chat. Up to 6.</span>
+              <span class="hint">{{ $t("Shown as one-tap chips when a user opens the chat. Up to 6.") }}</span>
             </div>
           </fieldset>
           <div v-if="editable" class="flex items-center justify-end gap-3 border-t border-line pt-4">
-            <span v-if="dirty" class="text-xs text-subtle">Unsaved changes</span>
-            <button class="btn-primary" type="submit" :disabled="!dirty || pending !== ''"><span v-if="pending === 'save'" class="spinner" /> Save settings</button>
+            <span v-if="dirty" class="text-xs text-subtle">{{ $t("Unsaved changes") }}</span>
+            <button class="btn-primary" type="submit" :disabled="!dirty || pending !== ''"><span v-if="pending === 'save'" class="spinner" /> {{ $t("Save settings") }}</button>
           </div>
         </form>
       </section>
@@ -301,17 +301,15 @@ Content-Type: application/json
 
       <section class="card card-pad space-y-4">
         <div>
-          <h2 class="card-title">Build the chat into {{ app.name }}</h2>
-          <p class="card-description mt-1.5">{{ app.name }} designs its own chat window. Its server sends each message to the Hub with the
-            client key and the signed-in user, then streams the answer to the page. The key never reaches the browser, and the Hub keeps
-            no conversation: send the visible history with every message.</p>
+          <h2 class="card-title">{{ $t("Build the chat into {name}", { name: app.name }) }}</h2>
+          <p class="card-description mt-1.5">{{ $t("{name} designs its own chat window. Its server sends each message to the Hub with the client key and the signed-in user, then streams the answer to the page. The key never reaches the browser, and the Hub keeps no conversation: send the visible history with every message.", { name: app.name }) }}</p>
         </div>
         <CodeBlock :code="request" />
-        <p class="text-xs text-subtle">The answer streams back as events: <code class="code">text</code> (the answer, in Markdown),
-          <code class="code">tool</code> (progress), <code class="code">proposal</code> (a change to confirm in {{ app.name }}),
-          <code class="code">notice</code>, <code class="code">error</code> and <code class="code">done</code>.
-          <code class="code">GET /chat/v1/config</code> returns the welcome message, suggestions and skills.</p>
-        <RouterLink to="/docs/laravel#chat" class="btn-secondary"><AppIcon name="book" :size="16" /> Laravel route and browser helper</RouterLink>
+        <p class="text-xs text-subtle">{{ $t("The answer streams back as events:") }} <code class="code">text</code> {{ $t("(the answer, in Markdown),") }}
+          <code class="code">tool</code> {{ $t("(progress),") }} <code class="code">proposal</code> {{ $t("(a change to confirm in {name}),", { name: app.name }) }}
+          <code class="code">notice</code>, <code class="code">error</code> {{ $t("and") }} <code class="code">done</code>.
+          <code class="code">GET /chat/v1/config</code> {{ $t("returns the welcome message, suggestions and skills.") }}</p>
+        <RouterLink to="/docs/laravel#chat" class="btn-secondary"><AppIcon name="book" :size="16" /> {{ $t("Laravel route and browser helper") }}</RouterLink>
       </section>
     </div>
   </div>

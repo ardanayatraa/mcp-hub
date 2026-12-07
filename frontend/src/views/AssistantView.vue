@@ -6,6 +6,7 @@ import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import { hub, type AssistantOptions, type AssistantToolEvent, type ModelCatalog } from "@/services/hub";
 import { postStream } from "@/services/stream";
+import { t } from "@/i18n";
 import { errorMessage } from "@/utils/format";
 import { useVisibleModelRefresh } from "@/utils/modelRefresh";
 
@@ -132,7 +133,7 @@ async function send(text = draft.value) {
         if (index >= 0) live.tools[index] = tool;
         else live.tools.push(tool);
       } else if (event === "notice") live.notices.push(String(data.message ?? ""));
-      else if (event === "error") live.error = String(data.message ?? "The assistant failed");
+      else if (event === "error") live.error = String(data.message ?? t("The assistant failed"));
       void scroll();
     }, controller.signal);
   } catch (exc) {
@@ -155,32 +156,32 @@ function stop() {
   <LoadingSkeleton v-else-if="!options" variant="panel" :count="4" label="Loading the assistant" />
   <section v-else class="card flex h-[calc(100vh-14rem)] min-h-[520px] flex-col">
     <header class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
-      <p class="text-xs text-subtle">Answers use the MCP Hub documentation and code.</p>
+      <p class="text-xs text-subtle">{{ $t("Answers use the MCP Hub documentation and code.") }}</p>
       <div class="flex flex-wrap items-center gap-2">
-        <select v-model="provider" class="input w-40" aria-label="Provider" :disabled="streaming || !providers.length">
+        <select v-model="provider" class="input w-40" :aria-label="$t('Provider')" :disabled="streaming || !providers.length">
           <option v-for="item in providers" :key="item.id" :value="item.id">{{ item.label }}</option>
         </select>
-        <select v-model="model" class="input w-56" aria-label="Model" :disabled="streaming || catalogLoading || !providers.length">
+        <select v-model="model" class="input w-56" :aria-label="$t('Model')" :disabled="streaming || catalogLoading || !providers.length">
           <option v-for="item in models" :key="item.id" :value="item.id">{{ item.label }}</option>
         </select>
-        <button v-if="entries.length" type="button" class="btn-ghost text-xs" :disabled="streaming" @click="entries = []">Clear</button>
+        <button v-if="entries.length" type="button" class="btn-ghost text-xs" :disabled="streaming" @click="entries = []">{{ $t("Clear") }}</button>
       </div>
     </header>
     <p v-if="catalog?.error && catalog.provider === provider" class="border-b border-warn/40 bg-warn-soft px-5 py-2 text-xs text-warn" role="status">
-      Could not refresh models: {{ catalog.error }}
+      {{ $t("Could not refresh models: {error}", { error: catalog.error }) }}
     </p>
 
     <div ref="log" class="flex-1 space-y-6 overflow-y-auto p-5" aria-live="polite">
       <div v-if="!entries.length" class="mx-auto max-w-xl space-y-4 pt-8 text-center">
         <span class="mx-auto grid h-12 w-12 place-items-center rounded-full bg-brand-soft text-brand"><AppIcon name="chat" :size="22" /></span>
-        <p v-if="!options.available" class="text-sm text-bad">The Hub cannot find its repository. Set ASSISTANT_REPO_PATH on the server.</p>
-        <p v-else-if="!providers.length" class="text-sm text-subtle">Add a model under
-          <RouterLink to="/providers" class="font-medium underline">AI providers</RouterLink> to ask questions.</p>
+        <p v-if="!options.available" class="text-sm text-bad">{{ $t("The Hub cannot find its repository. Set ASSISTANT_REPO_PATH on the server.") }}</p>
+        <p v-else-if="!providers.length" class="text-sm text-subtle">{{ $t("Add a model under") }}
+          <RouterLink to="/providers" class="font-medium underline">{{ $t("AI providers") }}</RouterLink> {{ $t("to ask questions.") }}</p>
         <template v-else>
-          <p class="text-sm">What would you like to know about this Hub?</p>
+          <p class="text-sm">{{ $t("What would you like to know about this Hub?") }}</p>
           <div class="flex flex-wrap justify-center gap-2">
             <button v-for="text in SUGGESTIONS" :key="text" type="button" class="badge-outline cursor-pointer hover:bg-muted" @click="send(text)">
-              {{ text }}</button>
+              {{ $t(text) }}</button>
           </div>
         </template>
       </div>
@@ -188,20 +189,20 @@ function stop() {
       <div v-for="(entry, index) in entries" :key="index" :class="entry.role === 'user' ? 'flex justify-end' : 'space-y-3'">
         <p v-if="entry.role === 'user'" class="max-w-[75%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-brand px-4 py-2 text-sm text-brand-ink">{{ entry.text }}</p>
         <template v-else>
-          <ol v-if="entry.tools.length" class="flex flex-wrap gap-1.5" aria-label="Research activity">
+          <ol v-if="entry.tools.length" class="flex flex-wrap gap-1.5" :aria-label="$t('Research activity')">
             <li v-for="tool in entry.tools" :key="tool.id" :title="tool.detail"
                 class="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] leading-4"
                 :class="tool.status === 'error' ? 'border-bad/30 bg-bad-soft text-bad' : tool.status === 'running' ? 'border-warn/30 bg-warn-soft text-warn' : 'border-line bg-surface text-subtle'">
               <span v-if="tool.status === 'running'" class="spinner h-3 w-3" />
               <AppIcon v-else :name="tool.status === 'error' ? 'alert' : VERBS[tool.name]?.icon ?? 'check'" :size="12" />
-              <span class="shrink-0 font-medium">{{ VERBS[tool.name]?.verb ?? tool.title }}</span>
+              <span class="shrink-0 font-medium">{{ VERBS[tool.name] ? $t(VERBS[tool.name].verb) : tool.title }}</span>
               <code class="max-w-44 min-w-0 truncate text-[11px]">{{ tool.detail }}</code>
-              <span v-if="tool.status === 'error'" class="shrink-0 font-medium">failed</span>
+              <span v-if="tool.status === 'error'" class="shrink-0 font-medium">{{ $t("failed") }}</span>
             </li>
           </ol>
           <ChatMarkdown v-if="entry.text" :text="entry.text" />
           <p v-else-if="streaming && index === entries.length - 1 && !entry.error" class="flex items-center gap-2 text-sm text-subtle">
-            <span class="spinner" /> Reading the repository…</p>
+            <span class="spinner" /> {{ $t("Reading the repository…") }}</p>
           <p v-for="note in entry.notices" :key="note" class="rounded-md bg-warn-soft px-3 py-1.5 text-xs">{{ note }}</p>
           <p v-if="entry.error" class="rounded-md bg-bad-soft px-3 py-1.5 text-xs text-bad">{{ entry.error }}</p>
           <p v-if="entry.model && (entry.text || entry.error)" class="text-[11px] text-subtle">{{ entry.model }}</p>
@@ -211,9 +212,9 @@ function stop() {
 
     <form class="flex items-end gap-2 border-t border-line p-3" @submit.prevent="send()">
       <textarea v-model="draft" rows="1" class="input max-h-32 min-h-[40px] flex-1 resize-none" :disabled="!ready"
-                placeholder="Ask about the Hub: its workflow, setup, features or code" aria-label="Message" @keydown.enter.exact.prevent="send()" />
-      <button v-if="streaming" type="button" class="btn-secondary" @click="stop"><AppIcon name="pause" :size="16" /> Stop</button>
-      <button v-else type="submit" class="btn-primary" :disabled="!ready || !draft.trim()" aria-label="Send"><AppIcon name="send" :size="16" /></button>
+                :placeholder="$t('Ask about the Hub: its workflow, setup, features or code')" :aria-label="$t('Message')" @keydown.enter.exact.prevent="send()" />
+      <button v-if="streaming" type="button" class="btn-secondary" @click="stop"><AppIcon name="pause" :size="16" /> {{ $t("Stop") }}</button>
+      <button v-else type="submit" class="btn-primary" :disabled="!ready || !draft.trim()" :aria-label="$t('Send')"><AppIcon name="send" :size="16" /></button>
     </form>
   </section>
 </template>

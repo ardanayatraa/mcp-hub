@@ -96,39 +96,39 @@ onBeforeUnmount(() => {
 <template>
   <section v-if="!loaded || error || current" class="card card-pad space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 class="section-title">Laravel connection</h2><p class="text-xs text-subtle">Recover pairing or extend the existing connection without changing its access limits.</p></div>
-      <button class="btn-ghost btn-sm" type="button" :disabled="busy" @click="load">Refresh pairing</button>
+      <div><h2 class="section-title">{{ $t("Laravel connection") }}</h2><p class="text-xs text-subtle">{{ $t("Recover pairing or extend the existing connection without changing its access limits.") }}</p></div>
+      <button class="btn-ghost btn-sm" type="button" :disabled="busy" @click="load">{{ $t("Refresh pairing") }}</button>
     </div>
     <p v-if="error" role="alert" class="rounded-lg bg-bad-soft p-3 text-sm text-bad">{{ error }}</p>
-    <p v-if="!loaded" class="text-sm text-subtle">Loading pairing status…</p>
+    <p v-if="!loaded" class="text-sm text-subtle">{{ $t("Loading pairing status…") }}</p>
     <template v-if="current">
       <dl class="grid gap-3 text-sm sm:grid-cols-2">
-        <div><dt class="text-xs text-subtle">Pairing status</dt><dd>{{ current.status.replaceAll('_', ' ') }}</dd></div>
-        <div><dt class="text-xs text-subtle">{{ current.status === 'active' ? 'Access expires' : 'Pairing code expires' }}</dt><dd>{{ dateTime(current.status === 'active' ? current.management_expires_at : current.expires_at) }}</dd></div>
-        <div class="sm:col-span-2"><dt class="text-xs text-subtle">Application URL</dt><dd class="break-all">{{ current.source_url }}</dd></div>
+        <div><dt class="text-xs text-subtle">{{ $t('Pairing status') }}</dt><dd>{{ $t(current.status.replaceAll('_', ' ')) }}</dd></div>
+        <div><dt class="text-xs text-subtle">{{ $t(current.status === 'active' ? 'Access expires' : 'Pairing code expires') }}</dt><dd>{{ dateTime(current.status === 'active' ? current.management_expires_at : current.expires_at) }}</dd></div>
+        <div class="sm:col-span-2"><dt class="text-xs text-subtle">{{ $t("Application URL") }}</dt><dd class="break-all">{{ current.source_url }}</dd></div>
       </dl>
       <div v-if="oneTime?.id === current.id" class="space-y-3 rounded-lg border border-line p-4">
-        <p class="text-sm">Run this in the existing Laravel installation, then paste the code into its hidden prompt:</p>
+        <p class="text-sm">{{ $t("Run this in the existing Laravel installation, then paste the code into its hidden prompt:") }}</p>
         <CodeBlock :code="command" />
         <CopyButton :text="oneTime.code" label="Copy replacement code" />
-        <p class="text-xs text-subtle">Shown once on this page. Expires {{ dateTime(current.expires_at) }}. For a fresh installation, omit <code>--replace</code>.</p>
+        <p class="text-xs text-subtle">{{ $t("Shown once on this page. Expires {time}. For a fresh installation, omit", { time: dateTime(current.expires_at) }) }} <code>--replace</code>.</p>
       </div>
       <p v-else-if="['pending', 'claimed', 'verifying', 'failed'].includes(current.status)" class="text-sm text-subtle">
-        Run <code class="code">php artisan mcp-hub:connect --resume</code> in the paired installation. If its saved connection or code was lost, create a replacement.
+        {{ $t("Run") }} <code class="code">php artisan mcp-hub:connect --resume</code> {{ $t("in the paired installation. If its saved connection or code was lost, create a replacement.") }}
       </p>
       <div v-if="session.canWrite && app.status !== 'archived'" class="flex flex-wrap gap-2">
-        <button v-if="current.status === 'active'" class="btn-secondary" type="button" :disabled="busy" @click="confirm = 'renew'">Extend access</button>
-        <button class="btn-secondary" type="button" :disabled="busy" @click="confirm = 'replace'">Replace pairing</button>
-        <button v-if="current.status !== 'revoked'" class="btn-ghost text-bad" type="button" :disabled="busy" @click="confirm = 'revoke'">Revoke pairing</button>
+        <button v-if="current.status === 'active'" class="btn-secondary" type="button" :disabled="busy" @click="confirm = 'renew'">{{ $t("Extend access") }}</button>
+        <button class="btn-secondary" type="button" :disabled="busy" @click="confirm = 'replace'">{{ $t("Replace pairing") }}</button>
+        <button v-if="current.status !== 'revoked'" class="btn-ghost text-bad" type="button" :disabled="busy" @click="confirm = 'revoke'">{{ $t("Revoke pairing") }}</button>
       </div>
     </template>
     <ModalDialog v-if="confirm" :title="confirm === 'replace' ? 'Replace this connection?' : confirm === 'renew' ? 'Extend this connection?' : 'Revoke this connection?'" @close="!busy && (confirm = '')">
-      <p v-if="confirm === 'replace'" class="text-sm">The current credentials will stop working. A new one-use code pairs the same application again and preserves its profile and tool restrictions. The old credentials cannot be recovered.</p>
-      <p v-else-if="confirm === 'renew'" class="text-sm">Extend access for 90 days from now. The existing credentials, access profile, tool limits and model budgets are preserved.</p>
-      <p v-else class="text-sm">Clients using this pairing will lose access. Other client keys remain unchanged. Reconnecting requires a replacement pairing.</p>
+      <p v-if="confirm === 'replace'" class="text-sm">{{ $t("The current credentials will stop working. A new one-use code pairs the same application again and preserves its profile and tool restrictions. The old credentials cannot be recovered.") }}</p>
+      <p v-else-if="confirm === 'renew'" class="text-sm">{{ $t("Extend access for 90 days from now. The existing credentials, access profile, tool limits and model budgets are preserved.") }}</p>
+      <p v-else class="text-sm">{{ $t("Clients using this pairing will lose access. Other client keys remain unchanged. Reconnecting requires a replacement pairing.") }}</p>
       <p v-if="error" role="alert" class="mt-3 text-sm text-bad">{{ error }}</p>
-      <template #footer><button class="btn-secondary" type="button" :disabled="busy" @click="confirm = ''">Cancel</button>
-        <button :class="confirm === 'renew' ? 'btn-primary' : 'btn-danger'" type="button" :disabled="busy" @click="act">{{ confirm === 'replace' ? 'Create replacement' : confirm === 'renew' ? 'Extend for 90 days' : 'Revoke credentials' }}</button></template>
+      <template #footer><button class="btn-secondary" type="button" :disabled="busy" @click="confirm = ''">{{ $t("Cancel") }}</button>
+        <button :class="confirm === 'renew' ? 'btn-primary' : 'btn-danger'" type="button" :disabled="busy" @click="act">{{ $t(confirm === 'replace' ? 'Create replacement' : confirm === 'renew' ? 'Extend for 90 days' : 'Revoke credentials') }}</button></template>
     </ModalDialog>
   </section>
 </template>

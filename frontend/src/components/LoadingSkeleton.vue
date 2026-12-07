@@ -6,7 +6,7 @@ withDefaults(defineProps<{ variant?: "cards" | "rows" | "panel" | "stats"; count
 
 <template>
   <div role="status" aria-live="polite" :aria-busy="true">
-    <span class="sr-only">{{ label }}…</span>
+    <span class="sr-only">{{ $t(label) }}…</span>
 
     <div v-if="variant === 'cards'" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-hidden="true">
       <div v-for="n in count" :key="n" class="card card-pad flex flex-col gap-4">

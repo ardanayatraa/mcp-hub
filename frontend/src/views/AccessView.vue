@@ -9,6 +9,7 @@ import ModalDialog from "@/components/ModalDialog.vue";
 import PageHeader from "@/components/PageHeader.vue";
 import TabBar from "@/components/TabBar.vue";
 import { hub, type AdminUserRow, type AppSummary } from "@/services/hub";
+import { numberLocale, t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import { useToast } from "@/stores/toast";
 import { errorMessage } from "@/utils/format";
@@ -50,9 +51,9 @@ async function createResetLink(user: AdminUserRow) {
 async function copyResetLink() {
   try {
     await navigator.clipboard.writeText(resetLink.value?.url ?? "");
-    toast.ok("Reset link copied");
+    toast.ok(t("Reset link copied"));
   } catch {
-    toast.error("Copy failed. Select and copy the link below.");
+    toast.error(t("Copy failed. Select and copy the link below."));
   }
 }
 const renewalExpiry = ref("1_day");
@@ -78,12 +79,12 @@ async function load() {
 onMounted(load);
 
 async function resetMfa(user: AdminUserRow) {
-  if (!window.confirm(`Reset two-factor sign-in for ${user.email}? They are signed out and set it up again at their next sign-in.`)) return;
+  if (!window.confirm(t("Reset two-factor sign-in for {email}? They are signed out and set it up again at their next sign-in.", { email: user.email }))) return;
   busy.value = true;
   try {
     await hub.updateUser(user.id, { reset_mfa: true });
     editingUser.value = null;
-    toast.ok("Two-factor sign-in reset");
+    toast.ok(t("Two-factor sign-in reset"));
     await load();
   } catch (exc) {
     toast.error(errorMessage(exc));
@@ -102,7 +103,7 @@ async function resendInvite() {
     oneTimeInviteId.value = user.id;
     oneTimeExpiry.value = result.activation_expires_at;
     renewingUser.value = null;
-    toast.ok("New activation link ready");
+    toast.ok(t("New activation link ready"));
     await load();
   } catch (exc) {
     toast.error(errorMessage(exc));
@@ -128,7 +129,7 @@ async function saveUser() {
       oneTimeExpiry.value = result.activation_expires_at;
       userForm.value = { open: false, role: "hub_admin", app_ids: [], invite_expiry: "1_day" };
     }
-    toast.ok(wasEditing ? "Team updated" : "Activation link ready");
+    toast.ok(t(wasEditing ? "Team updated" : "Activation link ready"));
     await load();
   } catch (exc) {
     toast.error(errorMessage(exc));
@@ -140,9 +141,9 @@ async function saveUser() {
 async function copyLink() {
   try {
     await navigator.clipboard.writeText(oneTimeLink.value);
-    toast.ok("Activation link copied");
+    toast.ok(t("Activation link copied"));
   } catch {
-    toast.error("Copy failed. Select and copy the link below.");
+    toast.error(t("Copy failed. Select and copy the link below."));
   }
 }
 
@@ -152,7 +153,7 @@ const roles = [
   ["auditor", "Auditor", "Read-only access to assigned apps"],
 ] as const;
 const appName = (appId: string) => apps.value.find((app) => app.app_id === appId)?.name ?? appId;
-const expiryLabel = (iso: string | null) => iso ? `Expires ${new Date(iso).toLocaleString()}` : "Never expires";
+const expiryLabel = (iso: string | null) => iso ? t("Expires {time}", { time: new Date(iso).toLocaleString(numberLocale()) }) : t("Never expires");
 </script>
 
 <template>
@@ -166,93 +167,92 @@ const expiryLabel = (iso: string | null) => iso ? `Expires ${new Date(iso).toLoc
 
   <section v-else>
     <div v-if="oneTimeLink" class="card card-pad mb-4 space-y-2">
-      <p class="text-sm font-semibold">Activation link · Invite {{ oneTimeInviteId.slice(0, 8) }}</p>
-      <p class="text-xs text-subtle">Share this link privately with the team member. {{ expiryLabel(oneTimeExpiry) }}. It is shown once and is used once. They verify their email, set a password, then sign in with email and password.</p>
-      <input class="input w-full" :value="oneTimeLink" readonly aria-label="Activation link" @focus="($event.target as HTMLInputElement).select()" />
-      <div class="flex gap-2"><button class="btn-primary btn-sm" type="button" @click="copyLink">Copy link</button><button class="btn-secondary btn-sm" type="button" @click="oneTimeLink = ''">Done</button></div>
+      <p class="text-sm font-semibold">{{ $t("Activation link · Invite {id}", { id: oneTimeInviteId.slice(0, 8) }) }}</p>
+      <p class="text-xs text-subtle">{{ $t("Share this link privately with the team member. {expiry}. It is shown once and is used once. They verify their email, set a password, then sign in with email and password.", { expiry: expiryLabel(oneTimeExpiry) }) }}</p>
+      <input class="input w-full" :value="oneTimeLink" readonly :aria-label="$t('Activation link')" @focus="($event.target as HTMLInputElement).select()" />
+      <div class="flex gap-2"><button class="btn-primary btn-sm" type="button" @click="copyLink">{{ $t("Copy link") }}</button><button class="btn-secondary btn-sm" type="button" @click="oneTimeLink = ''">{{ $t("Done") }}</button></div>
     </div>
     <div class="mb-4 flex items-center justify-between gap-3">
-      <p v-if="!mailerReady" class="text-xs text-subtle">Email delivery needs SMTP settings before you can invite a new admin.</p>
+      <p v-if="!mailerReady" class="text-xs text-subtle">{{ $t("Email delivery needs SMTP settings before you can invite a new admin.") }}</p>
       <span v-else />
-      <button class="btn-primary" type="button" :disabled="!mailerReady" @click="userForm.open = true"><AppIcon name="plus" :size="16" /> Add team member</button>
+      <button class="btn-primary" type="button" :disabled="!mailerReady" @click="userForm.open = true"><AppIcon name="plus" :size="16" /> {{ $t("Add team member") }}</button>
     </div>
     <LoadingSkeleton v-if="!usersLoaded" label="Loading team" />
     <div v-else class="card overflow-x-auto">
       <table class="tbl">
-        <thead><tr><th>Email</th><th>Role</th><th>Apps</th><th>MFA</th><th>Status</th><th /></tr></thead>
+        <thead><tr><th>{{ $t("Email") }}</th><th>{{ $t("Role") }}</th><th>{{ $t("Apps") }}</th><th>MFA</th><th>{{ $t("Status") }}</th><th /></tr></thead>
         <tbody>
           <tr v-for="user in users" :key="user.id">
-            <td class="font-medium">{{ user.email || `Invite ${user.id.slice(0, 8)} · awaiting email` }}<span v-if="user.id === session.user?.id" class="badge-brand ml-2">you</span></td>
-            <td class="text-xs">{{ user.is_root ? "Root" : roles.find((role) => role[0] === user.role)?.[1] ?? user.role }}</td>
-            <td class="text-xs text-subtle">{{ ["super_admin", "hub_admin"].includes(user.role) ? "All apps" : user.app_ids.map(appName).join(", ") || "None assigned" }}</td>
-            <td><span :class="user.mfa_enabled ? 'badge-ok' : 'badge-neutral'">{{ user.pending_activation ? "Activation code" : user.auth_method === "password" ? "Password" : user.mfa_enabled ? "Authenticator" : "Off" }}</span></td>
-            <td><span :class="user.is_active && !user.pending_activation ? 'badge-ok' : 'badge-neutral'">{{ !user.is_active ? "Disabled" : user.pending_activation ? "Pending" : "Active" }}</span><p v-if="user.pending_activation && user.is_active" class="mt-1 text-xs text-subtle">{{ expiryLabel(user.activation_expires_at) }}</p></td>
-            <td class="text-right whitespace-nowrap"><button v-if="session.isRoot && user.pending_activation && user.is_active" class="btn-ghost btn-sm" type="button" :disabled="busy || !mailerReady" @click="renewingUser = user">New link</button><button v-if="session.isRoot && !user.is_root && user.is_active && !user.pending_activation" class="btn-ghost btn-sm" type="button" :disabled="busy" @click="createResetLink(user)">Reset password</button><button v-if="session.isRoot && !user.is_root" class="btn-ghost btn-sm" type="button" @click="editingUser = { ...user, app_ids: [...user.app_ids] }">Edit</button></td>
+            <td class="font-medium">{{ user.email || $t("Invite {id} · awaiting email", { id: user.id.slice(0, 8) }) }}<span v-if="user.id === session.user?.id" class="badge-brand ml-2">{{ $t("you") }}</span></td>
+            <td class="text-xs">{{ user.is_root ? $t("Root") : $t(roles.find((role) => role[0] === user.role)?.[1] ?? user.role) }}</td>
+            <td class="text-xs text-subtle">{{ ["super_admin", "hub_admin"].includes(user.role) ? $t("All apps") : user.app_ids.map(appName).join(", ") || $t("None assigned") }}</td>
+            <td><span :class="user.mfa_enabled ? 'badge-ok' : 'badge-neutral'">{{ $t(user.pending_activation ? "Activation code" : user.auth_method === "password" ? "Password" : user.mfa_enabled ? "Authenticator" : "Off") }}</span></td>
+            <td><span :class="user.is_active && !user.pending_activation ? 'badge-ok' : 'badge-neutral'">{{ $t(!user.is_active ? "Disabled" : user.pending_activation ? "Pending" : "Active") }}</span><p v-if="user.pending_activation && user.is_active" class="mt-1 text-xs text-subtle">{{ expiryLabel(user.activation_expires_at) }}</p></td>
+            <td class="text-right whitespace-nowrap"><button v-if="session.isRoot && user.pending_activation && user.is_active" class="btn-ghost btn-sm" type="button" :disabled="busy || !mailerReady" @click="renewingUser = user">{{ $t("New link") }}</button><button v-if="session.isRoot && !user.is_root && user.is_active && !user.pending_activation" class="btn-ghost btn-sm" type="button" :disabled="busy" @click="createResetLink(user)">{{ $t("Reset password") }}</button><button v-if="session.isRoot && !user.is_root" class="btn-ghost btn-sm" type="button" @click="editingUser = { ...user, app_ids: [...user.app_ids] }">{{ $t("Edit") }}</button></td>
           </tr>
         </tbody>
       </table>
     </div>
   </section>
 
-  <ModalDialog v-if="userForm.open || editingUser" :title="editingUser ? `Edit ${editingUser.email || `invite ${editingUser.id.slice(0, 8)}`}` : 'Add team member'" @close="userForm.open = false; editingUser = null">
+  <ModalDialog v-if="userForm.open || editingUser" :title="editingUser ? $t('Edit {name}', { name: editingUser.email || $t('invite {id}', { id: editingUser.id.slice(0, 8) }) }) : 'Add team member'" @close="userForm.open = false; editingUser = null">
     <form id="user-form" class="space-y-4" @submit.prevent="saveUser">
       <template v-if="!editingUser">
-        <p class="text-sm text-subtle">Choose the member's role and app access. After saving, share the activation link privately. They will verify their email once and set a password for future sign-ins.</p>
-        <label class="block"><span class="label">Activation link expires after</span>
-          <select v-model="userForm.invite_expiry" class="input"><option value="1_day">1 day</option><option value="1_week">1 week</option><option value="1_month">1 month</option><option value="never">Never</option></select>
+        <p class="text-sm text-subtle">{{ $t("Choose the member's role and app access. After saving, share the activation link privately. They will verify their email once and set a password for future sign-ins.") }}</p>
+        <label class="block"><span class="label">{{ $t("Activation link expires after") }}</span>
+          <select v-model="userForm.invite_expiry" class="input"><option value="1_day">{{ $t("1 day") }}</option><option value="1_week">{{ $t("1 week") }}</option><option value="1_month">{{ $t("1 month") }}</option><option value="never">{{ $t("Never") }}</option></select>
         </label>
-        <p v-if="userForm.invite_expiry === 'never'" class="text-xs text-subtle">The link stays valid until it is used, the account is disabled, or root replaces it.</p>
+        <p v-if="userForm.invite_expiry === 'never'" class="text-xs text-subtle">{{ $t("The link stays valid until it is used, the account is disabled, or root replaces it.") }}</p>
       </template>
       <fieldset class="space-y-2">
-        <legend class="label">Role</legend>
+        <legend class="label">{{ $t("Role") }}</legend>
         <label v-for="[value, label, help] in roles" :key="value" class="flex items-start gap-3 rounded-lg border border-line p-2.5">
           <input v-if="editingUser" v-model="editingUser.role" type="radio" :value="value" class="mt-0.5" />
           <input v-else v-model="userForm.role" type="radio" :value="value" class="mt-0.5" />
-          <span><span class="text-sm font-medium">{{ label }}</span><span class="block text-xs text-subtle">{{ help }}</span></span>
+          <span><span class="text-sm font-medium">{{ $t(label) }}</span><span class="block text-xs text-subtle">{{ $t(help) }}</span></span>
         </label>
       </fieldset>
       <fieldset v-if="(editingUser ? editingUser.role : userForm.role) !== 'hub_admin'" class="space-y-1.5">
-        <legend class="label">Apps</legend>
+        <legend class="label">{{ $t("Apps") }}</legend>
         <label v-for="app in apps" :key="app.app_id" class="flex items-center gap-2 text-sm">
           <input v-if="editingUser" v-model="editingUser.app_ids" type="checkbox" :value="app.app_id" />
           <input v-else v-model="userForm.app_ids" type="checkbox" :value="app.app_id" />
           {{ app.name }} <span class="text-xs text-subtle">{{ app.environment }}</span>
         </label>
       </fieldset>
-      <label v-if="editingUser" class="flex items-center gap-2 text-sm"><input v-model="editingUser.is_active" type="checkbox" /> Account active</label>
+      <label v-if="editingUser" class="flex items-center gap-2 text-sm"><input v-model="editingUser.is_active" type="checkbox" /> {{ $t("Account active") }}</label>
       <div v-if="editingUser && editingUser.auth_method === 'totp' && editingUser.id !== session.user?.id" class="flex items-center justify-between gap-3 rounded-lg border border-line p-2.5">
-        <span class="text-sm">Two-factor sign-in<span class="block text-xs text-subtle">{{ editingUser.mfa_enabled
+        <span class="text-sm">{{ $t("Two-factor sign-in") }}<span class="block text-xs text-subtle">{{ $t(editingUser.mfa_enabled
           ? "Set up. Reset it when they lose their authenticator."
-          : "Not set up yet. Resetting gives them a new window to set it up." }}</span></span>
-        <button class="btn-secondary btn-sm" type="button" :disabled="busy" @click="resetMfa(editingUser)">Reset</button>
+          : "Not set up yet. Resetting gives them a new window to set it up.") }}</span></span>
+        <button class="btn-secondary btn-sm" type="button" :disabled="busy" @click="resetMfa(editingUser)">{{ $t("Reset") }}</button>
       </div>
     </form>
     <template #footer>
-      <button class="btn-secondary" type="button" @click="userForm.open = false; editingUser = null">Cancel</button>
-      <button class="btn-primary" type="submit" form="user-form" :disabled="busy">Save</button>
+      <button class="btn-secondary" type="button" @click="userForm.open = false; editingUser = null">{{ $t("Cancel") }}</button>
+      <button class="btn-primary" type="submit" form="user-form" :disabled="busy">{{ $t("Save") }}</button>
     </template>
   </ModalDialog>
 
   <ModalDialog v-if="resetLink" title="Password reset link" @close="resetLink = null">
     <div class="space-y-3 text-sm">
-      <p class="text-subtle">Send this link to <span class="font-medium text-ink">{{ resetLink.email }}</span>. It works once, until
-        {{ new Date(resetLink.expires).toLocaleString() }}, and signs them out everywhere. Earlier reset links for this account stop working.</p>
-      <input class="input w-full font-mono text-xs" :value="resetLink.url" readonly aria-label="Reset link" @focus="($event.target as HTMLInputElement).select()" />
+      <p class="text-subtle">{{ $t("Send this link to {email}. It works once, until {time}, and signs them out everywhere. Earlier reset links for this account stop working.", { email: resetLink.email, time: new Date(resetLink.expires).toLocaleString(numberLocale()) }) }}</p>
+      <input class="input w-full font-mono text-xs" :value="resetLink.url" readonly :aria-label="$t('Reset link')" @focus="($event.target as HTMLInputElement).select()" />
     </div>
     <template #footer>
-      <button class="btn-secondary" type="button" @click="resetLink = null">Done</button>
-      <button class="btn-primary" type="button" @click="copyResetLink">Copy link</button>
+      <button class="btn-secondary" type="button" @click="resetLink = null">{{ $t("Done") }}</button>
+      <button class="btn-primary" type="button" @click="copyResetLink">{{ $t("Copy link") }}</button>
     </template>
   </ModalDialog>
 
   <ModalDialog v-if="renewingUser" title="Create a new activation link" @close="renewingUser = null">
-    <p class="mb-3 text-sm text-subtle">The current link will stop working when you create a new one.</p>
-    <label class="block"><span class="label">New link expires after</span>
-      <select v-model="renewalExpiry" class="input"><option value="1_day">1 day</option><option value="1_week">1 week</option><option value="1_month">1 month</option><option value="never">Never</option></select>
+    <p class="mb-3 text-sm text-subtle">{{ $t("The current link will stop working when you create a new one.") }}</p>
+    <label class="block"><span class="label">{{ $t("New link expires after") }}</span>
+      <select v-model="renewalExpiry" class="input"><option value="1_day">{{ $t("1 day") }}</option><option value="1_week">{{ $t("1 week") }}</option><option value="1_month">{{ $t("1 month") }}</option><option value="never">{{ $t("Never") }}</option></select>
     </label>
     <template #footer>
-      <button class="btn-secondary" type="button" @click="renewingUser = null">Cancel</button>
-      <button class="btn-primary" type="button" :disabled="busy" @click="resendInvite">Create link</button>
+      <button class="btn-secondary" type="button" @click="renewingUser = null">{{ $t("Cancel") }}</button>
+      <button class="btn-primary" type="button" :disabled="busy" @click="resendInvite">{{ $t("Create link") }}</button>
     </template>
   </ModalDialog>
 </template>

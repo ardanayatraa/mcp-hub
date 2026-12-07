@@ -82,15 +82,15 @@ function toggleValue(row: Row, value: string) {
           <input v-model="row.expose" type="checkbox" :disabled="row.forced" /> {{ row.name }}
         </label>
         <span class="badge-neutral">{{ row.spec.type }}</span>
-        <span v-if="row.forced" class="badge-brand">required by the app</span>
+        <span v-if="row.forced" class="badge-brand">{{ $t("required by the app") }}</span>
         <label v-else-if="row.expose" class="flex items-center gap-1.5 text-xs text-subtle">
-          <input v-model="row.required" type="checkbox" /> required
+          <input v-model="row.required" type="checkbox" /> {{ $t("required") }}
         </label>
       </div>
       <template v-if="row.expose || row.forced">
-        <input v-model="row.description" class="input" placeholder="Describe this parameter for the AI (optional)" />
+        <input v-model="row.description" class="input" :placeholder="$t('Describe this parameter for the AI (optional)')" />
         <div v-if="row.spec.enum" class="flex flex-wrap gap-1.5">
-          <span class="text-xs text-subtle">Allowed values:</span>
+          <span class="text-xs text-subtle">{{ $t("Allowed values:") }}</span>
           <button v-for="value in row.spec.enum" :key="value" type="button" class="badge border"
                   :class="row.values.includes(value) ? 'border-brand bg-brand-soft text-brand' : 'border-line text-subtle line-through'"
                   @click="toggleValue(row, value)">{{ value }}</button>
@@ -102,5 +102,5 @@ function toggleValue(row: Row, value: string) {
       </template>
     </div>
   </div>
-  <p v-else class="text-sm text-subtle">This endpoint takes no parameters.</p>
+  <p v-else class="text-sm text-subtle">{{ $t("This endpoint takes no parameters.") }}</p>
 </template>

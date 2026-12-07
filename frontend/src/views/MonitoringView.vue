@@ -57,10 +57,10 @@ const status = computed(() => {
 </script>
 
 <template>
-  <h1 class="mb-4 text-2xl font-semibold tracking-tight text-ink">Monitoring</h1>
+  <h1 class="mb-4 text-2xl font-semibold tracking-tight text-ink">{{ $t("Monitoring") }}</h1>
 
   <p v-if="error" role="alert" class="mb-4 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
-    {{ error }}<template v-if="stopped"> Sign in again to resume live updates.</template>
+    {{ error }}<template v-if="stopped"> {{ $t("Sign in again to resume live updates.") }}</template>
   </p>
 
   <LoadingSkeleton v-if="!board && !error" variant="panel" :count="8" label="Loading the board" />
@@ -74,14 +74,14 @@ const status = computed(() => {
               <span v-if="status.text === 'Live'" class="absolute inline-flex h-full w-full rounded-full bg-ok opacity-60 motion-safe:animate-ping" />
               <span class="relative inline-flex h-2.5 w-2.5 rounded-full" :class="status.dot" />
             </span>
-            {{ status.text }}
+            {{ $t(status.text) }}
           </span>
-          <button type="button" class="btn-ghost btn-icon h-8 w-8" :disabled="stopped" :title="paused ? 'Resume' : 'Pause'"
-                  :aria-label="paused ? 'Resume' : 'Pause'" @click="paused = !paused">
+          <button type="button" class="btn-ghost btn-icon h-8 w-8" :disabled="stopped" :title="$t(paused ? 'Resume' : 'Pause')"
+                  :aria-label="$t(paused ? 'Resume' : 'Pause')" @click="paused = !paused">
             <AppIcon :name="paused ? 'play' : 'pause'" :size="14" />
           </button>
           <span class="mx-0.5 h-5 w-px bg-line" aria-hidden="true" />
-          <div class="flex items-center gap-0.5" role="group" aria-label="Time window">
+          <div class="flex items-center gap-0.5" role="group" :aria-label="$t('Time window')">
             <button v-for="value in WINDOWS" :key="value" type="button" class="h-8 rounded-md px-2.5 text-xs font-medium"
                     :class="windowKey === value ? 'bg-muted text-ink' : 'text-subtle hover:text-ink'" :aria-pressed="windowKey === value"
                     @click="windowKey = value">{{ value }}</button>

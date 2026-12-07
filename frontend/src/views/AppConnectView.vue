@@ -8,6 +8,7 @@ import SecretInput from "@/components/SecretInput.vue";
 import ToggleSwitch from "@/components/ToggleSwitch.vue";
 import ToolChecklist from "@/components/ToolChecklist.vue";
 import { hub, type AppSummary, type DataSource, type Health, type ToolSwitchRow } from "@/services/hub";
+import { t } from "@/i18n";
 import { useToast } from "@/stores/toast";
 import { errorMessage, slugify } from "@/utils/format";
 import { useSlowFlag } from "@/utils/loading";
@@ -233,17 +234,17 @@ async function finish() {
         try {
           const test = await hub.testTool(row.tool_id as string, { mode: "sample", fill_required: true });
           if (!test.passed) {
-            outcome.value.push({ title: row.title, ok: false, note: test.error_message || test.error_code || "The sample test did not pass" });
+            outcome.value.push({ title: row.title, ok: false, note: test.error_message || test.error_code || t("The sample test did not pass") });
             continue;
           }
           await hub.publishTool(row.tool_id as string);
-          outcome.value.push({ title: row.title, ok: true, note: "Published" });
+          outcome.value.push({ title: row.title, ok: true, note: t("Published") });
         } catch (exc) {
           outcome.value.push({ title: row.title, ok: false, note: errorMessage(exc) });
         }
       }
     }
-    toast.ok(`${form.value.name} is connected`);
+    toast.ok(t("{name} is connected", { name: form.value.name }));
     done.value = true;
   } catch (exc) {
     error.value = errorMessage(exc);
@@ -262,67 +263,67 @@ const failed = computed(() => outcome.value.filter((item) => !item.ok));
   <ol v-if="!done && !customApi" class="mb-6 flex flex-wrap gap-2">
     <li v-for="(label, index) in steps" :key="label" class="flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium"
         :class="step === index + 1 ? 'bg-brand-soft text-brand' : step > index + 1 ? 'bg-ok-soft text-ok' : 'bg-muted text-subtle'">
-      <AppIcon v-if="step > index + 1" name="check" :size="14" /><span v-else>{{ index + 1 }}</span> {{ label }}
+      <AppIcon v-if="step > index + 1" name="check" :size="14" /><span v-else>{{ index + 1 }}</span> {{ $t(label) }}
     </li>
   </ol>
 
   <p v-if="error" role="alert" class="mb-4 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{{ error }}
     <button v-if="hostBlocked" type="button" class="btn-ghost btn-sm ml-2 underline" :disabled="busy" @click="approveAndSave">
-      Approve this host and continue
+      {{ $t("Approve this host and continue") }}
     </button>
   </p>
 
   <form v-if="!done && step === 1" class="card card-pad max-w-3xl space-y-5" @submit.prevent="save">
     <div class="grid gap-4 sm:grid-cols-2">
-      <label><span class="label">App name</span><input v-model="form.name" class="input" placeholder="Your App" required /></label>
-      <label><span class="label">App key</span>
+      <label><span class="label">{{ $t("App name") }}</span><input v-model="form.name" class="input" :placeholder="$t('Your App')" required /></label>
+      <label><span class="label">{{ $t("App key") }}</span>
         <input v-model="form.app_key" class="input font-mono" pattern="[a-z][a-z0-9_]*" required :disabled="!!app" @input="keyEdited = true" />
-        <span class="hint">{{ customApi ? "A unique lowercase id for this app." : "Lowercase id. Must match application in the app's manifest." }}</span></label>
-      <label class="sm:col-span-2"><span class="label">Base URL</span>
+        <span class="hint">{{ $t(customApi ? "A unique lowercase id for this app." : "Lowercase id. Must match application in the app's manifest.") }}</span></label>
+      <label class="sm:col-span-2"><span class="label">{{ $t("Base URL") }}</span>
         <input v-model="form.base_url" class="input" placeholder="https://app.example.com" required />
-        <span class="hint">{{ customApi ? "The Hub only calls the endpoints you list under this address." : "The Hub only calls routes under this address that the app lists in its manifest." }}</span></label>
-      <label><span class="label">Environment</span>
+        <span class="hint">{{ $t(customApi ? "The Hub only calls the endpoints you list under this address." : "The Hub only calls routes under this address that the app lists in its manifest.") }}</span></label>
+      <label><span class="label">{{ $t("Environment") }}</span>
         <select v-model="form.environment" class="input" :disabled="!!app">
-          <option value="dev">Development</option><option value="test">Test</option><option value="staging">Staging</option><option value="production">Production</option>
+          <option value="dev">{{ $t("Development") }}</option><option value="test">{{ $t("Test") }}</option><option value="staging">Staging</option><option value="production">{{ $t("Production") }}</option>
         </select></label>
       <template v-if="customApi">
-        <label :class="form.auth_mode === 'header' ? '' : 'sm:col-span-2'"><span class="label">How the API checks the connection</span>
+        <label :class="form.auth_mode === 'header' ? '' : 'sm:col-span-2'"><span class="label">{{ $t("How the API checks the connection") }}</span>
           <select v-model="form.auth_mode" class="input">
-            <option value="none">Public API — tanpa API key</option>
-            <option value="bearer">Bearer token</option>
-            <option value="header">API key in a header</option>
+            <option value="none">{{ $t("Public API — no API key") }}</option>
+            <option value="bearer">{{ $t("Bearer token") }}</option>
+            <option value="header">{{ $t("API key in a header") }}</option>
           </select></label>
-        <p v-if="form.auth_mode === 'none'" class="hint sm:col-span-2">Embed baru memakai akses publik tanpa login. Untuk data per pengguna, pilih login atau token di pengaturan endpoint.</p>
-        <label v-if="form.auth_mode === 'header'"><span class="label">Header name</span>
+        <p v-if="form.auth_mode === 'none'" class="hint sm:col-span-2">{{ $t("A new embed uses public access without sign-in. For per-user data, choose sign-in or a token in the endpoint settings.") }}</p>
+        <label v-if="form.auth_mode === 'header'"><span class="label">{{ $t("Header name") }}</span>
           <input v-model="form.auth_header" class="input font-mono" placeholder="X-API-Key" /></label>
-        <label v-if="form.auth_mode !== 'none'" class="sm:col-span-2"><span class="label">{{ form.auth_mode === "header" ? "API key" : "Token" }}</span>
-          <SecretInput v-model="form.secret" minlength="8" maxlength="500" placeholder="Paste it here" />
-          <span class="hint">Stored encrypted, sent only to this address and never shown to AI. Users' own sign-in is set in the endpoint list.</span></label>
+        <label v-if="form.auth_mode !== 'none'" class="sm:col-span-2"><span class="label">{{ $t(form.auth_mode === "header" ? "API key" : "Token") }}</span>
+          <SecretInput v-model="form.secret" minlength="8" maxlength="500" :placeholder="$t('Paste it here')" />
+          <span class="hint">{{ $t("Stored encrypted, sent only to this address and never shown to AI. Users' own sign-in is set in the endpoint list.") }}</span></label>
       </template>
     </div>
 
     <button type="button" class="btn-ghost btn-sm" @click="advanced = !advanced">
-      <AppIcon :name="advanced ? 'chevron-down' : 'chevron-right'" :size="14" /> Advanced settings
+      <AppIcon :name="advanced ? 'chevron-down' : 'chevron-right'" :size="14" /> {{ $t("Advanced settings") }}
     </button>
     <div v-if="advanced" class="grid gap-4 rounded-lg bg-muted/60 p-4 sm:grid-cols-2">
-      <label v-if="!customApi" class="sm:col-span-2"><span class="label">Bearer token (optional)</span>
+      <label v-if="!customApi" class="sm:col-span-2"><span class="label">{{ $t("Bearer token (optional)") }}</span>
         <SecretInput v-model="form.secret" minlength="8" maxlength="500"
-                     :placeholder="app ? 'Leave blank to keep the saved token' : customApi ? 'Leave blank if the API is public' : 'Leave blank and the Hub creates one'" />
-        <span class="hint">Only if the app already has a token. Sent as <code class="code">Authorization: Bearer &lt;token&gt;</code> on every call; stored encrypted and never sent to AI clients.</span></label>
-      <label v-if="!customApi"><span class="label">Manifest path</span><input v-model="form.manifest_path" class="input font-mono" /></label>
-      <label v-if="!customApi"><span class="label">Health path</span><input v-model="form.health_path" class="input font-mono" /></label>
-      <label><span class="label">Timeout (ms)</span><input v-model.number="form.timeout_ms" class="input" type="number" min="100" max="30000" /></label>
-      <label class="flex items-center gap-3 pt-6"><ToggleSwitch v-model="form.tls_verify" label="Verify TLS" /> Verify TLS certificate</label>
-      <label v-if="!app && !customApi" class="sm:col-span-2"><span class="label">User delegation secret (optional)</span>
+                     :placeholder="$t(app ? 'Leave blank to keep the saved token' : customApi ? 'Leave blank if the API is public' : 'Leave blank and the Hub creates one')" />
+        <span class="hint">{{ $t("Only if the app already has a token. Sent as") }} <code class="code">Authorization: Bearer &lt;token&gt;</code> {{ $t("on every call; stored encrypted and never sent to AI clients.") }}</span></label>
+      <label v-if="!customApi"><span class="label">{{ $t("Manifest path") }}</span><input v-model="form.manifest_path" class="input font-mono" /></label>
+      <label v-if="!customApi"><span class="label">{{ $t("Health path") }}</span><input v-model="form.health_path" class="input font-mono" /></label>
+      <label><span class="label">{{ $t("Timeout (ms)") }}</span><input v-model.number="form.timeout_ms" class="input" type="number" min="100" max="30000" /></label>
+      <label class="flex items-center gap-3 pt-6"><ToggleSwitch v-model="form.tls_verify" label="Verify TLS" /> {{ $t("Verify TLS certificate") }}</label>
+      <label v-if="!app && !customApi" class="sm:col-span-2"><span class="label">{{ $t("User delegation secret (optional)") }}</span>
         <SecretInput v-model="form.delegation_secret" />
-        <span class="hint">Shared with the app to sign which user is asking. Leave blank and the Hub creates one.</span></label>
+        <span class="hint">{{ $t("Shared with the app to sign which user is asking. Leave blank and the Hub creates one.") }}</span></label>
     </div>
 
     <div class="flex justify-end gap-2 border-t border-line pt-4">
-      <RouterLink to="/apps" class="btn-secondary">Cancel</RouterLink>
+      <RouterLink to="/apps" class="btn-secondary">{{ $t("Cancel") }}</RouterLink>
       <button class="btn-primary" type="submit" :disabled="busy || !canNext">
-        <template v-if="busy"><span class="spinner" /> Saving…</template>
-        <template v-else>{{ app ? "Save and check" : "Continue" }} <AppIcon name="chevron-right" :size="16" /></template>
+        <template v-if="busy"><span class="spinner" /> {{ $t("Saving…") }}</template>
+        <template v-else>{{ $t(app ? "Save and check" : "Continue") }} <AppIcon name="chevron-right" :size="16" /></template>
       </button>
     </div>
   </form>
@@ -330,52 +331,51 @@ const failed = computed(() => outcome.value.filter((item) => !item.ok));
   <section v-else-if="!done && step === 2" class="card card-pad max-w-3xl space-y-4">
     <div v-if="envBlock" class="space-y-3">
       <div>
-        <h2 class="section-title">1. Paste this into {{ form.name }}'s .env</h2>
-        <p class="text-xs text-subtle">Every value is filled in, including a read-only client key (valid for a year) for the app's own server.
-          It is shown only on this page, so copy it now. Replace any older <code class="code">MCP_HUB_</code> lines, then run
-          <code class="code">php artisan config:clear</code>.</p>
+        <h2 class="section-title">{{ $t("1. Paste this into {name}'s .env", { name: form.name }) }}</h2>
+        <p class="text-xs text-subtle">{{ $t("Every value is filled in, including a read-only client key (valid for a year) for the app's own server. It is shown only on this page, so copy it now. Replace any older") }}
+          <code class="code">MCP_HUB_</code> {{ $t("lines, then run") }} <code class="code">php artisan config:clear</code>.</p>
       </div>
       <CodeBlock :code="envBlock" />
-      <h2 class="section-title">2. Check the connection</h2>
+      <h2 class="section-title">{{ $t("2. Check the connection") }}</h2>
     </div>
     <div v-if="checkedOnce" class="flex items-start gap-3 rounded-lg border border-line p-4">
       <span v-if="!check.health" class="spinner mt-0.5 h-5 w-5 text-brand" />
       <AppIcon v-else :name="check.health.status === 'ok' ? 'check' : 'alert'" :size="20"
                :class="check.health.status === 'ok' ? 'text-ok' : 'text-bad'" />
       <div class="min-w-0 flex-1">
-        <p class="font-medium">Connection</p>
+        <p class="font-medium">{{ $t("Connection") }}</p>
         <template v-if="!check.health">
-          <p class="truncate text-sm text-subtle">Calling {{ form.base_url }}{{ form.health_path }}…</p>
+          <p class="truncate text-sm text-subtle">{{ $t("Calling {url}…", { url: form.base_url + form.health_path }) }}</p>
           <span class="skeleton mt-2 h-2 w-2/3" aria-hidden="true" />
         </template>
-        <p v-else-if="check.health.status === 'ok'" class="text-sm text-subtle">The app answered in {{ check.health.latency_ms }} ms and accepted the credential.</p>
-        <p v-else class="text-sm text-bad">{{ check.health.hint || `Check failed (${check.health.error_category})` }}</p>
+        <p v-else-if="check.health.status === 'ok'" class="text-sm text-subtle">{{ $t("The app answered in {ms} ms and accepted the credential.", { ms: check.health.latency_ms }) }}</p>
+        <p v-else class="text-sm text-bad">{{ check.health.hint || $t("Check failed ({reason})", { reason: check.health.error_category }) }}</p>
       </div>
     </div>
     <div v-if="check.health?.status === 'ok'" class="flex items-start gap-3 rounded-lg border border-line p-4">
       <span v-if="check.syncing" class="spinner mt-0.5 h-5 w-5 text-brand" />
       <AppIcon v-else :name="check.syncError ? 'alert' : 'database'" :size="20" :class="check.syncError ? 'text-bad' : 'text-ok'" />
       <div class="min-w-0 flex-1">
-        <p class="font-medium">Contract</p>
+        <p class="font-medium">{{ $t("Contract") }}</p>
         <template v-if="check.syncing">
-          <p class="truncate text-sm text-subtle">Reading the manifest at {{ form.manifest_path }}…</p>
+          <p class="truncate text-sm text-subtle">{{ $t("Reading the manifest at {path}…", { path: form.manifest_path }) }}</p>
           <span class="skeleton mt-2 h-2 w-1/2" aria-hidden="true" />
         </template>
         <p v-else-if="check.syncError" class="text-sm text-bad">{{ check.syncError }}</p>
-        <p v-else class="text-sm text-subtle">Found {{ check.sources }} data source{{ check.sources === 1 ? "" : "s" }}. {{ sourceManaged ? "Tools follow the application's saved permissions automatically." : "New ones stay off until you allow them." }}</p>
+        <p v-else class="text-sm text-subtle">{{ $plural(check.sources, "Found {count} data source.", "Found {count} data sources.") }} {{ $t(sourceManaged ? "Tools follow the application's saved permissions automatically." : "New ones stay off until you allow them.") }}</p>
       </div>
     </div>
     <p v-if="slow" role="status" class="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-subtle">
-      <AppIcon name="info" :size="14" /> Still waiting for {{ form.name || "the app" }}. The Hub gives each request up to {{ Math.round(form.timeout_ms / 1000) }} s; slow apps can take a moment.
+      <AppIcon name="info" :size="14" /> {{ $t("Still waiting for {name}. The Hub gives each request up to {s} s; slow apps can take a moment.", { name: form.name || $t("the app"), s: Math.round(form.timeout_ms / 1000) }) }}
     </p>
     <div class="flex justify-between gap-2 border-t border-line pt-4">
-      <button type="button" class="btn-secondary" @click="step = 1">Edit details</button>
+      <button type="button" class="btn-secondary" @click="step = 1">{{ $t("Edit details") }}</button>
       <div class="flex gap-2">
         <button type="button" :class="check.health?.status === 'ok' ? 'btn-secondary' : 'btn-primary'" :disabled="busy" @click="runChecks">
-          <AppIcon :name="checkedOnce ? 'refresh' : 'plug'" :size="16" /> {{ checkedOnce ? "Check again" : "Check connection" }}</button>
+          <AppIcon :name="checkedOnce ? 'refresh' : 'plug'" :size="16" /> {{ $t(checkedOnce ? "Check again" : "Check connection") }}</button>
         <button type="button" class="btn-primary" :disabled="busy || check.health?.status !== 'ok' || !!check.syncError || (!sourceManaged && !check.sources)" @click="sourceManaged ? toTools() : toSources()">
           <span v-if="busy && check.health?.status === 'ok' && !check.syncing" class="spinner" />
-          Continue <AppIcon name="chevron-right" :size="16" />
+          {{ $t("Continue") }} <AppIcon name="chevron-right" :size="16" />
         </button>
       </div>
     </div>
@@ -383,58 +383,57 @@ const failed = computed(() => outcome.value.filter((item) => !item.ok));
 
   <section v-else-if="!done && step === 3 && !sourceManaged" class="card card-pad max-w-3xl space-y-4">
     <div>
-      <h2 class="section-title">Which data may AI clients read?</h2>
-      <p class="text-xs text-subtle">Read access lets clients use run_report and the tools of that data source. You choose the tools, including any that change data, in the next step.</p>
+      <h2 class="section-title">{{ $t("Which data may AI clients read?") }}</h2>
+      <p class="text-xs text-subtle">{{ $t("Read access lets clients use run_report and the tools of that data source. You choose the tools, including any that change data, in the next step.") }}</p>
     </div>
     <ul class="divide-y divide-line rounded-lg border border-line">
       <li v-for="source in sources" :key="source.id" class="flex items-center justify-between gap-4 p-4">
         <div class="min-w-0">
           <p class="font-medium">{{ source.name }} <span class="font-mono text-xs text-subtle">{{ source.module_key }}</span></p>
-          <p class="truncate text-xs text-subtle">{{ source.description || "No description" }}</p>
-          <p class="mt-1 text-xs text-subtle">{{ source.fields.filter((field) => field.classification.startsWith("allowed")).length }} visible fields ·
-            {{ source.fields.filter((field) => !field.classification.startsWith("allowed")).length }} hidden or totals-only</p>
+          <p class="truncate text-xs text-subtle">{{ source.description || $t("No description") }}</p>
+          <p class="mt-1 text-xs text-subtle">{{ $t("{visible} visible fields · {hidden} hidden or totals-only", { visible: source.fields.filter((field) => field.classification.startsWith("allowed")).length, hidden: source.fields.filter((field) => !field.classification.startsWith("allowed")).length }) }}</p>
         </div>
-        <ToggleSwitch v-model="source.allow" :label="`Allow reading ${source.name}`" :disabled="!source.enableable_operations.includes('read')" />
+        <ToggleSwitch v-model="source.allow" :label="$t('Allow reading {name}', { name: source.name })" :disabled="!source.enableable_operations.includes('read')" />
       </li>
     </ul>
     <div class="flex justify-between gap-2 border-t border-line pt-4">
-      <button type="button" class="btn-secondary" @click="step = 2">Back</button>
+      <button type="button" class="btn-secondary" @click="step = 2">{{ $t("Back") }}</button>
       <button type="button" class="btn-primary" :disabled="busy || !sources.some((source) => source.allow)" @click="toTools">
-        <span v-if="busy" class="spinner" /> Continue <AppIcon name="chevron-right" :size="16" /></button>
+        <span v-if="busy" class="spinner" /> {{ $t("Continue") }} <AppIcon name="chevron-right" :size="16" /></button>
     </div>
   </section>
 
   <section v-else-if="!done && step === toolsStep" class="card card-pad max-w-3xl space-y-4">
     <div>
-      <h2 class="section-title">Which tools may AI clients use?</h2>
+      <h2 class="section-title">{{ $t("Which tools may AI clients use?") }}</h2>
       <p class="text-xs text-subtle">
-        {{ sourceManaged ? "These follow the app's own permissions." : "Made from the routes in the app's manifest." }}
-        Tools that create, update or delete stay unticked until you choose them, and cannot be ticked where the app's API is read-only.
+        {{ $t(sourceManaged ? "These follow the app's own permissions." : "Made from the routes in the app's manifest.") }}
+        {{ $t("Tools that create, update or delete stay unticked until you choose them, and cannot be ticked where the app's API is read-only.") }}
       </p>
     </div>
     <ToolChecklist v-model="allowed" :rows="toolRows" :sources="sources" />
     <div class="flex justify-between gap-2 border-t border-line pt-4">
-      <button type="button" class="btn-secondary" :disabled="busy" @click="step = toolsStep - 1">Back</button>
+      <button type="button" class="btn-secondary" :disabled="busy" @click="step = toolsStep - 1">{{ $t("Back") }}</button>
       <button type="button" class="btn-primary" :disabled="busy" @click="finish">
-        <span v-if="busy" class="spinner" /> Activate app</button>
+        <span v-if="busy" class="spinner" /> {{ $t("Activate app") }}</button>
     </div>
   </section>
 
   <section v-else class="card card-pad max-w-2xl text-center">
     <div class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-ok-soft text-ok"><AppIcon name="check" :size="24" /></div>
-    <h2 class="text-lg">{{ form.name }} is connected</h2>
-    <p class="mx-auto mt-1 max-w-md text-sm text-subtle">{{ allowedCount }} tool{{ allowedCount === 1 ? "" : "s" }} allowed for AI clients with a key for this app.
-      {{ sourceManaged ? "Data sources and permissions follow the application automatically." : "Change them any time on the app's Tools tab." }}</p>
+    <h2 class="text-lg">{{ $t("{name} is connected", { name: form.name }) }}</h2>
+    <p class="mx-auto mt-1 max-w-md text-sm text-subtle">{{ $plural(allowedCount, "{count} tool allowed for AI clients with a key for this app.", "{count} tools allowed for AI clients with a key for this app.") }}
+      {{ $t(sourceManaged ? "Data sources and permissions follow the application automatically." : "Change them any time on the app's Tools tab.") }}</p>
     <div v-if="failed.length" class="mx-auto mt-4 max-w-md rounded-lg border border-warn/40 bg-warn-soft p-3 text-left text-sm">
-      <p class="font-medium">Some ticked tools stay drafts</p>
+      <p class="font-medium">{{ $t("Some ticked tools stay drafts") }}</p>
       <ul class="mt-1 space-y-0.5 text-xs text-subtle">
         <li v-for="item in failed" :key="item.title"><span class="font-medium text-ink">{{ item.title }}</span>: {{ item.note }}</li>
       </ul>
     </div>
     <div class="mt-5 flex flex-wrap justify-center gap-2">
-      <RouterLink :to="`/apps/${app?.id}`" class="btn-secondary">Review fields</RouterLink>
-      <RouterLink v-if="!sourceManaged" :to="`/tools/new?connector=${app?.id}`" class="btn-secondary">Create a tool</RouterLink>
-      <RouterLink :to="`/apps/${app?.id}?tab=keys`" class="btn-primary">Manage API keys</RouterLink>
+      <RouterLink :to="`/apps/${app?.id}`" class="btn-secondary">{{ $t("Review fields") }}</RouterLink>
+      <RouterLink v-if="!sourceManaged" :to="`/tools/new?connector=${app?.id}`" class="btn-secondary">{{ $t("Create a tool") }}</RouterLink>
+      <RouterLink :to="`/apps/${app?.id}?tab=keys`" class="btn-primary">{{ $t("Manage API keys") }}</RouterLink>
     </div>
   </section>
 </template>

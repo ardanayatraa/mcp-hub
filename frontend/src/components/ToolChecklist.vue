@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
 import { computed } from "vue";
 
 import type { DataSource, ToolSwitchRow } from "@/services/hub";
@@ -22,9 +23,9 @@ function kindOf(row: ToolSwitchRow) {
 
 /** Why a row cannot be ticked here, or null when it can. */
 function reason(row: ToolSwitchRow): string | null {
-  if (props.readOnly) return "You can view this app but not change it";
-  if (row.kind === "memory") return "Memory is off: turn it on in the app's Memory tab later";
-  if (row.status === "disabled") return "Disabled on its page";
+  if (props.readOnly) return t("You can view this app but not change it");
+  if (row.kind === "memory") return t("Memory is off: turn it on in the app's Memory tab later");
+  if (row.status === "disabled") return t("Disabled on its page");
   return null;
 }
 
@@ -41,8 +42,8 @@ const groups = computed(() => {
     // Write operations the app's API does not offer still show, switched off, so the limit is visible.
     const missing = source ? WRITES.filter((op) => !source.enableable_operations.includes(op) && !rows.some((row) => row.template === op)) : [];
     for (const op of missing) {
-      items.push({ key: `${name}:${op}`, row: null, title: `${LABELS[op]} ${(source?.name ?? "").toLowerCase()}`.trim(), name: "", kind: op,
-                   reason: "The app's API is read-only here: it offers no route for this", write: true });
+      items.push({ key: `${name}:${op}`, row: null, title: `${t(LABELS[op])} ${(source?.name ?? "").toLowerCase()}`.trim(), name: "", kind: op,
+                   reason: t("The app's API is read-only here: it offers no route for this"), write: true });
     }
     const open = items.filter((item) => item.row && !item.reason);
     return { name, source, items, open, readOnlyApi: source ? !WRITES.some((op) => source.enableable_operations.includes(op)) : false };
@@ -68,18 +69,18 @@ function toggleGroup(open: Item[], on: boolean) {
 
 <template>
   <div class="space-y-4">
-    <p class="text-sm"><span class="font-medium tabular-nums">{{ ticked }}</span> of {{ selectable.length }} tools allowed.
-      <span class="text-subtle">Unticked tools stay off; you can switch them on later on the app's Tools tab.</span></p>
+    <p class="text-sm">{{ $t("{a} of {b} tools allowed.", { a: ticked, b: selectable.length }) }}
+      <span class="text-subtle">{{ $t("Unticked tools stay off; you can switch them on later on the app's Tools tab.") }}</span></p>
     <fieldset v-for="group in groups" :key="group.name" class="rounded-lg border border-line">
       <legend class="sr-only">{{ group.name }}</legend>
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-muted/40 px-4 py-2.5">
         <label class="flex items-center gap-2 text-sm font-medium" :class="group.open.length ? 'cursor-pointer' : ''">
           <input type="checkbox" :checked="groupState(group.open).all" :indeterminate="groupState(group.open).some"
-                 :disabled="!group.open.length" :aria-label="`All tools of ${group.name}`"
+                 :disabled="!group.open.length" :aria-label="$t('All tools of {name}', { name: $t(group.name) })"
                  @change="toggleGroup(group.open, ($event.target as HTMLInputElement).checked)" />
-          {{ group.name }}
+          {{ $t(group.name) }}
         </label>
-        <span v-if="group.readOnlyApi" class="badge-neutral"><AppIcon name="lock" :size="12" /> API is read-only</span>
+        <span v-if="group.readOnlyApi" class="badge-neutral"><AppIcon name="lock" :size="12" /> {{ $t("API is read-only") }}</span>
       </div>
       <ul class="divide-y divide-line">
         <li v-for="item in group.items" :key="item.key">
@@ -92,12 +93,12 @@ function toggleGroup(open: Item[], on: boolean) {
             <span class="min-w-0 flex-1">
               <span class="flex flex-wrap items-center gap-x-2">
                 <span class="text-sm font-medium">{{ item.title }}</span>
-                <span v-if="item.write" class="badge-warn">Changes data</span>
+                <span v-if="item.write" class="badge-warn">{{ $t("Changes data") }}</span>
               </span>
               <span v-if="item.name" class="block truncate font-mono text-xs text-subtle">{{ item.name }}</span>
               <span v-if="item.reason" :id="`why-${item.key}`" class="block text-xs text-subtle">{{ item.reason }}</span>
               <span v-else-if="item.write && checked[item.key]" class="block text-xs text-subtle">
-                Tested with sample data and published when you finish. Each change still waits for the user's confirmation in the app.</span>
+                {{ $t("Tested with sample data and published when you finish. Each change still waits for the user's confirmation in the app.") }}</span>
             </span>
           </label>
         </li>

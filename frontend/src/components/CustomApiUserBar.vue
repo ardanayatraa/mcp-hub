@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 
 import SecretInput from "@/components/SecretInput.vue";
 import { hub, type EmbedUser } from "@/services/hub";
+import { t } from "@/i18n";
 import { useToast } from "@/stores/toast";
 import { fromSpec, toSpec, type UserAuth } from "@/utils/customApiSpec";
 import { errorMessage, timeAgo } from "@/utils/format";
@@ -74,7 +75,7 @@ async function submit() {
     token.value = "";
     label.value = "";
     signingIn.value = false;
-    toast.ok(`Signed in as ${created.name || "test user"}`);
+    toast.ok(t("Signed in as {name}", { name: created.name || t("test user") }));
   } catch (exc) {
     error.value = errorMessage(exc);
   } finally {
@@ -103,34 +104,34 @@ async function signOutSelected() {
   <section v-if="editable && (userAuth.enabled || users.length || signingIn)" class="space-y-3 rounded-lg border border-line bg-muted/40 p-3">
     <div class="flex flex-wrap items-center gap-2">
       <AppIcon name="users" :size="16" class="text-subtle" />
-      <label class="text-xs font-medium text-subtle" for="probe-as-user">Test endpoints as</label>
+      <label class="text-xs font-medium text-subtle" for="probe-as-user">{{ $t("Test endpoints as") }}</label>
       <select id="probe-as-user" v-model="linkId" class="input h-8 w-auto min-w-[13rem] py-1 text-sm" :disabled="busy">
-        <option value="">{{ userAuth.enabled ? "No signed-in user" : "Connection default" }}</option>
+        <option value="">{{ $t(userAuth.enabled ? "No signed-in user" : "Connection default") }}</option>
         <option v-for="user in users" :key="user.id" :value="user.id">
-          {{ user.name || "Unnamed user" }}{{ user.last_used_at ? ` · used ${timeAgo(user.last_used_at)}` : "" }}
+          {{ user.name || $t("Unnamed user") }}{{ user.last_used_at ? ` · ${$t("used {time}", { time: timeAgo(user.last_used_at) })}` : "" }}
         </option>
       </select>
       <button type="button" class="btn-secondary btn-sm" :disabled="busy" @click="signingIn ? (signingIn = false) : openForm()">
-        {{ signingIn ? "Cancel" : "+ Sign in as user" }}
+        {{ $t(signingIn ? "Cancel" : "+ Sign in as user") }}
       </button>
       <button v-if="linkId" type="button" class="btn-ghost btn-sm text-bad" :disabled="busy" @click="signOutSelected">
-        <AppIcon name="logout" :size="14" /> Sign out
+        <AppIcon name="logout" :size="14" /> {{ $t("Sign out") }}
       </button>
     </div>
 
     <p v-if="!users.length && userAuth.enabled && !signingIn" class="text-xs text-subtle">
-      No signed-in user yet. Sign in as a test user so <span class="font-medium">Send</span> can test user-protected endpoints.
+      {{ $t("No signed-in user yet. Sign in as a test user so Send can test user-protected endpoints.") }}
     </p>
 
     <div v-if="signingIn" class="space-y-3 border-t border-line pt-3"
          @keydown.enter="($event.target as HTMLElement)?.tagName === 'INPUT' && ($event.preventDefault(), submit())">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="text-xs font-medium text-ink">
-          {{ method === "form" ? "Sign in via login endpoint" : "Sign in with a user token" }}
+          {{ $t(method === "form" ? "Sign in via login endpoint" : "Sign in with a user token") }}
         </span>
         <button v-if="canForm" type="button" class="btn-ghost btn-sm text-xs"
                 @click="method = method === 'form' ? 'token' : 'form'; error = ''">
-          {{ method === "form" ? "Paste a user token instead" : "Use the login form instead" }}
+          {{ $t(method === "form" ? "Paste a user token instead" : "Use the login form instead") }}
         </button>
       </div>
 
@@ -142,12 +143,12 @@ async function signOutSelected() {
       </div>
       <div v-else class="grid gap-2 sm:grid-cols-[1fr_13rem]">
         <label>
-          <span class="label">User bearer token</span>
-          <SecretInput v-model="token" :disabled="busy" placeholder="Paste the user's access token from the app" />
+          <span class="label">{{ $t("User bearer token") }}</span>
+          <SecretInput v-model="token" :disabled="busy" :placeholder="$t(`Paste the user's access token from the app`)" />
         </label>
         <label>
-          <span class="label">Name <span class="font-normal text-subtle">(optional)</span></span>
-          <input v-model="label" class="input" :disabled="busy" placeholder="e.g. Andi (test user)" />
+          <span class="label">{{ $t("Name") }} <span class="font-normal text-subtle">{{ $t("(optional)") }}</span></span>
+          <input v-model="label" class="input" :disabled="busy" :placeholder="$t('e.g. Andi (test user)')" />
         </label>
       </div>
 
@@ -155,19 +156,19 @@ async function signOutSelected() {
 
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="text-xs text-subtle">
-          {{ method === "form"
+          {{ $t(method === "form"
             ? "Posts to the login path and keeps the returned token encrypted; the password is never saved."
-            : "Stored encrypted for testing and previewing as this user." }}
+            : "Stored encrypted for testing and previewing as this user.") }}
         </span>
         <button type="button" class="btn-primary btn-sm" :disabled="busy" @click="submit">
-          <span v-if="busy" class="spinner" /> {{ method === "form" ? "Sign in & select" : "Use token & select" }}
+          <span v-if="busy" class="spinner" /> {{ $t(method === "form" ? "Sign in & select" : "Use token & select") }}
         </button>
       </div>
     </div>
   </section>
 
   <div v-else-if="editable" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-line px-3 py-2 text-xs text-subtle">
-    <span>Need a user login to test an endpoint with <span class="font-medium">Send</span>?</span>
-    <button type="button" class="btn-ghost btn-sm" @click="openForm">+ Sign in as user</button>
+    <span>{{ $t("Need a user login to test an endpoint with Send?") }}</span>
+    <button type="button" class="btn-ghost btn-sm" @click="openForm">{{ $t("+ Sign in as user") }}</button>
   </div>
 </template>

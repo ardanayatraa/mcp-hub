@@ -3,6 +3,7 @@
 // lists and objects (for example report filters) use a small JSON field.
 import { computed, reactive, watch } from "vue";
 
+import { t } from "@/i18n";
 import type { JsonSchema } from "@/services/hub";
 
 const props = defineProps<{ schema: JsonSchema; modelValue: Record<string, unknown> }>();
@@ -40,10 +41,10 @@ function update(name: string, spec: JsonSchema, raw: string | boolean) {
       delete next[name];
     } else if (kind(spec) === "number") {
       const value = Number(raw);
-      if (Number.isNaN(value)) errors[name] = "Enter a number";
+      if (Number.isNaN(value)) errors[name] = t("Enter a number");
       else next[name] = value;
     } else if (kind(spec) === "json") {
-      try { next[name] = JSON.parse(raw); } catch { errors[name] = "Enter valid JSON"; }
+      try { next[name] = JSON.parse(raw); } catch { errors[name] = t("Enter valid JSON"); }
     } else {
       next[name] = raw;
     }
@@ -54,7 +55,7 @@ function update(name: string, spec: JsonSchema, raw: string | boolean) {
 function hint(spec: JsonSchema): string {
   const parts = [];
   if (spec.minimum !== undefined || spec.maximum !== undefined) parts.push(`${spec.minimum ?? "…"}–${spec.maximum ?? "…"}`);
-  if (spec.maxLength) parts.push(`max ${spec.maxLength} chars`);
+  if (spec.maxLength) parts.push(t("max {n} chars", { n: spec.maxLength }));
   return [spec.description, parts.join(", ")].filter(Boolean).join(" · ");
 }
 </script>
@@ -64,7 +65,7 @@ function hint(spec: JsonSchema): string {
     <label v-for="[name, spec] in properties" :key="name" :class="kind(spec) === 'json' ? 'sm:col-span-2' : ''">
       <span class="label">{{ name }}<span v-if="required.has(name)" class="text-bad"> *</span></span>
       <select v-if="kind(spec) === 'enum'" class="input" :value="drafts[name]" @change="update(name, spec, ($event.target as HTMLSelectElement).value)">
-        <option value="">(any)</option>
+        <option value="">{{ $t("(any)") }}</option>
         <option v-for="option in spec.enum" :key="option" :value="option">{{ option }}</option>
       </select>
       <span v-else-if="kind(spec) === 'boolean'" class="flex items-center gap-2 py-2">
@@ -79,5 +80,5 @@ function hint(spec: JsonSchema): string {
       <span v-else-if="hint(spec)" class="hint">{{ hint(spec) }}</span>
     </label>
   </div>
-  <p v-else class="text-sm text-subtle">This tool takes no arguments.</p>
+  <p v-else class="text-sm text-subtle">{{ $t("This tool takes no arguments.") }}</p>
 </template>

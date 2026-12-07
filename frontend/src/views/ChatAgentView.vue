@@ -87,56 +87,56 @@ async function open() {
 
   <EmptyState v-else-if="!usable.length" icon="chat" title="No embedded chat is on yet"
               text="Open a Custom API app, choose public access or user sign-in, then turn the chat on in its Embed tab.">
-    <RouterLink to="/apps" class="btn-primary">Go to Apps</RouterLink>
+    <RouterLink to="/apps" class="btn-primary">{{ $t("Go to Apps") }}</RouterLink>
   </EmptyState>
 
   <div v-else class="grid gap-6 lg:grid-cols-[20rem_1fr]">
     <aside class="card card-pad space-y-4 self-start">
-      <label><span class="label">Application</span>
+      <label><span class="label">{{ $t("Application") }}</span>
         <select v-model="chosen" class="input">
           <option v-for="item in usable" :key="item.public_id" :value="`${item.connector_id}:${item.audience}`">
-            {{ item.app_name }} - {{ item.audience === "admin" ? "Admin" : "Customer" }} - {{ item.environment }}</option>
+            {{ item.app_name }} - {{ $t(item.audience === "admin" ? "Admin" : "Customer") }} - {{ item.environment }}</option>
         </select></label>
 
-      <p v-if="widget?.ready.public_chat" class="rounded-lg bg-muted p-3 text-sm">Public API — visitors can chat without login.</p>
-      <label v-else><span class="label">View as</span>
+      <p v-if="widget?.ready.public_chat" class="rounded-lg bg-muted p-3 text-sm">{{ $t("Public API — visitors can chat without login.") }}</p>
+      <label v-else><span class="label">{{ $t("View as") }}</span>
         <select v-model="viewAs" class="input" :disabled="pending">
-          <option value="">A new visitor (sign in yourself)</option>
+          <option value="">{{ $t("A new visitor (sign in yourself)") }}</option>
           <option v-for="user in users" :key="user.id" :value="user.id">
-            {{ user.name || "Unnamed user" }}{{ user.last_used_at ? ` · used ${timeAgo(user.last_used_at)}` : "" }}</option>
+            {{ user.name || $t("Unnamed user") }}{{ user.last_used_at ? ` · ${$t("used {time}", { time: timeAgo(user.last_used_at) })}` : "" }}</option>
         </select>
         <span class="hint">
-          <template v-if="!session.canWrite">Only admins who can change the app may preview as its users.</template>
-          <template v-else-if="!users.length">Nobody has signed in yet. Sign in as a visitor with a test account first.</template>
-          <template v-else>Previewing as a user is read-only, lasts 30 minutes and is recorded in Activity as you.</template>
+          <template v-if="!session.canWrite">{{ $t("Only admins who can change the app may preview as its users.") }}</template>
+          <template v-else-if="!users.length">{{ $t("Nobody has signed in yet. Sign in as a visitor with a test account first.") }}</template>
+          <template v-else>{{ $t("Previewing as a user is read-only, lasts 30 minutes and is recorded in Activity as you.") }}</template>
         </span></label>
 
-      <div><span class="label">Size</span>
+      <div><span class="label">{{ $t("Size") }}</span>
         <div class="flex gap-2">
-          <button type="button" :class="device === 'widget' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'" @click="device = 'widget'">Chat window</button>
-          <button type="button" :class="device === 'phone' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'" @click="device = 'phone'">Phone</button>
+          <button type="button" :class="device === 'widget' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'" @click="device = 'widget'">{{ $t("Chat window") }}</button>
+          <button type="button" :class="device === 'phone' ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'" @click="device = 'phone'">{{ $t("Phone") }}</button>
         </div></div>
 
       <button type="button" class="btn-secondary w-full" :disabled="pending" @click="open">
-        <span v-if="pending" class="spinner" /><AppIcon v-else name="refresh" :size="16" /> Reload</button>
+        <span v-if="pending" class="spinner" /><AppIcon v-else name="refresh" :size="16" /> {{ $t("Reload") }}</button>
 
       <div v-if="widget" class="space-y-1 border-t border-line pt-3 text-xs text-subtle">
-        <p>Allowed sites: <span class="font-mono">{{ widget.allowed_origins.join(", ") || "none yet" }}</span></p>
+        <p>{{ $t("Allowed sites:") }} <span class="font-mono">{{ widget.allowed_origins.join(", ") || $t("none yet") }}</span></p>
         <RouterLink :to="{ path: `/apps/${widget.connector_id}`, query: { tab: 'embed', audience: widget.audience } }" class="font-medium underline">
-          Embed settings</RouterLink>
+          {{ $t("Embed settings") }}</RouterLink>
       </div>
     </aside>
 
     <section class="space-y-3">
       <div v-if="asUser" class="flex items-start gap-2 rounded-lg border border-warn/40 bg-warn-soft p-3 text-sm">
         <AppIcon name="alert" class="mt-0.5 text-warn" />
-        <p>You are seeing {{ asUser.name || "this user" }}'s data as they would. Nothing can be changed from here.</p>
+        <p>{{ $t("You are seeing {name}'s data as they would. Nothing can be changed from here.", { name: asUser.name || $t("this user") }) }}</p>
       </div>
       <p v-if="error" role="alert" class="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{{ error }}</p>
       <div class="flex justify-center rounded-xl border border-line bg-muted/60 p-6">
         <div :class="device === 'phone' ? 'h-[667px] w-[375px] rounded-[2rem] border-8 border-ink/80' : 'h-[600px] w-[380px] rounded-2xl'"
              class="overflow-hidden bg-white shadow-xl">
-          <iframe v-if="frameUrl" :key="frameKey" :src="frameUrl" title="Embedded chat preview" class="h-full w-full border-0" />
+          <iframe v-if="frameUrl" :key="frameKey" :src="frameUrl" :title="$t('Embedded chat preview')" class="h-full w-full border-0" />
         </div>
       </div>
     </section>

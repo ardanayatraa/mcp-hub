@@ -14,22 +14,22 @@ export function mergeAssistantSpec(baseline: unknown, draft: unknown, latest: un
   const resources = { ...object(current.resources) };
   const owned = Object.keys(oldResources).filter(key => object(oldResources[key]).audience === audience);
   for (const key of owned) {
-    if (stable(resources[key]) !== stable(oldResources[key])) throw new Error("Endpoint asisten ini berubah di tempat lain. Muat ulang sebelum menyimpan.");
+    if (stable(resources[key]) !== stable(oldResources[key])) throw new Error("This assistant's endpoints changed elsewhere. Reload before saving.");
     delete resources[key];
   }
   for (const [key, resource] of Object.entries(newResources)) {
-    if (resources[key] !== undefined) throw new Error(`Nama endpoint '${key}' sudah digunakan. Pilih nama lain.`);
+    if (resources[key] !== undefined) throw new Error(`The endpoint name '${key}' is already used. Choose another name.`);
     resources[key] = { ...object(resource), audience };
   }
   const result: Spec = { ...current, resources };
   for (const key of audience === "admin" ? ["admin_auth"] : ["user_auth", "public_chat"]) {
-    if (stable(current[key]) !== stable(before[key])) throw new Error("Pengaturan akses asisten ini berubah. Muat ulang sebelum menyimpan.");
+    if (stable(current[key]) !== stable(before[key])) throw new Error("This assistant's access settings changed. Reload before saving.");
     if (edited[key] === undefined) delete result[key]; else result[key] = edited[key];
   }
   const sources = { ...object(current.sources) };
   for (const [key, source] of Object.entries(object(edited.sources))) {
     if (stable(source) === stable(object(before.sources)[key])) continue;
-    if (stable(sources[key]) !== stable(object(before.sources)[key])) throw new Error("Alamat API berubah di tempat lain. Muat ulang sebelum menyimpan.");
+    if (stable(sources[key]) !== stable(object(before.sources)[key])) throw new Error("The API address changed elsewhere. Reload before saving.");
     sources[key] = source;
   }
   if (Object.keys(sources).length) result.sources = sources;
@@ -41,17 +41,17 @@ export function assistantProblems(model: Model, audience: AssistantAudience): st
   if (audience === "admin") {
     const auth = model.adminAuth;
     if (!auth.enabled || !auth.me_path.trim() || !auth.role_path.trim() || !auth.admin_roles.trim()) {
-      issues.push("Isi endpoint identitas admin, lokasi role, dan role yang diizinkan.");
+      issues.push("Fill in the admin identity endpoint, the role location and the allowed roles.");
     }
   } else {
-    if (!model.publicChat && !model.userAuth.enabled) issues.push("Pilih cara customer mengakses chat.");
+    if (!model.publicChat && !model.userAuth.enabled) issues.push("Choose how customers reach the chat.");
     if (model.resources.some(resource => resource.endpoints.some(endpoint => (endpoint.method || "GET") !== "GET"))) {
-      issues.push("Endpoint Customer Service hanya untuk membaca (GET). Kelola action di Admin Assistant.");
+      issues.push("Customer Service endpoints are read-only (GET). Manage actions in the Admin Assistant.");
     }
   }
   const auth = audience === "admin" ? model.adminAuth : model.userAuth;
   if (auth.enabled && auth.mode === "form" && (!auth.login_path.trim() || !auth.fields.trim() || !auth.token_path.trim())) {
-    issues.push("Lengkapi alamat login, field login, dan lokasi token pada respons API.");
+    issues.push("Complete the login address, the login fields and the token location in the API response.");
   }
   return issues;
 }

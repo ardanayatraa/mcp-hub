@@ -1,34 +1,47 @@
+import { numberLocale, t } from "@/i18n";
 import { ApiError } from "@/services/api";
 
-export function errorMessage(exc: unknown, fallback = "Something went wrong"): string {
+// Label tables keep their English text; each label (and help) is translated when it is read, so a
+// language switch shows at once wherever the table is rendered.
+function translated<T extends { label: string; help?: string }>(table: Record<string, T>): Record<string, T> {
+  return Object.fromEntries(Object.entries(table).map(([key, entry]) => {
+    const { label, help } = entry;
+    const out = { ...entry };
+    Object.defineProperty(out, "label", { get: () => t(label), enumerable: true });
+    if (help !== undefined) Object.defineProperty(out, "help", { get: () => t(help), enumerable: true });
+    return [key, out];
+  }));
+}
+
+export function errorMessage(exc: unknown, fallback?: string): string {
   if (exc instanceof ApiError) return exc.message;
   if (exc instanceof Error) return exc.message;
-  return fallback;
+  return fallback ?? t("Something went wrong");
 }
 
 export function timeAgo(iso: string | null | undefined): string {
-  if (!iso) return "never";
+  if (!iso) return t("never");
   const seconds = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
-  if (seconds < 45) return "just now";
+  if (seconds < 45) return t("just now");
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 60) return t("{n} min ago", { n: minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
+  if (hours < 24) return t("{n} h ago", { n: hours });
   const days = Math.round(hours / 24);
-  if (days < 30) return `${days} d ago`;
-  return new Date(iso).toLocaleDateString();
+  if (days < 30) return t("{n} d ago", { n: days });
+  return new Date(iso).toLocaleDateString(numberLocale());
 }
 
 export function dateTime(iso: string | null | undefined): string {
-  return iso ? new Date(iso).toLocaleString() : "—";
+  return iso ? new Date(iso).toLocaleString(numberLocale()) : "—";
 }
 
 export function untilLabel(iso: string | null | undefined): string {
-  if (!iso) return "no expiry";
+  if (!iso) return t("no expiry");
   const days = Math.round((new Date(iso).getTime() - Date.now()) / 86_400_000);
-  if (days < 0) return "expired";
-  if (days === 0) return "expires today";
-  return `expires in ${days} d`;
+  if (days < 0) return t("expired");
+  if (days === 0) return t("expires today");
+  return t("expires in {n} d", { n: days });
 }
 
 type Tone = "ok" | "warn" | "bad" | "brand" | "neutral";
@@ -37,37 +50,35 @@ export function badgeClass(tone: Tone): string {
   return `badge-${tone}`;
 }
 
-export const appStatus: Record<string, { label: string; tone: Tone }> = {
+export const appStatus: Record<string, { label: string; tone: Tone }> = translated({
   draft: { label: "Setup", tone: "warn" },
   active: { label: "Active", tone: "ok" },
   paused: { label: "Paused", tone: "neutral" },
   archived: { label: "Archived", tone: "neutral" },
-};
+});
 
 export function toolStatus(tool: { status: string; stale: boolean }): { label: string; tone: Tone } {
-  if (tool.status === "published" && tool.stale) return { label: "Needs re-test", tone: "warn" };
-  return (
-    { published: { label: "Live", tone: "ok" as Tone }, draft: { label: "Draft", tone: "neutral" as Tone },
-      disabled: { label: "Disabled", tone: "neutral" as Tone }, archived: { label: "Archived", tone: "neutral" as Tone } }[tool.status]
-    ?? { label: tool.status, tone: "neutral" }
-  );
+  if (tool.status === "published" && tool.stale) return { label: t("Needs re-test"), tone: "warn" };
+  const known = ({ published: { label: "Live", tone: "ok" as Tone }, draft: { label: "Draft", tone: "neutral" as Tone },
+    disabled: { label: "Disabled", tone: "neutral" as Tone }, archived: { label: "Archived", tone: "neutral" as Tone } } as Record<string, { label: string; tone: Tone }>)[tool.status];
+  return known ? { label: t(known.label), tone: known.tone } : { label: tool.status, tone: "neutral" };
 }
 
-export const templateInfo: Record<string, { label: string; icon: string; tone: Tone }> = {
+export const templateInfo: Record<string, { label: string; icon: string; tone: Tone }> = translated({
   read: { label: "Read records", icon: "table", tone: "brand" },
   report: { label: "Report", icon: "chart", tone: "brand" },
   create: { label: "Create", icon: "plus", tone: "warn" },
   update: { label: "Update", icon: "pencil", tone: "warn" },
   delete: { label: "Delete", icon: "trash", tone: "bad" },
-};
+});
 
-export const classification: Record<string, { label: string; tone: Tone; help: string }> = {
+export const classification: Record<string, { label: string; tone: Tone; help: string }> = translated({
   allowed_for_ai: { label: "Visible to AI", tone: "ok", help: "Can be returned, filtered and grouped." },
   allowed: { label: "Visible to AI", tone: "ok", help: "Can be returned, filtered and grouped." },
   aggregate_only: { label: "Totals only", tone: "warn", help: "Only sums and averages over 3+ records." },
   blocked: { label: "Hidden", tone: "neutral", help: "Never leaves the Hub." },
   secure_form_only: { label: "Hidden (secure form)", tone: "neutral", help: "Entered only in the app's own forms." },
-};
+});
 
 const ACTIONS: Record<string, string> = {
   "tool.execute": "Tool call",
@@ -131,7 +142,7 @@ const ACTIONS: Record<string, string> = {
 };
 
 export function actionLabel(action: string): string {
-  return ACTIONS[action] ?? action;
+  return ACTIONS[action] ? t(ACTIONS[action]) : action;
 }
 
 export function resultTone(result: string): Tone {

@@ -22,12 +22,12 @@ const fileName = computed(() => {
   <figure class="overflow-hidden rounded-xl border border-line bg-surface shadow-card print:break-inside-avoid">
     <figcaption class="flex flex-wrap items-center gap-2 border-b border-line bg-muted/50 px-4 py-2">
       <AppIcon :name="terminal ? 'terminal' : 'file'" :size="15" class="text-subtle" />
-      <span class="min-w-[12rem] flex-1 truncate font-mono text-xs font-medium">{{ terminal ? "Terminal" : file.path }}</span>
-      <span class="badge-outline">{{ file.kind === "snippet" && !terminal ? "Add to existing file" : file.lang }}</span>
+      <span class="min-w-[12rem] flex-1 truncate font-mono text-xs font-medium">{{ terminal ? $t("Terminal") : file.path }}</span>
+      <span class="badge-outline">{{ file.kind === "snippet" && !terminal ? $t("Add to existing file") : file.lang }}</span>
       <span class="flex gap-1.5 print:hidden">
         <CopyButton :text="code" />
-        <button v-if="!terminal" type="button" class="btn-secondary btn-sm" :aria-label="`Download ${file.path}`" @click="download(fileName, code + '\n')">
-          <AppIcon name="download" :size="14" /> Download
+        <button v-if="!terminal" type="button" class="btn-secondary btn-sm" :aria-label="$t('Download {name}', { name: file.path })" @click="download(fileName, code + '\n')">
+          <AppIcon name="download" :size="14" /> {{ $t("Download") }}
         </button>
       </span>
     </figcaption>

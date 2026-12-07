@@ -11,8 +11,8 @@ const icon = { ok: "check", bad: "alert", info: "info" };
     <div v-for="item in toast.items" :key="item.id" role="status"
          class="pointer-events-auto flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm shadow-pop" :class="tone[item.tone]">
       <AppIcon :name="icon[item.tone]" :size="16" class="mt-0.5" />
-      <span class="flex-1 text-ink">{{ item.message }}</span>
-      <button type="button" class="text-subtle hover:text-ink" aria-label="Dismiss" @click="toast.dismiss(item.id)">
+      <span class="flex-1 text-ink">{{ $t(item.message) }}</span>
+      <button type="button" class="text-subtle hover:text-ink" :aria-label="$t('Dismiss')" @click="toast.dismiss(item.id)">
         <AppIcon name="x" :size="14" />
       </button>
     </div>

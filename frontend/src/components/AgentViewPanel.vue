@@ -5,6 +5,7 @@ import CodeBlock from "@/components/CodeBlock.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import { hub, type AgentView, type AppSummary, type ClientKey, type JsonSchema, type McpTool } from "@/services/hub";
+import { t } from "@/i18n";
 import { byReadiness, errorMessage } from "@/utils/format";
 import { useSlowFlag } from "@/utils/loading";
 
@@ -64,8 +65,8 @@ watch([appId, keyChoice], async ([id, choice]) => {
 const json = computed(() => JSON.stringify({ tools: view.value?.tools ?? [], prompts: view.value?.prompts ?? [] }, null, 2));
 
 function kind(tool: McpTool): { label: string; tone: string } {
-  if (tool.annotations?.readOnlyHint !== false) return { label: "Read-only", tone: "badge-neutral" };
-  return tool.annotations?.destructiveHint ? { label: "Changes or deletes", tone: "badge-bad" } : { label: "Changes data", tone: "badge-warn" };
+  if (tool.annotations?.readOnlyHint !== false) return { label: t("Read-only"), tone: "badge-neutral" };
+  return tool.annotations?.destructiveHint ? { label: t("Changes or deletes"), tone: "badge-bad" } : { label: t("Changes data"), tone: "badge-warn" };
 }
 
 function inputs(schema: JsonSchema) {
@@ -81,50 +82,50 @@ function inputs(schema: JsonSchema) {
 <template>
   <section>
     <div class="mb-5 flex flex-wrap items-end gap-3">
-      <label class="w-full sm:w-64"><span class="label">App</span>
+      <label class="w-full sm:w-64"><span class="label">{{ $t("App") }}</span>
         <select v-model="appId" class="input" :disabled="!activeApps.length">
-          <option v-if="!activeApps.length" value="">{{ !appsLoaded ? "Loading apps…" : appsError ? "Apps unavailable" : "No apps connected" }}</option>
+          <option v-if="!activeApps.length" value="">{{ $t(!appsLoaded ? "Loading apps…" : appsError ? "Apps unavailable" : "No apps connected") }}</option>
           <option v-for="app in activeApps" :key="app.id" :value="app.id">{{ app.name }} · {{ app.environment }}</option>
         </select></label>
-      <label class="w-full sm:w-72"><span class="label">As seen by</span>
+      <label class="w-full sm:w-72"><span class="label">{{ $t("As seen by") }}</span>
         <select v-model="keyChoice" class="input" :disabled="!activeApps.length">
-          <option value="read">A new read-only key</option>
-          <option value="write">A new key with write permission</option>
-          <optgroup v-if="keys.length" label="Existing client keys">
-            <option v-for="key in keys" :key="key.id" :value="key.id">{{ key.name }}{{ key.write ? " (read & write)" : "" }}</option>
+          <option value="read">{{ $t("A new read-only key") }}</option>
+          <option value="write">{{ $t("A new key with write permission") }}</option>
+          <optgroup v-if="keys.length" :label="$t('Existing client keys')">
+            <option v-for="key in keys" :key="key.id" :value="key.id">{{ key.name }}{{ key.write ? ` ${$t("(read & write)")}` : "" }}</option>
           </optgroup>
         </select></label>
       <button v-if="view" type="button" class="btn-secondary sm:ml-auto" @click="showJson = !showJson">
-        <AppIcon name="code" :size="16" /> {{ showJson ? "Hide JSON" : "Show JSON" }}</button>
+        <AppIcon name="code" :size="16" /> {{ $t(showJson ? "Hide JSON" : "Show JSON") }}</button>
     </div>
 
     <LoadingSkeleton v-if="!appsLoaded" label="Loading apps" />
-    <p v-else-if="appsError && !activeApps.length" class="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad" role="alert">Could not load apps: {{ appsError }}</p>
+    <p v-else-if="appsError && !activeApps.length" class="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad" role="alert">{{ $t("Could not load apps: {error}", { error: appsError }) }}</p>
     <EmptyState v-else-if="!activeApps.length" icon="apps" title="No apps connected" text="Connect an app to preview the tools and skills an AI client can use.">
-      <RouterLink to="/apps" class="btn-secondary">View apps</RouterLink>
+      <RouterLink to="/apps" class="btn-secondary">{{ $t("View apps") }}</RouterLink>
     </EmptyState>
     <template v-else-if="loading && !view">
       <LoadingSkeleton variant="rows" :count="4" label="Loading what the agent sees" />
-      <p v-if="slow" class="mt-3 text-xs text-subtle">Asking the app for its current permissions…</p>
+      <p v-if="slow" class="mt-3 text-xs text-subtle">{{ $t("Asking the app for its current permissions…") }}</p>
     </template>
     <p v-else-if="error" class="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{{ error }}</p>
 
     <div v-else-if="view" class="space-y-6 transition-opacity" :class="loading ? 'opacity-60' : ''">
       <p v-if="view.sync_error" class="rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{{ view.sync_error.message }}</p>
       <p v-if="view.app.status !== 'active'" class="rounded-lg border border-warn/40 bg-warn-soft px-3 py-2 text-sm">
-        {{ view.app.name }} is not active, so AI clients see no tools. Activate it on the app page.</p>
+        {{ $t("{name} is not active, so AI clients see no tools. Activate it on the app page.", { name: view.app.name }) }}</p>
 
       <CodeBlock v-if="showJson" :code="json" max-height="28rem" />
 
       <div class="card card-pad">
-        <h2 class="card-title">Server instructions</h2>
+        <h2 class="card-title">{{ $t("Server instructions") }}</h2>
         <p class="mt-2 text-sm leading-6 text-subtle">{{ view.instructions }}</p>
-        <p class="mt-3 text-xs text-subtle">Memory is <span :class="view.memory_enabled ? 'text-ok' : ''">{{ view.memory_enabled ? "on" : "off" }}</span> for this app.
-          <RouterLink :to="`/apps/${view.app.connector_id}?tab=memory`" class="link">Change</RouterLink></p>
+        <p class="mt-3 text-xs text-subtle">{{ $t("Memory for this app:") }} <span :class="view.memory_enabled ? 'text-ok' : ''">{{ $t(view.memory_enabled ? "on" : "off") }}</span>.
+          <RouterLink :to="`/apps/${view.app.connector_id}?tab=memory`" class="link">{{ $t("Change") }}</RouterLink></p>
       </div>
 
       <div>
-        <h2 class="mb-3 text-sm font-medium text-subtle">Tools ({{ view.tools.length }})</h2>
+        <h2 class="mb-3 text-sm font-medium text-subtle">{{ $t("Tools") }} ({{ view.tools.length }})</h2>
         <EmptyState v-if="!view.tools.length" icon="tools" title="No tools" text="This key sees nothing. Check that the app is active and the key's tool allowlist." />
         <ul v-else class="card divide-y divide-line">
           <li v-for="tool in view.tools" :key="tool.name" class="p-4">
@@ -139,9 +140,9 @@ function inputs(schema: JsonSchema) {
             <button v-if="inputs(tool.inputSchema).length" type="button" class="btn-ghost btn-sm mt-2 -ml-3" :aria-expanded="!!open[tool.name]"
                     @click="open[tool.name] = !open[tool.name]">
               <AppIcon :name="open[tool.name] ? 'chevron-down' : 'chevron-right'" :size="14" />
-              {{ inputs(tool.inputSchema).length }} input{{ inputs(tool.inputSchema).length === 1 ? "" : "s" }}</button>
+              {{ $plural(inputs(tool.inputSchema).length, "{count} input", "{count} inputs") }}</button>
             <table v-if="open[tool.name]" class="tbl mt-1 rounded-lg border border-line">
-              <thead><tr><th>Input</th><th>Type</th><th>Description</th></tr></thead>
+              <thead><tr><th>{{ $t("Input") }}</th><th>{{ $t("Type") }}</th><th>{{ $t("Description") }}</th></tr></thead>
               <tbody>
                 <tr v-for="item in inputs(tool.inputSchema)" :key="item.name">
                   <td class="font-mono text-xs">{{ item.name }}<span v-if="item.required" class="text-bad">*</span></td>
@@ -155,8 +156,8 @@ function inputs(schema: JsonSchema) {
       </div>
 
       <div>
-        <h2 class="mb-3 text-sm font-medium text-subtle">Skills ({{ view.prompts.length }})</h2>
-        <p v-if="!view.prompts.length" class="text-sm text-subtle">No skills are offered to this key. <RouterLink to="/tools?tab=skills" class="link">Create one</RouterLink></p>
+        <h2 class="mb-3 text-sm font-medium text-subtle">{{ $t("Skills") }} ({{ view.prompts.length }})</h2>
+        <p v-if="!view.prompts.length" class="text-sm text-subtle">{{ $t("No skills are offered to this key.") }} <RouterLink to="/tools?tab=skills" class="link">{{ $t("Create one") }}</RouterLink></p>
         <ul v-else class="card divide-y divide-line">
           <li v-for="prompt in view.prompts" :key="prompt.name" class="p-4">
             <p class="font-medium">{{ prompt.title || prompt.name }} <span class="font-mono text-xs font-normal text-subtle">/{{ prompt.name }}</span></p>

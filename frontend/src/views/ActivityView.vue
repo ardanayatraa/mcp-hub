@@ -5,6 +5,7 @@ import { useRoute } from "vue-router";
 import PageHeader from "@/components/PageHeader.vue";
 import ToolName from "@/components/ToolName.vue";
 import { hub, type AppSummary, type AuditRow } from "@/services/hub";
+import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import { useToast } from "@/stores/toast";
 import { actionLabel, badgeClass, dateTime, errorMessage, resultTone, timeAgo } from "@/utils/format";
@@ -23,8 +24,8 @@ function actor(row: AuditRow): { kind: string; name: string } {
   const ref_ = row.actor_ref;
   const [kind, id] = ref_.split(":", 2);
   const label = row.chat ? CHAT_LABELS[row.chat]
-    : { admin: "Admin", service: "Client key", anonymous: "Anonymous", system: "System", embed: "Embedded chat", "embed-guest": "Visitor chat" }[kind] ?? kind;
-  return { kind: label, name: names.value[ref_] ?? (id ? `${id.slice(0, 8)}…` : "") };
+    : ({ admin: "Admin", service: "Client key", anonymous: "Anonymous", system: "System", embed: "Embedded chat", "embed-guest": "Visitor chat" } as Record<string, string>)[kind] ?? kind;
+  return { kind: t(label), name: names.value[ref_] ?? (id ? `${id.slice(0, 8)}…` : "") };
 }
 const filters = ref({ kind: "", chat: String(route.query.chat ?? ""), app_key: "", result: "", period: "7d", search: String(route.query.trace_id ?? route.query.search ?? "") });
 const more = ref(false);
@@ -78,27 +79,27 @@ watch(() => [filters.value.kind, filters.value.chat, filters.value.app_key, filt
   <PageHeader title="Activity" subtitle="Every tool call and admin change, with outcome and timing. Request bodies, results and secrets are never stored." />
 
   <form class="card card-pad mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6" @submit.prevent="load()">
-    <label class="lg:col-span-2"><span class="label">Search</span>
+    <label class="lg:col-span-2"><span class="label">{{ $t("Search") }}</span>
       <span class="relative block"><AppIcon name="search" :size="14" class="pointer-events-none absolute left-2.5 top-2.5 text-subtle" />
-        <input v-model="filters.search" class="input pl-8" placeholder="Tool name or trace id (tr_…)" /></span></label>
-    <label><span class="label">Type</span>
-      <select v-model="filters.kind" class="input"><option value="">Everything</option><option value="calls">Tool calls</option><option value="admin">Admin changes</option></select></label>
-    <label><span class="label">Chat</span>
-      <select v-model="filters.chat" class="input"><option value="">Everyone</option>
-        <option value="owner">Owner / admin</option><option value="member">Member / visitor</option></select></label>
-    <label><span class="label">App</span>
-      <select v-model="filters.app_key" class="input"><option value="">All apps</option>
+        <input v-model="filters.search" class="input pl-8" :placeholder="$t('Tool name or trace id (tr_…)')" /></span></label>
+    <label><span class="label">{{ $t("Type") }}</span>
+      <select v-model="filters.kind" class="input"><option value="">{{ $t("Everything") }}</option><option value="calls">{{ $t("Tool calls") }}</option><option value="admin">{{ $t("Admin changes") }}</option></select></label>
+    <label><span class="label">{{ $t("Chat") }}</span>
+      <select v-model="filters.chat" class="input"><option value="">{{ $t("Everyone") }}</option>
+        <option value="owner">{{ $t("Owner / admin") }}</option><option value="member">{{ $t("Member / visitor") }}</option></select></label>
+    <label><span class="label">{{ $t("App") }}</span>
+      <select v-model="filters.app_key" class="input"><option value="">{{ $t("All apps") }}</option>
         <option v-for="app in apps" :key="app.id" :value="app.app_key">{{ app.name }}</option></select></label>
-    <label><span class="label">Result · period</span>
+    <label><span class="label">{{ $t("Result · period") }}</span>
       <span class="flex gap-2">
-        <select v-model="filters.result" class="input"><option value="">Any</option><option value="success">Success</option><option value="denied">Denied</option><option value="error">Error</option></select>
+        <select v-model="filters.result" class="input"><option value="">{{ $t("Any") }}</option><option value="success">{{ $t("Success") }}</option><option value="denied">{{ $t("Denied") }}</option><option value="error">{{ $t("Error") }}</option></select>
         <select v-model="filters.period" class="input w-24"><option value="24h">24h</option><option value="7d">7d</option><option value="30d">30d</option></select>
       </span></label>
   </form>
 
   <div class="card overflow-x-auto">
     <table class="tbl">
-      <thead><tr><th>When</th><th>Event</th><th>App</th><th>Actor</th><th>Result</th><th>Time</th><th>Trace</th></tr></thead>
+      <thead><tr><th>{{ $t("When") }}</th><th>{{ $t("Event") }}</th><th>{{ $t("App") }}</th><th>{{ $t("Actor") }}</th><th>{{ $t("Result") }}</th><th>{{ $t("Time") }}</th><th>{{ $t("Trace") }}</th></tr></thead>
       <tbody>
         <tr v-for="row in rows" :key="row.trace_id + row.created_at + row.action">
           <td class="whitespace-nowrap text-xs" :title="dateTime(row.created_at)">{{ timeAgo(row.created_at) }}</td>
@@ -109,15 +110,15 @@ watch(() => [filters.value.kind, filters.value.chat, filters.value.app_key, filt
           <td class="text-xs">{{ row.app_key ?? "—" }}</td>
           <td class="max-w-[12rem] text-xs" :title="row.actor_ref">
             <p class="truncate">{{ actor(row).name }}</p><p class="text-subtle">{{ actor(row).kind }}</p></td>
-          <td><span :class="badgeClass(resultTone(row.result))">{{ row.result }}</span>
+          <td><span :class="badgeClass(resultTone(row.result))">{{ $t(row.result) }}</span>
             <p v-if="row.error_code" class="mt-1 text-xs text-subtle">{{ row.error_code }}</p></td>
-          <td class="whitespace-nowrap text-xs text-subtle">{{ row.duration_ms ?? 0 }} ms<template v-if="row.retry_count"> · {{ row.retry_count }} retry</template></td>
+          <td class="whitespace-nowrap text-xs text-subtle">{{ row.duration_ms ?? 0 }} ms<template v-if="row.retry_count"> · {{ $t("{n} retry", { n: row.retry_count }) }}</template></td>
           <td class="font-mono text-xs"><span class="inline-flex items-center gap-1">{{ row.trace_id.slice(0, 12) }}…
-            <button type="button" class="text-subtle hover:text-ink" title="Show only this trace" @click="filters.search = row.trace_id; load()"><AppIcon name="search" :size="12" /></button></span></td>
+            <button type="button" class="text-subtle hover:text-ink" :title="$t('Show only this trace')" @click="filters.search = row.trace_id; load()"><AppIcon name="search" :size="12" /></button></span></td>
         </tr>
-        <tr v-if="!rows.length && !loading"><td colspan="7" class="py-10 text-center text-subtle">No activity for these filters.</td></tr>
+        <tr v-if="!rows.length && !loading"><td colspan="7" class="py-10 text-center text-subtle">{{ $t("No activity for these filters.") }}</td></tr>
       </tbody>
     </table>
   </div>
-  <div v-if="more" class="mt-4 text-center"><button class="btn-secondary" type="button" :disabled="loading" @click="load(true)">Load more</button></div>
+  <div v-if="more" class="mt-4 text-center"><button class="btn-secondary" type="button" :disabled="loading" @click="load(true)">{{ $t("Load more") }}</button></div>
 </template>

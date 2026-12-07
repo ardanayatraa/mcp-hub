@@ -81,10 +81,10 @@ async function save() {
 </script>
 
 <template>
-  <ModalDialog :title="editing ? `Edit ${provider?.name}` : picked ? `Add ${picked.key === 'custom' ? 'a provider' : picked.name}` : 'Add an AI provider'"
+  <ModalDialog :title="editing ? $t('Edit {name}', { name: provider?.name }) : picked ? (picked.key === 'custom' ? $t('Add a provider') : $t('Add {name}', { name: picked.name })) : 'Add an AI provider'"
                wide @close="saving || emit('close')">
     <div v-if="!showForm">
-      <p class="mb-4 text-sm text-subtle">Add an OpenAI Chat Completions or Anthropic Messages API server. For Embed, choose a model that supports tool calling.</p>
+      <p class="mb-4 text-sm text-subtle">{{ $t("Add an OpenAI Chat Completions or Anthropic Messages API server. For Embed, choose a model that supports tool calling.") }}</p>
       <div class="grid gap-2 sm:grid-cols-2">
         <button v-for="preset in presets" :key="preset.key" type="button"
                 class="rounded-lg border border-line p-3 text-left transition hover:border-brand hover:bg-muted/50" @click="choose(preset)">
@@ -97,86 +97,86 @@ async function save() {
     <form v-else id="provider-form" class="space-y-4" @submit.prevent="save">
       <p v-if="picked?.hint" class="rounded-lg bg-muted px-3 py-2 text-xs text-subtle">{{ picked.hint }}</p>
       <div class="grid gap-4 sm:grid-cols-2">
-        <label><span class="label">Name</span><input v-model="form.name" class="input" maxlength="80" required @input="onName" /></label>
-        <label><span class="label">Key</span>
+        <label><span class="label">{{ $t("Name") }}</span><input v-model="form.name" class="input" maxlength="80" required @input="onName" /></label>
+        <label><span class="label">{{ $t("Key") }}</span>
           <input v-model="form.key" class="input font-mono" :disabled="editing" required pattern="[a-z][a-z0-9_\-]{1,31}" maxlength="32"
                  @input="keyTouched = true" />
-          <span class="hint">{{ editing ? "Apps refer to the provider by this key; it cannot change." : "Lowercase, for example groq or company-gateway." }}</span></label>
+          <span class="hint">{{ $t(editing ? "Apps refer to the provider by this key; it cannot change." : "Lowercase, for example groq or company-gateway.") }}</span></label>
       </div>
-      <label class="block"><span class="label">API protocol</span>
+      <label class="block"><span class="label">{{ $t("API protocol") }}</span>
         <select v-model="form.protocol" class="input" @change="protocolChanged">
-          <option value="openai">OpenAI-compatible (Chat Completions)</option>
-          <option value="anthropic">Anthropic-compatible (Messages)</option>
+          <option value="openai">{{ $t("OpenAI-compatible (Chat Completions)") }}</option>
+          <option value="anthropic">{{ $t("Anthropic-compatible (Messages)") }}</option>
         </select>
       </label>
-      <label class="block"><span class="label">Base URL</span>
+      <label class="block"><span class="label">{{ $t("Base URL") }}</span>
         <input v-model.trim="form.base_url" class="input font-mono" required placeholder="https://api.example.com/v1" />
-        <span class="hint">The address before <code class="code">{{ form.protocol === 'anthropic' ? '/messages' : '/chat/completions' }}</code>, usually ending in <code class="code">/v1</code>.</span></label>
+        <span class="hint">{{ $t("The address before") }} <code class="code">{{ form.protocol === 'anthropic' ? '/messages' : '/chat/completions' }}</code>{{ $t(", usually ending in") }} <code class="code">/v1</code>.</span></label>
       <div>
-        <span class="label">Authentication</span>
-        <div class="segmented" role="tablist" aria-label="Authentication">
+        <span class="label">{{ $t("Authentication") }}</span>
+        <div class="segmented" role="tablist" :aria-label="$t('Authentication')">
           <button v-for="[value, label] in [['bearer', 'API key'], ['header', 'Key in a named header'], ['none', 'No key']]" :key="value"
                   type="button" class="segmented-item" role="tab" :aria-selected="form.auth_style === value"
-                  @click="form.auth_style = value as typeof form.auth_style">{{ label }}</button>
+                  @click="form.auth_style = value as typeof form.auth_style">{{ $t(label) }}</button>
         </div>
       </div>
       <div v-if="needsKey" class="grid gap-4 sm:grid-cols-2">
-        <label v-if="form.auth_style === 'header'"><span class="label">Header name</span>
+        <label v-if="form.auth_style === 'header'"><span class="label">{{ $t("Header name") }}</span>
           <input v-model.trim="form.auth_header" class="input font-mono" placeholder="api-key" required /></label>
-        <label :class="form.auth_style === 'header' ? '' : 'sm:col-span-2'"><span class="label">API key</span>
-          <SecretInput v-model="form.api_key" :placeholder="provider?.api_key_set ? `Saved${provider.api_key_hint ? ` (…${provider.api_key_hint})` : ''}. Leave empty to keep it.` : 'Paste the key'"
+        <label :class="form.auth_style === 'header' ? '' : 'sm:col-span-2'"><span class="label">{{ $t("API key") }}</span>
+          <SecretInput v-model="form.api_key" :placeholder="provider?.api_key_set ? $t('Saved{hint}. Leave empty to keep it.', { hint: provider.api_key_hint ? ` (…${provider.api_key_hint})` : '' }) : $t('Paste the key')"
                        :required="!provider?.api_key_set" />
-          <span class="hint">Stored encrypted. Never shown again, never sent to apps or browsers.</span></label>
+          <span class="hint">{{ $t("Stored encrypted. Never shown again, never sent to apps or browsers.") }}</span></label>
       </div>
       <label v-if="editing && provider?.api_key_set" class="flex items-center gap-2 text-sm">
-        <input v-model="form.clear_api_key" type="checkbox" /> Remove the saved key</label>
-      <label class="block"><span class="label">Default model <span class="font-normal text-subtle">(optional)</span></span>
+        <input v-model="form.clear_api_key" type="checkbox" /> {{ $t("Remove the saved key") }}</label>
+      <label class="block"><span class="label">{{ $t("Default model") }} <span class="font-normal text-subtle">{{ $t("(optional)") }}</span></span>
         <select v-if="provider?.models.length" v-model="form.default_model" class="input font-mono">
-          <option value="">No default: apps start from the first model</option>
+          <option value="">{{ $t("No default: apps start from the first model") }}</option>
           <option v-if="form.default_model && !provider.models.includes(form.default_model)" :value="form.default_model">{{ form.default_model }}</option>
           <option v-for="model in provider.models" :key="model" :value="model">{{ model }}</option>
         </select>
-        <input v-else v-model="form.default_model" class="input font-mono" placeholder="Filled in for apps that choose this provider" />
-        <span class="hint">{{ provider?.models.length ? `${provider.models.length} models loaded from the provider.`
-          : "The model list loads by itself when the provider is added; you can pick a default afterwards." }}</span></label>
+        <input v-else v-model="form.default_model" class="input font-mono" :placeholder="$t('Filled in for apps that choose this provider')" />
+        <span class="hint">{{ provider?.models.length ? $t("{n} models loaded from the provider.", { n: provider.models.length })
+          : $t("The model list loads by itself when the provider is added; you can pick a default afterwards.") }}</span></label>
       <details class="rounded-lg border border-line p-3">
-        <summary class="cursor-pointer text-sm font-medium">Advanced</summary>
+        <summary class="cursor-pointer text-sm font-medium">{{ $t("Advanced") }}</summary>
         <div class="mt-3 space-y-4">
           <div class="grid gap-4 sm:grid-cols-2">
-            <label v-if="form.protocol === 'openai'"><span class="label">Answer length parameter</span>
+            <label v-if="form.protocol === 'openai'"><span class="label">{{ $t("Answer length parameter") }}</span>
               <select v-model="form.token_param" class="input">
-                <option value="max_tokens">max_tokens (most providers)</option>
-                <option value="max_completion_tokens">max_completion_tokens (newer OpenAI models)</option>
-                <option value="none">Do not send</option>
+                <option value="max_tokens">{{ $t("max_tokens (most providers)") }}</option>
+                <option value="max_completion_tokens">{{ $t("max_completion_tokens (newer OpenAI models)") }}</option>
+                <option value="none">{{ $t("Do not send") }}</option>
               </select></label>
-            <label><span class="label">Tool schemas</span>
+            <label><span class="label">{{ $t("Tool schemas") }}</span>
               <select v-model="form.tool_schema" class="input">
-                <option value="full">Full (most providers)</option>
-                <option value="basic">Basic (strict providers such as Gemini)</option>
+                <option value="full">{{ $t("Full (most providers)") }}</option>
+                <option value="basic">{{ $t("Basic (strict providers such as Gemini)") }}</option>
               </select></label>
           </div>
           <label class="flex items-center gap-3 text-sm"><ToggleSwitch v-model="form.streaming" label="Stream answers" />
-            Stream answers as they are written (turn off if the provider breaks on streamed tool calls)</label>
+            {{ $t("Stream answers as they are written (turn off if the provider breaks on streamed tool calls)") }}</label>
           <div>
-            <span class="label">Extra headers</span>
+            <span class="label">{{ $t("Extra headers") }}</span>
             <div v-for="(row, index) in headers" :key="index" class="mb-2 flex gap-2">
-              <input v-model="row.name" class="input w-40 font-mono" placeholder="X-Title" aria-label="Header name" />
-              <input v-model="row.value" class="input flex-1" placeholder="Value" aria-label="Header value" />
-              <button type="button" class="btn-ghost" aria-label="Remove header" @click="headers.splice(index, 1)"><AppIcon name="x" :size="16" /></button>
+              <input v-model="row.name" class="input w-40 font-mono" placeholder="X-Title" :aria-label="$t('Header name')" />
+              <input v-model="row.value" class="input flex-1" :placeholder="$t('Value')" :aria-label="$t('Header value')" />
+              <button type="button" class="btn-ghost" :aria-label="$t('Remove header')" @click="headers.splice(index, 1)"><AppIcon name="x" :size="16" /></button>
             </div>
             <button v-if="headers.length < 10" type="button" class="btn-ghost text-xs" @click="headers.push({ name: '', value: '' })">
-              <AppIcon name="plus" :size="14" /> Add header</button>
-            <span class="hint">Not secret, for example OpenRouter's X-Title. Put keys in the API key field.</span>
+              <AppIcon name="plus" :size="14" /> {{ $t("Add header") }}</button>
+            <span class="hint">{{ $t("Not secret, for example OpenRouter's X-Title. Put keys in the API key field.") }}</span>
           </div>
         </div>
       </details>
     </form>
 
     <template #footer>
-      <button v-if="picked && !editing" class="btn-ghost mr-auto" type="button" :disabled="saving" @click="picked = null">Back</button>
-      <button class="btn-secondary" type="button" :disabled="saving" @click="emit('close')">Cancel</button>
+      <button v-if="picked && !editing" class="btn-ghost mr-auto" type="button" :disabled="saving" @click="picked = null">{{ $t("Back") }}</button>
+      <button class="btn-secondary" type="button" :disabled="saving" @click="emit('close')">{{ $t("Cancel") }}</button>
       <button v-if="showForm" class="btn-primary" type="submit" form="provider-form" :disabled="saving">
-        <span v-if="saving" class="spinner" /> {{ editing ? "Save" : "Add and test" }}</button>
+        <span v-if="saving" class="spinner" /> {{ $t(editing ? "Save" : "Add and test") }}</button>
     </template>
   </ModalDialog>
 </template>

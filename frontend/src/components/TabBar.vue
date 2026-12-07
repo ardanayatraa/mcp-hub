@@ -8,7 +8,7 @@ defineProps<{ tabs: { key: string; label: string; count?: number }[] }>();
     <nav class="segmented" role="tablist">
       <button v-for="tab in tabs" :key="tab.key" type="button" role="tab" class="segmented-item" :aria-selected="model === tab.key"
               @click="model = tab.key">
-        {{ tab.label }}
+        {{ $t(tab.label) }}
         <span v-if="tab.count !== undefined" class="text-xs tabular-nums text-subtle">{{ tab.count }}</span>
       </button>
     </nav>

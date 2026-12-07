@@ -6,6 +6,7 @@ import EmptyState from "@/components/EmptyState.vue";
 import ToggleSwitch from "@/components/ToggleSwitch.vue";
 import { hub, type DataSource } from "@/services/hub";
 import { useToast } from "@/stores/toast";
+import { plural as countOf, t } from "@/i18n";
 import { classification, errorMessage, timeAgo } from "@/utils/format";
 import { endpointLabel } from "@/utils/sources";
 
@@ -53,7 +54,7 @@ function dirty(source: DataSource): boolean {
 
 // Number-aware, so "Branch 2" sorts before "Branch 10".
 const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const plural = (count: number, word: string) => countOf(count, `{count} ${word}`, `{count} ${word}s`);
 const sorted = computed(() => [...props.sources].sort((a, b) => natural(a.name, b.name)));
 
 // A refreshed list keeps unsaved edits; everything else follows the server.
@@ -87,7 +88,7 @@ const changed = computed(() => props.sources.filter(dirty));
 // A link that names a source opens with that row in view.
 onMounted(async () => {
   await nextTick();
-  document.querySelector('[aria-label="Data sources"] [aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+  document.querySelector(`[aria-label="${t("Data sources")}"] [aria-current="true"]`)?.scrollIntoView({ block: "nearest" });
 });
 
 function select(source: DataSource) {
@@ -151,7 +152,7 @@ async function run(label: string, items: { source: DataSource; draft: Draft }[])
       emit("updated", updated);
       if (busy.value) busy.value.done += 1;
     }
-    toast.ok(items.length === 1 ? `${items[0].source.name} saved` : `${items.length} data sources saved`);
+    toast.ok(items.length === 1 ? t("{name} saved", { name: items[0].source.name }) : t("{n} data sources saved", { n: items.length }));
   } catch (exc) {
     toast.error(errorMessage(exc));
   } finally {
@@ -200,26 +201,26 @@ function discard(source: DataSource) {
   <div v-else class="grid gap-5 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]">
     <!-- List -->
     <section class="card flex min-w-0 flex-col self-start lg:sticky lg:top-0 lg:max-h-[calc(100dvh-9rem)]" :class="showDetailOnMobile ? 'hidden lg:flex' : 'flex'"
-             aria-label="Data sources">
+             :aria-label="$t('Data sources')">
       <div class="space-y-3 border-b border-line p-3">
         <div class="relative">
           <AppIcon name="search" :size="14" class="pointer-events-none absolute left-2.5 top-2.5 text-subtle" />
-          <input v-model="search" class="input pl-8" placeholder="Search name, key or field" aria-label="Search data sources" />
+          <input v-model="search" class="input pl-8" :placeholder="$t('Search name, key or field')" :aria-label="$t('Search data sources')" />
         </div>
-        <div class="flex flex-wrap gap-1" role="group" aria-label="Filter">
+        <div class="flex flex-wrap gap-1" role="group" :aria-label="$t('Filter')">
           <button v-for="[key, label] in ([['all', 'All'], ['on', 'Allowed'], ['off', 'Off'], ['write', 'Write'], ['changed', 'Unsaved']] as const)"
                   :key="key" type="button" class="rounded-md px-2 py-1 text-xs font-medium transition"
                   :class="filter === key ? 'bg-brand text-brand-ink' : 'bg-muted text-subtle hover:text-ink'"
                   :aria-pressed="filter === key" @click="filter = key">
-            {{ label }} <span class="tabular-nums opacity-70">{{ counts[key] }}</span>
+            {{ $t(label) }} <span class="tabular-nums opacity-70">{{ counts[key] }}</span>
           </button>
         </div>
         <div v-if="editable && !managed" class="flex items-center gap-2 text-xs">
           <label class="flex items-center gap-2 text-subtle"><input type="checkbox" :checked="allChecked" :disabled="!visible.length"
-                 @change="toggleAll(($event.target as HTMLInputElement).checked)" /> Select shown</label>
+                 @change="toggleAll(($event.target as HTMLInputElement).checked)" /> {{ $t("Select shown") }}</label>
           <span v-if="checked.size" class="ml-auto flex gap-1">
-            <button type="button" class="btn-secondary btn-sm h-7 px-2" :disabled="!!busy" @click="bulk('read')">Allow read ({{ checked.size }})</button>
-            <button type="button" class="btn-ghost btn-sm h-7 px-2" :disabled="!!busy" @click="bulk('off')">Turn off</button>
+            <button type="button" class="btn-secondary btn-sm h-7 px-2" :disabled="!!busy" @click="bulk('read')">{{ $t("Allow read ({n})", { n: checked.size }) }}</button>
+            <button type="button" class="btn-ghost btn-sm h-7 px-2" :disabled="!!busy" @click="bulk('off')">{{ $t("Turn off") }}</button>
           </span>
         </div>
       </div>
@@ -227,13 +228,13 @@ function discard(source: DataSource) {
       <ul class="min-h-0 flex-1 divide-y divide-line overflow-y-auto">
         <li v-for="source in visible" :key="source.id" class="flex items-start gap-2 px-3 py-2.5 transition-colors"
             :class="source.id === selectedId ? 'bg-muted' : 'hover:bg-muted/50'">
-          <input v-if="editable && !managed" type="checkbox" class="mt-1" :checked="checked.has(source.id)" :aria-label="`Select ${source.name}`"
+          <input v-if="editable && !managed" type="checkbox" class="mt-1" :checked="checked.has(source.id)" :aria-label="$t('Select {name}', { name: source.name })"
                  @change="toggleChecked(source.id, ($event.target as HTMLInputElement).checked)" />
           <button type="button" class="min-w-0 flex-1 text-left" :aria-current="source.id === selectedId ? 'true' : undefined" @click="select(source)">
             <span class="flex items-center gap-2">
-              <span class="h-2 w-2 shrink-0 rounded-full" :class="isOn(source) ? 'bg-ok' : 'bg-line'" :title="isOn(source) ? 'Allowed' : 'Off'" />
+              <span class="h-2 w-2 shrink-0 rounded-full" :class="isOn(source) ? 'bg-ok' : 'bg-line'" :title="$t(isOn(source) ? 'Allowed' : 'Off')" />
               <span class="truncate text-sm font-medium">{{ source.name }}</span>
-              <span v-if="dirty(source)" class="badge-warn ml-auto shrink-0 px-1.5 py-0 text-[11px]">unsaved</span>
+              <span v-if="dirty(source)" class="badge-warn ml-auto shrink-0 px-1.5 py-0 text-[11px]">{{ $t("unsaved") }}</span>
               <span v-else-if="writeOps(source).length" class="badge-neutral ml-auto shrink-0 px-1.5 py-0 text-[11px]">+{{ writeOps(source).join(", ") }}</span>
             </span>
             <span class="mt-0.5 block truncate pl-4 text-xs text-subtle">
@@ -241,14 +242,14 @@ function discard(source: DataSource) {
             </span>
           </button>
         </li>
-        <li v-if="!visible.length" class="px-3 py-8 text-center text-sm text-subtle">No data sources match.</li>
+        <li v-if="!visible.length" class="px-3 py-8 text-center text-sm text-subtle">{{ $t("No data sources match.") }}</li>
       </ul>
 
       <footer v-if="busy || changed.length > 1" class="flex items-center gap-2 border-t border-line px-3 py-2 text-xs">
-        <template v-if="busy"><span class="spinner h-3.5 w-3.5 text-brand" /> {{ busy.label }} {{ busy.done }} of {{ busy.total }}…</template>
+        <template v-if="busy"><span class="spinner h-3.5 w-3.5 text-brand" /> {{ $t(busy.label) }} {{ $t("{done} of {total}…", { done: busy.done, total: busy.total }) }}</template>
         <template v-else>
-          <span class="text-warn">{{ changed.length }} unsaved</span>
-          <button type="button" class="btn-primary btn-sm ml-auto h-7" @click="saveAll">Save all</button>
+          <span class="text-warn">{{ $t("{n} unsaved", { n: changed.length }) }}</span>
+          <button type="button" class="btn-primary btn-sm ml-auto h-7" @click="saveAll">{{ $t("Save all") }}</button>
         </template>
       </footer>
     </section>
@@ -258,66 +259,66 @@ function discard(source: DataSource) {
       <header class="flex flex-wrap items-start justify-between gap-3 border-b border-line p-5">
         <div class="min-w-0">
           <button type="button" class="btn-ghost btn-sm -ml-3 mb-1 lg:hidden" @click="showDetailOnMobile = false">
-            <AppIcon name="chevron-left" :size="14" /> All data sources</button>
+            <AppIcon name="chevron-left" :size="14" /> {{ $t("All data sources") }}</button>
           <h3 class="text-lg font-semibold">{{ selected.name }} <span class="font-mono text-xs font-normal text-subtle">{{ selected.module_key }}</span></h3>
-          <p class="text-xs text-subtle">{{ selected.description || "No description" }} · synced {{ timeAgo(selected.last_synced_at) }}</p>
+          <p class="text-xs text-subtle">{{ selected.description || $t("No description") }} · {{ $t("synced {time}", { time: timeAgo(selected.last_synced_at) }) }}</p>
         </div>
-        <span :class="isOn(selected) ? 'badge-ok' : 'badge-neutral'">{{ isOn(selected) ? "Allowed" : "Off" }}</span>
+        <span :class="isOn(selected) ? 'badge-ok' : 'badge-neutral'">{{ $t(isOn(selected) ? "Allowed" : "Off") }}</span>
       </header>
 
       <div class="border-b border-line p-5">
-        <p class="mb-3 text-xs font-medium text-subtle">What AI clients may do</p>
+        <p class="mb-3 text-xs font-medium text-subtle">{{ $t("What AI clients may do") }}</p>
         <div class="flex flex-wrap gap-x-6 gap-y-3">
           <label v-for="operation in OPS.filter((op) => selected!.supported_operations.includes(op))" :key="operation" class="flex items-center gap-2 text-sm"
-                 :title="selected.enableable_operations.includes(operation) ? '' : 'The app has not published a reviewed route for this operation'">
+                 :title="selected.enableable_operations.includes(operation) ? '' : $t('The app has not published a reviewed route for this operation')">
             <ToggleSwitch :model-value="drafts[selected.id]?.operations.includes(operation) ?? false" :label="`${operation} ${selected.name}`"
                           :disabled="managed || !editable || !selected.enableable_operations.includes(operation)"
                           @update:model-value="(on: boolean) => toggleOperation(selected!, operation, on)" />
-            <span :class="operation === 'read' ? '' : 'text-warn'">{{ operation.charAt(0).toUpperCase() + operation.slice(1) }}</span>
+            <span :class="operation === 'read' ? '' : 'text-warn'">{{ $t(operation.charAt(0).toUpperCase() + operation.slice(1)) }}</span>
           </label>
         </div>
-        <p v-if="writeOps(selected).length" class="mt-3 text-xs text-warn">Write operations work only through published write tools and client keys with write permission.</p>
-        <p v-if="managed" class="mt-3 text-xs text-subtle">Managed by {{ appName }}: change models, fields and operations in the application.</p>
+        <p v-if="writeOps(selected).length" class="mt-3 text-xs text-warn">{{ $t("Write operations work only through published write tools and client keys with write permission.") }}</p>
+        <p v-if="managed" class="mt-3 text-xs text-subtle">{{ $t("Managed by {name}: change models, fields and operations in the application.", { name: appName }) }}</p>
       </div>
 
       <div class="border-b border-line p-5">
         <div class="mb-3 flex flex-wrap items-center gap-2">
-          <p class="mr-auto text-xs font-medium text-subtle">Field visibility
-            <span class="font-normal">· {{ summary(selected).visible }} visible, {{ summary(selected).totals }} totals only, {{ summary(selected).hidden }} hidden</span></p>
+          <p class="mr-auto text-xs font-medium text-subtle">{{ $t("Field visibility") }}
+            <span class="font-normal">· {{ $t("{visible} visible, {totals} totals only, {hidden} hidden", summary(selected)) }}</span></p>
           <template v-if="selected.fields.length > 8">
-            <input v-model="fieldSearch" class="input h-8 w-40 text-xs" placeholder="Find a field" aria-label="Find a field" />
-            <select v-model="fieldFilter" class="input h-8 w-32 text-xs" aria-label="Show fields">
-              <option v-for="[value, label] in FIELD_FILTERS" :key="value" :value="value">{{ label }}</option>
+            <input v-model="fieldSearch" class="input h-8 w-40 text-xs" :placeholder="$t('Find a field')" :aria-label="$t('Find a field')" />
+            <select v-model="fieldFilter" class="input h-8 w-32 text-xs" :aria-label="$t('Show fields')">
+              <option v-for="[value, label] in FIELD_FILTERS" :key="value" :value="value">{{ $t(label) }}</option>
             </select>
           </template>
         </div>
         <div class="max-h-[26rem] overflow-auto rounded-lg border border-line">
           <table class="tbl [&_td]:py-1.5">
-            <thead class="sticky top-0 z-[1] bg-surface"><tr><th>Field</th><th class="hidden sm:table-cell">Type</th><th>AI may see</th></tr></thead>
+            <thead class="sticky top-0 z-[1] bg-surface"><tr><th>{{ $t("Field") }}</th><th class="hidden sm:table-cell">{{ $t("Type") }}</th><th>{{ $t("AI may see") }}</th></tr></thead>
             <tbody>
               <tr v-for="field in fieldRows" :key="field.field_path">
                 <td class="font-mono text-xs">{{ field.field_path }}</td>
                 <td class="hidden text-xs text-subtle sm:table-cell">{{ field.type ?? "—" }}</td>
                 <td>
-                  <span v-if="field.locked || managed" class="flex items-center gap-1.5 text-xs text-subtle" title="Managed by the app or the Hub's privacy rules">
+                  <span v-if="field.locked || managed" class="flex items-center gap-1.5 text-xs text-subtle" :title="$t(`Managed by the app or the Hub's privacy rules`)">
                     <AppIcon name="lock" :size="14" /> {{ classification[drafts[selected.id]?.fields[field.field_path] ?? field.classification]?.label ?? field.classification }}
                   </span>
                   <select v-else v-model="drafts[selected.id].fields[field.field_path]" class="input h-8 py-0 text-xs" :disabled="!editable"
-                          :aria-label="`Visibility of ${field.field_path}`">
-                    <option v-for="[value, label] in CHOICES" :key="value" :value="value" :disabled="RANK[value] > RANK[field.baseline]">{{ label }}</option>
+                          :aria-label="$t('Visibility of {name}', { name: field.field_path })">
+                    <option v-for="[value, label] in CHOICES" :key="value" :value="value" :disabled="RANK[value] > RANK[field.baseline]">{{ $t(label) }}</option>
                   </select>
                 </td>
               </tr>
-              <tr v-if="!fieldRows.length"><td colspan="3" class="py-6 text-center text-xs text-subtle">No fields match.</td></tr>
+              <tr v-if="!fieldRows.length"><td colspan="3" class="py-6 text-center text-xs text-subtle">{{ $t("No fields match.") }}</td></tr>
             </tbody>
           </table>
         </div>
-        <p v-if="!managed" class="hint">"Totals only" fields can be summed or averaged over 3+ records but never shown. Options above the app's own limit are disabled.</p>
+        <p v-if="!managed" class="hint">{{ $t(`"Totals only" fields can be summed or averaged over 3+ records but never shown. Options above the app's own limit are disabled.`) }}</p>
       </div>
 
       <div class="grid gap-5 p-5 md:grid-cols-2">
         <div class="min-w-0">
-          <p class="mb-2 text-xs font-medium text-subtle">Published routes ({{ selected.endpoints.length }})</p>
+          <p class="mb-2 text-xs font-medium text-subtle">{{ $t("Published routes") }} ({{ selected.endpoints.length }})</p>
           <ul class="max-h-48 space-y-1.5 overflow-y-auto">
             <li v-for="endpoint in selected.endpoints" :key="endpoint.key" class="flex items-center gap-2 text-xs">
               <span :class="endpoint.kind === 'write' ? 'badge-warn' : 'badge-neutral'">{{ endpoint.kind === "write" ? endpoint.operation : "read" }}</span>
@@ -325,26 +326,26 @@ function discard(source: DataSource) {
               <AppIcon v-if="endpoint.requires_user_context" name="users" :size="14" class="shrink-0 text-subtle" />
             </li>
           </ul>
-          <p class="hint flex items-center gap-1"><AppIcon name="users" :size="12" /> needs the signed-in user's context from the app</p>
+          <p class="hint flex items-center gap-1"><AppIcon name="users" :size="12" /> {{ $t("needs the signed-in user's context from the app") }}</p>
         </div>
         <div class="min-w-0">
           <label v-if="selected.endpoints.filter((endpoint) => endpoint.dataset).length > 1" class="block">
-            <span class="label">Reports read from</span>
+            <span class="label">{{ $t("Reports read from") }}</span>
             <select v-model="drafts[selected.id].report_endpoint" class="input text-xs" :disabled="managed || !editable">
-              <option value="">Automatic ({{ selected.report_endpoint_auto }})</option>
+              <option value="">{{ $t("Automatic ({name})", { name: selected.report_endpoint_auto }) }}</option>
               <option v-for="endpoint in selected.endpoints.filter((item) => item.dataset)" :key="endpoint.key" :value="endpoint.key">{{ endpoint.key }}</option>
             </select>
           </label>
-          <p v-else-if="selected.report_endpoint_effective" class="text-xs text-subtle">Reports read from <span class="code">{{ selected.report_endpoint_effective }}</span></p>
-          <p v-else class="text-xs text-subtle">This source has no list route, so run_report cannot use it.</p>
+          <p v-else-if="selected.report_endpoint_effective" class="text-xs text-subtle">{{ $t("Reports read from") }} <span class="code">{{ selected.report_endpoint_effective }}</span></p>
+          <p v-else class="text-xs text-subtle">{{ $t("This source has no list route, so run_report cannot use it.") }}</p>
         </div>
       </div>
 
       <footer v-if="!managed && editable && dirty(selected)" class="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-line bg-surface/95 px-5 py-3 backdrop-blur">
-        <span class="mr-auto text-xs text-warn">Unsaved changes to {{ selected.name }}</span>
-        <button class="btn-ghost" type="button" :disabled="!!busy" @click="discard(selected)">Discard</button>
+        <span class="mr-auto text-xs text-warn">{{ $t("Unsaved changes to {name}", { name: selected.name }) }}</span>
+        <button class="btn-ghost" type="button" :disabled="!!busy" @click="discard(selected)">{{ $t("Discard") }}</button>
         <button class="btn-primary" type="button" :disabled="!!busy" @click="save(selected)">
-          <span v-if="busy" class="spinner" /> Save changes</button>
+          <span v-if="busy" class="spinner" /> {{ $t("Save changes") }}</button>
       </footer>
     </section>
   </div>

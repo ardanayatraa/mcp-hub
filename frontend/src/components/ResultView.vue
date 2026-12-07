@@ -3,6 +3,7 @@
 // totals, a simple bar chart and the grouped rows. Raw JSON is one click away.
 import { computed, ref } from "vue";
 
+import { numberLocale } from "@/i18n";
 import { prettyJson } from "@/utils/format";
 
 const props = defineProps<{ result: Record<string, any> }>();
@@ -30,7 +31,7 @@ const chart = computed(() => {
 
 function cell(value: unknown): string {
   if (value === null || value === undefined) return "—";
-  if (typeof value === "number") return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  if (typeof value === "number") return value.toLocaleString(numberLocale(), { maximumFractionDigits: 2 });
   // Nested values (a source's fields, say) read as short text instead of "[object Object]".
   if (typeof value === "object") {
     const text = Array.isArray(value) ? value.map((item) => (typeof item === "object" && item !== null
@@ -44,13 +45,13 @@ function cell(value: unknown): string {
 <template>
   <div class="space-y-4">
     <div class="flex flex-wrap items-center gap-2 text-xs">
-      <span v-if="meta.coverage" :class="meta.coverage === 'complete' ? 'badge-ok' : 'badge-warn'">Coverage: {{ meta.coverage }}</span>
-      <span v-if="meta.records_read !== undefined" class="badge-neutral">{{ meta.records_read }} records read</span>
-      <span v-if="meta.total_count !== undefined" class="badge-neutral">{{ meta.total_count }} total at source</span>
-      <span v-if="meta.operation" class="badge-warn">{{ meta.operation }} request</span>
-      <span v-if="meta.requires_confirmation" class="badge-brand">Needs user confirmation in the app</span>
-      <span v-if="meta.as_of" class="badge-neutral">as of {{ new Date(meta.as_of).toLocaleString() }}</span>
-      <button type="button" class="btn-ghost btn-sm ml-auto" @click="raw = !raw">{{ raw ? "Formatted view" : "Raw JSON" }}</button>
+      <span v-if="meta.coverage" :class="meta.coverage === 'complete' ? 'badge-ok' : 'badge-warn'">{{ $t("Coverage: {value}", { value: $t(meta.coverage) }) }}</span>
+      <span v-if="meta.records_read !== undefined" class="badge-neutral">{{ $t("{n} records read", { n: meta.records_read }) }}</span>
+      <span v-if="meta.total_count !== undefined" class="badge-neutral">{{ $t("{n} total at source", { n: meta.total_count }) }}</span>
+      <span v-if="meta.operation" class="badge-warn">{{ $t("{op} request", { op: meta.operation }) }}</span>
+      <span v-if="meta.requires_confirmation" class="badge-brand">{{ $t("Needs user confirmation in the app") }}</span>
+      <span v-if="meta.as_of" class="badge-neutral">{{ $t("as of {time}", { time: new Date(meta.as_of).toLocaleString(numberLocale()) }) }}</span>
+      <button type="button" class="btn-ghost btn-sm ml-auto" @click="raw = !raw">{{ $t(raw ? "Formatted view" : "Raw JSON") }}</button>
     </div>
 
     <pre v-if="raw" class="max-h-[28rem] overflow-auto rounded-lg border border-line bg-muted p-3 font-mono text-xs">{{ prettyJson(result) }}</pre>
@@ -66,7 +67,7 @@ function cell(value: unknown): string {
       </div>
 
       <div v-if="chart" class="space-y-1.5 rounded-lg border border-line p-3">
-        <p class="mb-2 text-xs text-subtle">{{ chart.metric }} by {{ chart.x }}</p>
+        <p class="mb-2 text-xs text-subtle">{{ $t("{metric} by {x}", { metric: chart.metric, x: chart.x }) }}</p>
         <div v-for="(row, index) in rows" :key="index" class="grid grid-cols-[minmax(5rem,10rem)_1fr_auto] items-center gap-2 text-xs">
           <span class="truncate text-subtle">{{ cell(row[chart.x]) }}</span>
           <span class="h-2.5 rounded-full bg-muted">
@@ -86,7 +87,7 @@ function cell(value: unknown): string {
           </tbody>
         </table>
       </div>
-      <p v-else class="text-sm text-subtle">No records matched.</p>
+      <p v-else class="text-sm text-subtle">{{ $t("No records matched.") }}</p>
 
       <ul v-if="result.notes?.length" class="list-disc space-y-1 pl-5 text-xs text-subtle">
         <li v-for="note in result.notes" :key="note">{{ note }}</li>

@@ -87,23 +87,23 @@ const canGenerate = computed(() => allApps.value.some((app) => app.status !== "a
 <template>
   <PageHeader title="Tools" subtitle="What AI clients can call and what this MCP can do. Hub tools work on every allowed data source; app tools give common questions a clear name and fixed settings.">
     <template #actions>
-      <RouterLink v-if="session.canWrite" to="/tools/import" class="btn-secondary">Import OpenAPI</RouterLink>
+      <RouterLink v-if="session.canWrite" to="/tools/import" class="btn-secondary">{{ $t("Import OpenAPI") }}</RouterLink>
       <button v-if="session.canWrite" type="button" class="btn-secondary" :disabled="!canGenerate" @click="generating = true">
-        <AppIcon name="sparkles" :size="16" /> Generate tools</button>
-      <RouterLink v-if="session.canWrite" to="/tools/report" class="btn-secondary"><AppIcon name="chart" :size="16" /> Report playground</RouterLink>
-      <RouterLink v-if="session.canWrite" to="/tools/new" class="btn-primary"><AppIcon name="plus" :size="16" /> New tool</RouterLink>
+        <AppIcon name="sparkles" :size="16" /> {{ $t("Generate tools") }}</button>
+      <RouterLink v-if="session.canWrite" to="/tools/report" class="btn-secondary"><AppIcon name="chart" :size="16" /> {{ $t("Report playground") }}</RouterLink>
+      <RouterLink v-if="session.canWrite" to="/tools/new" class="btn-primary"><AppIcon name="plus" :size="16" /> {{ $t("New tool") }}</RouterLink>
     </template>
   </PageHeader>
 
   <TabBar v-model="tab" :tabs="tabs" />
 
   <div v-if="appsError" class="mb-5 flex flex-wrap items-center gap-3 rounded-lg bg-bad-soft px-4 py-3 text-sm text-bad" role="alert">
-    <span class="mr-auto">Could not load apps: {{ appsError }}</span>
-    <button type="button" class="btn-secondary btn-sm" @click="loadApps">Try again</button>
+    <span class="mr-auto">{{ $t("Could not load apps: {error}", { error: appsError }) }}</span>
+    <button type="button" class="btn-secondary btn-sm" @click="loadApps">{{ $t("Try again") }}</button>
   </div>
   <div v-else-if="appsLoaded && !canGenerate" class="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-sm">
-    <span class="mr-auto">No API is set up yet. Add an API to configure its embedded chat endpoints.</span>
-    <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary btn-sm">Set up Embed</RouterLink>
+    <span class="mr-auto">{{ $t("No API is set up yet. Add an API to configure its embedded chat endpoints.") }}</span>
+    <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary btn-sm">{{ $t("Set up Embed") }}</RouterLink>
   </div>
 
   <SkillsPanel v-if="tab === 'skills'" :apps="allApps" @changed="(count: number) => (skillCount = count)" />
@@ -121,8 +121,8 @@ const canGenerate = computed(() => allApps.value.some((app) => app.status !== "a
       <EmptyState v-if="!tools.length && !error" icon="tools" title="No app tools yet" class="mt-6"
                   text="The Hub tools in the table already work on every allowed data source. Generate tools from an app to give common questions a clear name.">
         <button v-if="session.canWrite && canGenerate" type="button" class="btn-primary" @click="generating = true">
-          <AppIcon name="sparkles" :size="16" /> Generate from an app</button>
-        <RouterLink v-if="session.canWrite" to="/tools/new" class="btn-secondary">Create one by hand</RouterLink>
+          <AppIcon name="sparkles" :size="16" /> {{ $t("Generate from an app") }}</button>
+        <RouterLink v-if="session.canWrite" to="/tools/new" class="btn-secondary">{{ $t("Create one by hand") }}</RouterLink>
       </EmptyState>
     </template>
   </template>

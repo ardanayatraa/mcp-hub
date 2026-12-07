@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { numberLocale, t } from "@/i18n";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 
 import type { CallPoint } from "@/services/hub";
@@ -63,14 +64,14 @@ function compact(value: number) {
 function axisLabel(iso: string) {
   const date = new Date(iso);
   return stepMs.value < 3 * 3_600_000
-    ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : date.toLocaleDateString([], { month: "short", day: "numeric" });
+    ? date.toLocaleTimeString(numberLocale(), { hour: "2-digit", minute: "2-digit" })
+    : date.toLocaleDateString(numberLocale(), { month: "short", day: "numeric" });
 }
 
 function fullLabel(iso: string) {
   const date = new Date(iso);
-  const day = date.toLocaleDateString([], { month: "short", day: "numeric" });
-  return stepMs.value < 86_400_000 ? `${day}, ${date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : day;
+  const day = date.toLocaleDateString(numberLocale(), { month: "short", day: "numeric" });
+  return stepMs.value < 86_400_000 ? `${day}, ${date.toLocaleTimeString(numberLocale(), { hour: "2-digit", minute: "2-digit" })}` : day;
 }
 
 function onPointer(event: PointerEvent) {
@@ -97,14 +98,14 @@ const tip = computed(() => {
 const summary = computed(() => {
   const total = props.points.reduce((sum, point) => sum + point.calls, 0);
   const failed = props.points.reduce((sum, point) => sum + point.failed, 0);
-  return `${total} tool calls, ${failed} unsuccessful, over ${n.value} intervals. Use the arrow keys to read each interval.`;
+  return t("{total} tool calls, {failed} unsuccessful, over {n} intervals. Use the arrow keys to read each interval.", { total, failed, n: n.value });
 });
 </script>
 
 <template>
   <div v-if="table" class="max-h-72 overflow-auto rounded-lg border border-line">
     <table class="tbl">
-      <thead class="sticky top-0 bg-surface"><tr><th>Interval starting</th><th class="text-right">Calls</th><th class="text-right">Unsuccessful</th></tr></thead>
+      <thead class="sticky top-0 bg-surface"><tr><th>{{ $t("Interval starting") }}</th><th class="text-right">{{ $t("Calls") }}</th><th class="text-right">{{ $t("Unsuccessful") }}</th></tr></thead>
       <tbody>
         <tr v-for="point in [...points].reverse()" :key="point.start">
           <td class="text-xs">{{ fullLabel(point.start) }}</td>
@@ -140,22 +141,22 @@ const summary = computed(() => {
       <rect :x="M.left - 6" :y="M.top" :width="innerW + 12" :height="innerH" fill="transparent" @pointermove="onPointer" @pointerleave="hover = null" />
     </svg>
 
-    <p v-if="empty" class="pointer-events-none absolute inset-x-0 top-[40%] text-center text-sm text-subtle">No tool calls in this period</p>
+    <p v-if="empty" class="pointer-events-none absolute inset-x-0 top-[40%] text-center text-sm text-subtle">{{ $t("No tool calls in this period") }}</p>
 
     <div v-if="tip" class="pointer-events-none absolute top-2 z-10 min-w-[10rem] rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-pop"
          :style="tip.flip ? { right: `${width - tip.left + 12}px` } : { left: `${tip.left + 12}px` }">
       <p class="mb-1.5 font-medium text-ink">{{ fullLabel(tip.point.start) }}</p>
       <p class="flex items-center justify-between gap-4 text-subtle">
-        <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 rounded bg-chart-1" />Calls</span>
+        <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 rounded bg-chart-1" />{{ $t("Calls") }}</span>
         <span class="font-mono font-medium tabular-nums text-ink">{{ tip.point.calls }}</span></p>
       <p class="mt-1 flex items-center justify-between gap-4 text-subtle">
-        <span class="flex items-center gap-1.5"><span class="w-3 border-t-2 border-dashed border-chart-2" />Unsuccessful</span>
+        <span class="flex items-center gap-1.5"><span class="w-3 border-t-2 border-dashed border-chart-2" />{{ $t("Unsuccessful") }}</span>
         <span class="font-mono font-medium tabular-nums text-ink">{{ tip.point.failed }}</span></p>
     </div>
 
     <div class="mt-3 flex items-center justify-center gap-5 text-xs text-subtle">
-      <span class="flex items-center gap-1.5"><span class="h-0.5 w-4 rounded bg-chart-1" /> Calls</span>
-      <span class="flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed border-chart-2" /> Unsuccessful (errors and denials)</span>
+      <span class="flex items-center gap-1.5"><span class="h-0.5 w-4 rounded bg-chart-1" /> {{ $t("Calls") }}</span>
+      <span class="flex items-center gap-1.5"><span class="w-4 border-t-2 border-dashed border-chart-2" /> {{ $t("Unsuccessful (errors and denials)") }}</span>
     </div>
   </div>
 </template>

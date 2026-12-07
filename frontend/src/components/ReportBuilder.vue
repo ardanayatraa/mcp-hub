@@ -88,28 +88,28 @@ function toggleColumn(name: string) {
   <div class="space-y-5">
     <div class="grid gap-3 sm:grid-cols-2">
       <label>
-        <span class="label">Group by</span>
+        <span class="label">{{ $t("Group by") }}</span>
         <select v-model="state.group1" class="input">
-          <option value="">(no grouping)</option>
+          <option value="">{{ $t("(no grouping)") }}</option>
           <option v-for="field in visible" :key="field.name" :value="field.name">{{ field.name }}</option>
         </select>
       </label>
       <label>
-        <span class="label">Then by</span>
+        <span class="label">{{ $t("Then by") }}</span>
         <select v-model="state.group2" class="input" :disabled="!state.group1">
-          <option value="">(none)</option>
+          <option value="">{{ $t("(none)") }}</option>
           <option v-for="field in visible.filter((item) => item.name !== state.group1)" :key="field.name" :value="field.name">{{ field.name }}</option>
         </select>
       </label>
       <label class="sm:col-span-2">
-        <span class="label">Trend over time</span>
+        <span class="label">{{ $t("Trend over time") }}</span>
         <span class="flex gap-2">
           <select v-model="state.trendField" class="input min-w-0 flex-1">
-            <option value="">(none)</option>
+            <option value="">{{ $t("(none)") }}</option>
             <option v-for="field in visible.filter((item) => item.type === 'string')" :key="field.name" :value="field.name">{{ field.name }}</option>
           </select>
           <select v-model="state.trendInterval" class="input w-28" :disabled="!state.trendField">
-            <option v-for="interval in ['day', 'week', 'month', 'year']" :key="interval">{{ interval }}</option>
+            <option v-for="interval in ['day', 'week', 'month', 'year']" :key="interval" :value="interval">{{ $t(interval) }}</option>
           </select>
         </span>
       </label>
@@ -117,14 +117,14 @@ function toggleColumn(name: string) {
 
     <div>
       <div class="mb-2 flex items-center justify-between">
-        <span class="label mb-0">Metrics <span class="font-normal text-subtle">(groups count records by default)</span></span>
+        <span class="label mb-0">{{ $t("Metrics") }} <span class="font-normal text-subtle">{{ $t("(groups count records by default)") }}</span></span>
         <button type="button" class="btn-ghost btn-sm" :disabled="state.metrics.length >= 6"
                 @click="state.metrics.push({ fn: state.metrics.length ? 'sum' : 'count', field: '' })">
-          <AppIcon name="plus" :size="14" /> Add metric
+          <AppIcon name="plus" :size="14" /> {{ $t("Add metric") }}
         </button>
       </div>
       <p v-if="!state.metrics.length" class="text-xs text-subtle">
-        {{ grouped ? "Each group shows its number of records." : "No metrics: the report lists records." }}
+        {{ $t(grouped ? "Each group shows its number of records." : "No metrics: the report lists records.") }}
       </p>
       <div class="space-y-2">
         <div v-for="(metric, index) in state.metrics" :key="index" class="flex gap-2">
@@ -132,67 +132,67 @@ function toggleColumn(name: string) {
             <option v-for="fn in FUNCTIONS" :key="fn">{{ fn }}</option>
           </select>
           <select v-if="metric.fn !== 'count'" v-model="metric.field" class="input">
-            <option value="" disabled>Choose a field</option>
+            <option value="" disabled>{{ $t("Choose a field") }}</option>
             <option v-for="field in metricOptions(metric.fn)" :key="field.name" :value="field.name">
-              {{ field.name }}{{ field.usage === "aggregate" ? " (totals only)" : "" }}
+              {{ field.name }}{{ field.usage === "aggregate" ? ` ${$t("(totals only)")}` : "" }}
             </option>
           </select>
-          <span v-else class="input flex items-center text-subtle">number of records</span>
-          <button type="button" class="btn-ghost btn-sm" aria-label="Remove metric" @click="state.metrics.splice(index, 1)"><AppIcon name="x" :size="14" /></button>
+          <span v-else class="input flex items-center text-subtle">{{ $t("number of records") }}</span>
+          <button type="button" class="btn-ghost btn-sm" :aria-label="$t('Remove metric')" @click="state.metrics.splice(index, 1)"><AppIcon name="x" :size="14" /></button>
         </div>
       </div>
     </div>
 
     <div>
       <div class="mb-2 flex items-center justify-between">
-        <span class="label mb-0">Filters <span class="font-normal text-subtle">(records must match all)</span></span>
+        <span class="label mb-0">{{ $t("Filters") }} <span class="font-normal text-subtle">{{ $t("(records must match all)") }}</span></span>
         <button type="button" class="btn-ghost btn-sm" :disabled="state.filters.length >= 10" @click="state.filters.push({ field: visible[0]?.name ?? '', op: 'eq', value: '' })">
-          <AppIcon name="plus" :size="14" /> Add filter
+          <AppIcon name="plus" :size="14" /> {{ $t("Add filter") }}
         </button>
       </div>
-      <p v-if="!state.filters.length" class="text-xs text-subtle">No filters: every authorized record is included.</p>
+      <p v-if="!state.filters.length" class="text-xs text-subtle">{{ $t("No filters: every authorized record is included.") }}</p>
       <div class="space-y-2">
         <div v-for="(item, index) in state.filters" :key="index" class="grid grid-cols-[1fr_9rem_1fr_auto] gap-2">
           <select v-model="item.field" class="input">
             <option v-for="field in visible" :key="field.name" :value="field.name">{{ field.name }}</option>
           </select>
           <select v-model="item.op" class="input">
-            <option v-for="[op, label] in OPS" :key="op" :value="op">{{ label }}</option>
+            <option v-for="[op, label] in OPS" :key="op" :value="op">{{ $t(label) }}</option>
           </select>
           <input v-if="item.op !== 'is_null' && item.op !== 'not_null'" v-model="item.value" class="input"
-                 :list="`values-${index}`" :placeholder="item.op === 'in' || item.op === 'between' ? 'a, b' : 'value or 2026-10-01'" />
+                 :list="`values-${index}`" :placeholder="item.op === 'in' || item.op === 'between' ? 'a, b' : $t('value or 2026-10-01')" />
           <span v-else />
           <datalist :id="`values-${index}`">
             <option v-for="value in fields.find((field) => field.name === item.field)?.values ?? []" :key="value" :value="value" />
           </datalist>
-          <button type="button" class="btn-ghost btn-sm" aria-label="Remove filter" @click="state.filters.splice(index, 1)"><AppIcon name="x" :size="14" /></button>
+          <button type="button" class="btn-ghost btn-sm" :aria-label="$t('Remove filter')" @click="state.filters.splice(index, 1)"><AppIcon name="x" :size="14" /></button>
         </div>
       </div>
       <label v-if="saved" class="mt-3 flex items-center gap-2 text-sm">
-        <input v-model="state.allowFilters" type="checkbox" /> Let the AI add its own filters when calling this report
+        <input v-model="state.allowFilters" type="checkbox" /> {{ $t("Let the AI add its own filters when calling this report") }}
       </label>
     </div>
 
     <div class="grid gap-3 sm:grid-cols-3">
       <label>
-        <span class="label">Sort by</span>
+        <span class="label">{{ $t("Sort by") }}</span>
         <select v-model="state.sortBy" class="input">
-          <option value="">(default)</option>
+          <option value="">{{ $t("(default)") }}</option>
           <option v-for="option in sortOptions" :key="option" :value="option">{{ option }}</option>
         </select>
       </label>
       <label>
-        <span class="label">Direction</span>
-        <select v-model="state.sortDir" class="input"><option value="desc">Highest first</option><option value="asc">Lowest first</option></select>
+        <span class="label">{{ $t("Direction") }}</span>
+        <select v-model="state.sortDir" class="input"><option value="desc">{{ $t("Highest first") }}</option><option value="asc">{{ $t("Lowest first") }}</option></select>
       </label>
       <label>
-        <span class="label">Max rows</span>
+        <span class="label">{{ $t("Max rows") }}</span>
         <input v-model.number="state.limit" class="input" type="number" min="1" max="200" />
       </label>
     </div>
 
     <div v-if="!grouped && !state.metrics.length">
-      <span class="label">Columns to show <span class="font-normal text-subtle">(record lists only; empty means all visible)</span></span>
+      <span class="label">{{ $t("Columns to show") }} <span class="font-normal text-subtle">{{ $t("(record lists only; empty means all visible)") }}</span></span>
       <div class="flex flex-wrap gap-2">
         <button v-for="field in visible" :key="field.name" type="button" class="badge border"
                 :class="state.columns.includes(field.name) ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-surface text-subtle'"

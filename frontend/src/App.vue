@@ -3,8 +3,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import ChangePasswordDialog from "@/components/ChangePasswordDialog.vue";
+import LocaleSwitch from "@/components/LocaleSwitch.vue";
 import ThemeSwitch from "@/components/ThemeSwitch.vue";
 import ToastHost from "@/components/ToastHost.vue";
+import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
 
 const session = useSession();
@@ -38,12 +40,12 @@ const groups = computed(() => [
 // Before the first navigation resolves, the route has no meta yet: show the console only once the
 // session check has finished and someone is signed in, so a signed-out visit never flashes it.
 const showShell = computed(() => session.ready && session.user !== null && !route.meta.public);
-const roleLabel = computed(() => ({ super_admin: "Root", hub_admin: "Hub admin", app_admin: "App admin", auditor: "Auditor" })[session.user?.role ?? ""] ?? "");
+const roleLabel = computed(() => t(({ super_admin: "Root", hub_admin: "Hub admin", app_admin: "App admin", auditor: "Auditor" } as Record<string, string>)[session.user?.role ?? ""] ?? ""));
 const initials = computed(() => (session.user?.email ?? "?").split("@")[0].split(/[._-]/).filter(Boolean).slice(0, 2)
   .map((part) => part[0]?.toUpperCase()).join("") || "?");
 const section = computed(() => groups.value.flatMap((group) => group.links).find((link) => active(link.to)));
 const nested = computed(() => section.value && route.path !== section.value.to);
-const leaf = computed(() => route.path.endsWith("/new") ? "New" : route.path === "/tools/report" ? "Report playground" : route.path === "/tools/import" ? "Import OpenAPI" : "Details");
+const leaf = computed(() => t(route.path.endsWith("/new") ? "New" : route.path === "/tools/report" ? "Report playground" : route.path === "/tools/import" ? "Import OpenAPI" : "Details"));
 
 function active(to: string) {
   return to === "/" ? route.path === "/" : route.path.startsWith(to);
@@ -92,27 +94,27 @@ async function signOut() {
   <div v-if="showShell" class="flex h-dvh overflow-hidden bg-canvas print:block print:h-auto print:overflow-visible">
     <aside class="fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-line bg-sidebar transition-[width,transform] duration-200 lg:static lg:translate-x-0 print:hidden"
            :class="[open ? 'translate-x-0 shadow-pop' : '-translate-x-full', collapsed ? 'lg:w-[3.75rem]' : 'lg:w-64']"
-           aria-label="Sidebar">
+           :aria-label="$t('Sidebar')">
       <div class="flex h-16 shrink-0 items-center gap-2.5 px-3" :class="collapsed ? 'lg:justify-center lg:px-0' : ''">
         <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand text-brand-ink"><AppIcon name="bolt" :size="16" /></span>
         <div class="min-w-0" :class="collapsed ? 'lg:hidden' : ''">
           <p class="truncate text-sm font-semibold leading-tight">MCP Hub</p>
-          <p class="truncate text-xs text-subtle">Data tools for AI</p>
+          <p class="truncate text-xs text-subtle">{{ $t("Data tools for AI") }}</p>
         </div>
       </div>
 
-      <nav class="flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-2 py-2" aria-label="Main">
+      <nav class="flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-2 py-2" :aria-label="$t('Main')">
         <div v-for="group in groups" :key="group.label">
-          <p class="flex h-8 items-center px-2 text-xs font-medium text-subtle" :class="collapsed ? 'lg:sr-only' : ''">{{ group.label }}</p>
+          <p class="flex h-8 items-center px-2 text-xs font-medium text-subtle" :class="collapsed ? 'lg:sr-only' : ''">{{ $t(group.label) }}</p>
           <ul class="space-y-0.5">
             <li v-for="link in group.links" :key="link.to">
-              <RouterLink :to="link.to" :title="collapsed ? link.label : undefined"
+              <RouterLink :to="link.to" :title="collapsed ? $t(link.label) : undefined"
                           class="flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors"
                           :class="[active(link.to) ? 'bg-muted font-medium text-ink' : 'text-subtle hover:bg-muted hover:text-ink',
                                    collapsed ? 'lg:justify-center lg:px-0' : '']"
                           :aria-current="active(link.to) ? 'page' : undefined">
                 <AppIcon :name="link.icon" :size="17" />
-                <span class="truncate" :class="collapsed ? 'lg:sr-only' : ''">{{ link.label }}</span>
+                <span class="truncate" :class="collapsed ? 'lg:sr-only' : ''">{{ $t(link.label) }}</span>
               </RouterLink>
             </li>
           </ul>
@@ -124,15 +126,15 @@ async function signOut() {
 
     <div class="flex min-w-0 flex-1 flex-col">
       <header class="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-3 border-b border-line bg-canvas/95 px-4 backdrop-blur sm:px-6 print:hidden">
-        <button class="btn-ghost btn-icon -ml-2" type="button" aria-label="Toggle navigation" @click="toggleSidebar">
+        <button class="btn-ghost btn-icon -ml-2" type="button" :aria-label="$t('Toggle navigation')" @click="toggleSidebar">
           <AppIcon name="panel-left" :size="18" />
         </button>
         <span class="h-4 w-px bg-line" aria-hidden="true" />
-        <nav class="flex min-w-0 items-center gap-1.5 text-sm" aria-label="Breadcrumb">
+        <nav class="flex min-w-0 items-center gap-1.5 text-sm" :aria-label="$t('Breadcrumb')">
           <span class="hidden text-subtle sm:inline">MCP Hub</span>
           <AppIcon name="chevron-right" :size="14" class="hidden text-subtle sm:block" />
-          <RouterLink v-if="nested" :to="section!.to" class="truncate text-subtle hover:text-ink">{{ section!.label }}</RouterLink>
-          <span v-else class="truncate font-medium text-ink">{{ section?.label ?? "" }}</span>
+          <RouterLink v-if="nested" :to="section!.to" class="truncate text-subtle hover:text-ink">{{ $t(section!.label) }}</RouterLink>
+          <span v-else class="truncate font-medium text-ink">{{ section ? $t(section.label) : "" }}</span>
           <template v-if="nested">
             <AppIcon name="chevron-right" :size="14" class="text-subtle" />
             <span class="truncate font-medium text-ink">{{ leaf }}</span>
@@ -140,11 +142,12 @@ async function signOut() {
         </nav>
 
         <div class="ml-auto flex items-center gap-1">
-          <RouterLink to="/docs/guide" class="btn-ghost btn-sm"><AppIcon name="book" :size="16" /><span class="hidden sm:inline">Docs</span></RouterLink>
+          <RouterLink to="/docs/guide" class="btn-ghost btn-sm"><AppIcon name="book" :size="16" /><span class="hidden sm:inline">{{ $t("Docs") }}</span></RouterLink>
+          <LocaleSwitch variant="toggle" />
           <ThemeSwitch variant="toggle" />
           <div ref="menu" class="relative">
             <button type="button" class="flex items-center gap-2 rounded-md p-1 hover:bg-muted" aria-haspopup="menu" :aria-expanded="menuOpen"
-                    aria-label="Account" @click="menuOpen = !menuOpen">
+                    :aria-label="$t('Account')" @click="menuOpen = !menuOpen">
               <span class="avatar">{{ initials }}</span>
             </button>
             <div v-if="menuOpen" role="menu" class="card absolute right-0 top-11 z-40 w-72 p-1 shadow-pop">
@@ -157,22 +160,26 @@ async function signOut() {
               </div>
               <div class="my-1 h-px bg-line" />
               <div class="px-2 py-1.5">
-                <p class="mb-1.5 text-xs text-subtle">Theme</p>
+                <p class="mb-1.5 text-xs text-subtle">{{ $t("Theme") }}</p>
                 <ThemeSwitch />
+              </div>
+              <div class="px-2 py-1.5">
+                <p class="mb-1.5 text-xs text-subtle">{{ $t("Language") }}</p>
+                <LocaleSwitch />
               </div>
               <div class="my-1 h-px bg-line" />
               <button type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted"
                       @click="menuOpen = false; changingPassword = true">
-                <AppIcon name="key" :size="16" /> Change password
+                <AppIcon name="key" :size="16" /> {{ $t("Change password") }}
               </button>
               <button type="button" role="menuitem" class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted" @click="signOut">
-                <AppIcon name="logout" :size="16" /> Sign out
+                <AppIcon name="logout" :size="16" /> {{ $t("Sign out") }}
               </button>
             </div>
           </div>
         </div>
       </header>
-      <main ref="content" class="min-h-0 flex-1 overflow-y-auto print:overflow-visible" tabindex="-1" aria-label="Page content">
+      <main ref="content" class="min-h-0 flex-1 overflow-y-auto print:overflow-visible" tabindex="-1" :aria-label="$t('Page content')">
         <div class="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <RouterView />
         </div>

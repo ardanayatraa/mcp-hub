@@ -6,6 +6,7 @@ import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import ResultView from "@/components/ResultView.vue";
 import { hub, type AppSummary, type ChatSettings, type ChatToolEvent, type ModelCatalog } from "@/services/hub";
 import { postStream } from "@/services/stream";
+import { locale, t } from "@/i18n";
 import { errorMessage } from "@/utils/format";
 import { useVisibleModelRefresh } from "@/utils/modelRefresh";
 
@@ -96,7 +97,7 @@ async function send(text = draft.value) {
   controller = new AbortController();
   void scroll();
   try {
-    await postStream(`/connectors/${props.app.id}/chat/try`, { message, history, provider: provider.value, model: model.value },
+    await postStream(`/connectors/${props.app.id}/chat/try`, { message, history, provider: provider.value, model: model.value, locale: locale.value },
       (event, data) => {
         if (event === "text") live.text += String(data.delta ?? "");
         else if (event === "tool") {
@@ -107,7 +108,7 @@ async function send(text = draft.value) {
           // Show the newest data straight away; the chips switch between answers.
           if (tool.result) open.value = tool.id;
         } else if (event === "notice") live.notices.push(String(data.message ?? ""));
-        else if (event === "error") live.error = String(data.message ?? "The chat failed");
+        else if (event === "error") live.error = String(data.message ?? t("The chat failed"));
         void scroll();
       }, controller.signal);
   } catch (exc) {
@@ -135,33 +136,33 @@ function clear() {
   <section v-else class="card flex h-[calc(100vh-16rem)] min-h-[540px] flex-col">
     <header class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
       <div class="min-w-0">
-        <h2 class="card-title">Try it</h2>
-        <p class="text-xs text-subtle">Test the chat here. Account-specific data is available in {{ app.name }}.</p>
+        <h2 class="card-title">{{ $t("Try it") }}</h2>
+        <p class="text-xs text-subtle">{{ $t("Test the chat here. Account-specific data is available in {name}.", { name: app.name }) }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <span v-if="!saved" class="badge-warn" title="The app's chat still uses the model saved on the Chat tab">Trying another model</span>
-        <select v-model="provider" class="input w-40" aria-label="Provider" :disabled="streaming">
+        <span v-if="!saved" class="badge-warn" :title="$t(`The app's chat still uses the model saved on the Chat tab`)">{{ $t("Trying another model") }}</span>
+        <select v-model="provider" class="input w-40" :aria-label="$t('Provider')" :disabled="streaming">
           <option v-for="item in providers" :key="item.id" :value="item.id">{{ item.label }}</option>
         </select>
-        <select v-model="model" class="input w-56" aria-label="Model" :disabled="streaming || catalogLoading">
+        <select v-model="model" class="input w-56" :aria-label="$t('Model')" :disabled="streaming || catalogLoading">
           <option v-for="item in models" :key="item.id" :value="item.id">{{ item.label }}</option>
         </select>
-        <button v-if="entries.length" type="button" class="btn-ghost text-xs" :disabled="streaming" @click="clear">Clear</button>
+        <button v-if="entries.length" type="button" class="btn-ghost text-xs" :disabled="streaming" @click="clear">{{ $t("Clear") }}</button>
       </div>
     </header>
     <p v-if="catalog?.error && catalog.provider === provider" class="border-b border-warn/40 bg-warn-soft px-5 py-2 text-xs text-warn" role="status">
-      Could not refresh models: {{ catalog.error }}
+      {{ $t("Could not refresh models: {error}", { error: catalog.error }) }}
     </p>
 
     <div ref="log" class="flex-1 space-y-6 overflow-y-auto p-5" aria-live="polite">
       <div v-if="!entries.length" class="mx-auto max-w-xl space-y-4 pt-6 text-center">
         <span class="mx-auto grid h-12 w-12 place-items-center rounded-full bg-brand-soft text-brand"><AppIcon name="sparkles" :size="22" /></span>
         <template v-if="!settings.enabled">
-          <p class="text-sm text-subtle">The chat is off for {{ app.name }}. Turn it on to try it.</p>
-          <button type="button" class="btn-secondary" @click="emit('settings')">Open the Chat tab</button>
+          <p class="text-sm text-subtle">{{ $t("The chat is off for {name}. Turn it on to try it.", { name: app.name }) }}</p>
+          <button type="button" class="btn-secondary" @click="emit('settings')">{{ $t("Open the Chat tab") }}</button>
         </template>
         <template v-else>
-          <p class="text-sm">{{ settings.welcome_message || `Ask a question about ${app.name}'s data.` }}</p>
+          <p class="text-sm">{{ settings.welcome_message || $t("Ask a question about {name}'s data.", { name: app.name }) }}</p>
           <div v-if="settings.suggestions.length" class="flex flex-wrap justify-center gap-2">
             <button v-for="text in settings.suggestions" :key="text" type="button" class="badge-outline cursor-pointer hover:bg-muted"
                     @click="send(text)">{{ text }}</button>
@@ -185,16 +186,16 @@ function clear() {
           </div>
           <template v-for="tool in entry.tools" :key="`${tool.id}-answer`">
             <div v-if="open === tool.id" class="rounded-lg border border-line p-4">
-              <p class="mb-3 text-xs font-medium text-subtle">{{ tool.title }} answered</p>
+              <p class="mb-3 text-xs font-medium text-subtle">{{ $t("{name} answered", { name: tool.title }) }}</p>
               <p v-if="tool.error" class="text-sm text-bad">{{ tool.error.message }}</p>
-              <p v-else-if="!tool.result || tool.result.too_large" class="text-sm text-subtle">This answer is too large to show here.</p>
+              <p v-else-if="!tool.result || tool.result.too_large" class="text-sm text-subtle">{{ $t("This answer is too large to show here.") }}</p>
               <ResultView v-else :result="tool.result" />
-              <p v-if="tool.result?.truncated" class="mt-2 text-xs text-subtle">Showing the first 50 rows.</p>
+              <p v-if="tool.result?.truncated" class="mt-2 text-xs text-subtle">{{ $t("Showing the first 50 rows.") }}</p>
             </div>
           </template>
           <ChatMarkdown v-if="entry.text" :text="entry.text" />
           <p v-else-if="streaming && index === entries.length - 1 && !entry.error" class="flex items-center gap-2 text-sm text-subtle">
-            <span class="spinner" /> Thinking…</p>
+            <span class="spinner" /> {{ $t("Thinking…") }}</p>
           <p v-for="note in entry.notices" :key="note" class="rounded-md bg-warn-soft px-3 py-1.5 text-xs">{{ note }}</p>
           <p v-if="entry.error" class="rounded-md bg-bad-soft px-3 py-1.5 text-xs text-bad">{{ entry.error }}</p>
           <p v-if="entry.model && (entry.text || entry.error)" class="text-[11px] text-subtle">{{ entry.model }}</p>
@@ -204,9 +205,9 @@ function clear() {
 
     <form class="flex items-end gap-2 border-t border-line p-3" @submit.prevent="send()">
       <textarea v-model="draft" rows="1" class="input max-h-32 min-h-[40px] flex-1 resize-none" :disabled="!settings.enabled"
-                :placeholder="`Ask about ${app.name}'s data`" aria-label="Message" @keydown.enter.exact.prevent="send()" />
-      <button v-if="streaming" type="button" class="btn-secondary" @click="stop"><AppIcon name="pause" :size="16" /> Stop</button>
-      <button v-else type="submit" class="btn-primary" :disabled="!settings.enabled || !draft.trim() || !model || catalog?.provider !== provider" aria-label="Send">
+                :placeholder="$t(`Ask about {name}'s data`, { name: app.name })" :aria-label="$t('Message')" @keydown.enter.exact.prevent="send()" />
+      <button v-if="streaming" type="button" class="btn-secondary" @click="stop"><AppIcon name="pause" :size="16" /> {{ $t("Stop") }}</button>
+      <button v-else type="submit" class="btn-primary" :disabled="!settings.enabled || !draft.trim() || !model || catalog?.provider !== provider" :aria-label="$t('Send')">
         <AppIcon name="send" :size="16" /></button>
     </form>
   </section>
