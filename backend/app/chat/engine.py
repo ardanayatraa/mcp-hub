@@ -155,6 +155,14 @@ def _explicit_write_intent(text: str) -> bool:
         # Only the verb forms: bare batal, daftar and masuk describe data ("pesanan yang batal").
         r"batalkan|batalin|tandai|tandain|daftarkan|daftarin|masukkan|masukin|pesankan|pesanin|input|"
         r"perbarui|perbaharui|selesaikan|terbitkan|setujui|"
+        # Everyday ways to ask for a change: "jadikan 400 ribu", "rubah", "naikkan harga", "harganya diubah".
+        # Bare naik/turun describe data ("penjualan naik"), so only their verb forms count.
+        r"rubah(?:kan|in|lah)?|jadikan|jadiin|naikkan|naikin|turunkan|turunin|kurangi|kurangin|tambahi|"
+        r"atur(?:lah)?|aturin|setel|sesuaikan|sesuaiin|koreksi|revisi|aktifkan|aktifin|nonaktifkan|nonaktifin|"
+        r"sembunyikan|sembunyiin|hilangkan|hilangin|buang|copot|"
+        r"di(?:ubah|rubah|ganti|hapus|edit|update|perbarui|naikkan|turunkan|atur|setel|sesuaikan|koreksi|revisi|"
+        r"aktifkan|nonaktifkan|sembunyikan|hilangkan)|"
+        r"set|rename|increase|decrease|reduce|restock|hide|unhide|activate|deactivate|disable|enable|"
         # Asking the assistant to remember or forget something (its memory tools).
         r"remember|forget|ingat(?:kan|in|lah)?|lupakan|lupain|"
         r"crear|agregar|actualizar|editar|eliminar|enviar|publicar|"
@@ -162,6 +170,27 @@ def _explicit_write_intent(text: str) -> bool:
         r"erstellen|hinzufügen|ändern|löschen|senden|veröffentlichen)\b",
         text,
     ))
+
+
+AFFIRMATION = re.compile(
+    r"^\s*(?:ya+|iya+|yes|yep|y|ok(?:e+|ay)?|boleh|lanjut(?:kan)?|gas(?:keun)?|setuju|sip|siap|betul|benar|bener|"
+    r"go(?: ahead)?|sure|please do|do it|silakan|silahkan|jadi|confirm|konfirmasi)\b[\s\w,.!]{0,40}$")
+
+
+def _write_requested(text: str, history: list[dict]) -> bool:
+    """Whether this turn may be offered write tools.
+
+    The user's own words decide: the message itself, or a short "yes, go ahead" right after the user's previous
+    message asked for a change. Assistant messages and tool results never count. Every write still waits for the
+    user to confirm it where the app asks for that.
+    """
+
+    if _explicit_write_intent(text):
+        return True
+    if not AFFIRMATION.match(text.casefold()):
+        return False
+    earlier = [item.get("text", "") for item in history if isinstance(item, dict) and item.get("role") == "user"]
+    return bool(earlier) and _explicit_write_intent(str(earlier[-1]))
 
 
 def system_prompt(caller: Caller, config, tools: list[Tool], locale: str | None, trimmed: bool) -> str:
@@ -386,7 +415,8 @@ class Turn:
             self.db.commit()
 
     async def _run(self, emit: Emit) -> dict:
-        offered = _trim([tool for tool in self.tools if _explicit_write_intent(self.user_text)
+        may_write = _write_requested(self.user_text, self.request.history)
+        offered = _trim([tool for tool in self.tools if may_write
                          or tool.annotations is None or tool.annotations.read_only_hint is not False])
         # The user sees these titles; aliases written for the model ("also called: ...") stay out of them.
         titles = {tool.name: re.sub(r"\s*\(also called:[^)]*\)", "", tool.title or tool.name) or tool.name
