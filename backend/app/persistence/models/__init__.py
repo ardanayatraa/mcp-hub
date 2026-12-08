@@ -437,7 +437,7 @@ class ChatSetting(Base):
     gateway_models: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     monthly_token_limit: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # Administrators' chats may run Python in the code sandbox (run_python). Off until a super admin turns it on.
-    code_execution: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    code_execution: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
 
 

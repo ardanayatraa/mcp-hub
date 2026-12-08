@@ -32,7 +32,7 @@ def setting(db: Session, app_id: str) -> ChatSetting:
     return db.get(ChatSetting, app_id) or ChatSetting(
         app_id=app_id, enabled=False, provider="anthropic", model=DEFAULT_MODEL, effort="medium", instructions="",
         welcome_message="", suggestions=[], max_steps=6, daily_limit=200, gateway_models=[], monthly_token_limit=0,
-        code_execution=False)
+        code_execution=True)
 
 
 def provider_options(db: Session, settings: Settings, current: str) -> list[dict]:

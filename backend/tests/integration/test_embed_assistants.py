@@ -518,13 +518,16 @@ def test_admins_chat_runs_python_on_attached_files_only_when_allowed(admin, upst
     monkeypatch.setattr(sandbox_client, "run", fake_run)
     script[:] = [providers.Step(text="Ok.")]
     events(request_turn(client, owner, session, message="Totalkan", attachments=[sheet]))
-    # Off by default, and nothing without a sandbox.
+    # On by default, but nothing without a sandbox.
     assert "run_python" not in record["tools"]
-    view = api(admin, "PATCH", f"/connectors/{cid}/chat", {"code_execution": True}, expect=200).json()["data"]
+    view = api(admin, "GET", f"/connectors/{cid}/chat", expect=200).json()["data"]
     assert view["code_execution"] is True and view["sandbox_available"] is False
+    monkeypatch.setattr(get_settings(), "sandbox_socket", "/run/sandbox/sandbox.sock")
+    # A super admin can turn it off.
+    api(admin, "PATCH", f"/connectors/{cid}/chat", {"code_execution": False}, expect=200)
     events(request_turn(client, owner, session, message="Totalkan", attachments=[sheet]))
     assert "run_python" not in record["tools"]
-    monkeypatch.setattr(get_settings(), "sandbox_socket", "/run/sandbox/sandbox.sock")
+    api(admin, "PATCH", f"/connectors/{cid}/chat", {"code_execution": True}, expect=200)
     call = providers.ToolCall("p1", "run_python", {"code": "print('total', 1000)"})
     script[:] = [providers.Step(calls=[call]), providers.Step(text="Totalnya Rp1.000.")]
     parsed = events(request_turn(client, owner, session, message="Totalkan", attachments=[sheet]))
