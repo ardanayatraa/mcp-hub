@@ -33,6 +33,7 @@ from app.api.v1 import (
     tools,
 )
 from app.api.v1 import embed as embed_admin
+from app.chat.attachments import MAX_BODY_BYTES as EMBED_TURN_BYTES
 from app.config import get_settings
 from app.errors import HubError
 from app.mcp.server import build_mcp_server, transport_security
@@ -51,7 +52,11 @@ class BodyLimitMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        limit = self.max_bytes if scope.get("path", "").startswith("/mcp") else min(self.max_bytes, get_settings().max_payload_bytes)
+        path = scope.get("path", "")
+        limit = self.max_bytes if path.startswith("/mcp") else min(self.max_bytes, get_settings().max_payload_bytes)
+        # An embedded chat message may carry attached files (photos, PDFs, sheets).
+        if EMBED_TURN.match(path):
+            limit = EMBED_TURN_BYTES
         headers = dict(scope.get("headers", []))
         declared = headers.get(b"content-length", b"")
         messages, size = [], 0
@@ -81,6 +86,7 @@ class BodyLimitMiddleware:
 # FastAPI's API explorer, served in development only; its page loads scripts from a CDN.
 DOCS_PATHS = {"/docs", "/docs/oauth2-redirect", "/redoc"}
 EMBED_PAGE = re.compile(r"^/api/embed/v1/w/[^/]+$")
+EMBED_TURN = re.compile(r"^/api/embed/v1/w/[^/]+/turn$")
 # Endpoints called with a client key or a pairing code: they tell the caller the Hub's version.
 CLIENT_PATHS = ("/mcp", "/chat/", "/gateway/", "/api/connect/")
 # Probes call these by the container's own address, which is not a public host name.

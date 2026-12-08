@@ -345,6 +345,10 @@ export interface ChatSettings {
   gateway_models: string[];
   /** Input plus output tokens per calendar month through the gateway; 0 means no budget. */
   monthly_token_limit: number;
+  /** Administrators' chats may run Python in the code sandbox. Super admins only. */
+  code_execution: boolean;
+  /** Whether this Hub runs the sandbox container (SANDBOX_SOCKET is set). */
+  sandbox_available: boolean;
   gateway_usage: GatewayUsage;
   /** Claude retries a declined request on a fallback model, server-side. */
   fallbacks: boolean;
@@ -380,7 +384,7 @@ export interface AssistantOptions {
 /** A repository read while answering: read_file, search_repo or list_files, with the path or the searched text. */
 export interface AssistantToolEvent { id: string; name: string; title: string; detail: string; status: "running" | "done" | "error" }
 
-export type ChatSettingsUpdate = Partial<Omit<ChatSettings, "fallbacks" | "updated_at" | "options" | "gateway_usage">>;
+export type ChatSettingsUpdate = Partial<Omit<ChatSettings, "fallbacks" | "updated_at" | "options" | "gateway_usage" | "sandbox_available">>;
 
 export interface ChatToolEvent {
   id: string;

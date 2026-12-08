@@ -2114,5 +2114,10 @@
  "{tools} · {sources} on": "{tools} · {sources} aktif",
  "{total} tool calls, {failed} unsuccessful, over {n} intervals. Use the arrow keys to read each interval.": "{total} panggilan tool, {failed} tidak berhasil, dalam {n} interval. Gunakan tombol panah untuk membaca setiap interval.",
  "{visible} visible fields · {hidden} hidden or totals-only": "{visible} kolom terlihat · {hidden} tersembunyi atau hanya total",
- "{visible} visible, {totals} totals only, {hidden} hidden": "{visible} terlihat, {totals} hanya total, {hidden} tersembunyi"
+ "{visible} visible, {totals} totals only, {hidden} hidden": "{visible} terlihat, {totals} hanya total, {hidden} tersembunyi",
+ "Code sandbox": "Sandbox kode",
+ "Lets administrators' chats run short Python scripts on the files they attach, for example to total a spreadsheet or read a long PDF. Scripts run in a separate container without internet and cannot reach this app or change its data: changes still wait for the user to confirm them. Customers and public visitors never get it.": "Memungkinkan chat admin menjalankan skrip Python singkat pada file yang mereka lampirkan, misalnya menjumlah spreadsheet atau membaca PDF panjang. Skrip berjalan di container terpisah tanpa internet dan tidak bisa mengakses aplikasi ini atau mengubah datanya: perubahan tetap menunggu konfirmasi pengguna. Pelanggan dan pengunjung publik tidak pernah mendapatkannya.",
+ "This Hub does not run the sandbox container yet. Add the sandbox service and set SANDBOX_SOCKET to turn this on.": "Hub ini belum menjalankan container sandbox. Tambahkan service sandbox dan atur SANDBOX_SOCKET untuk menyalakannya.",
+ "Code sandbox turned on": "Sandbox kode dinyalakan",
+ "Code sandbox turned off": "Sandbox kode dimatikan"
 }

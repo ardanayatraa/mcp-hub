@@ -4,7 +4,8 @@ RUN pip install --no-cache-dir uv \
     && groupadd --system --gid 10001 hub \
     && useradd --system --uid 10001 --gid hub --no-create-home --shell /usr/sbin/nologin hub
 COPY backend/pyproject.toml backend/uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+# The sandbox extras (pandas, pdfplumber, pillow) are for the code sandbox container, which runs this image too.
+RUN uv sync --frozen --no-dev --extra sandbox --no-install-project
 COPY backend/app ./app
 COPY backend/alembic.ini ./
 ENV PATH="/app/.venv/bin:$PATH" FORWARDED_ALLOW_IPS="127.0.0.1"

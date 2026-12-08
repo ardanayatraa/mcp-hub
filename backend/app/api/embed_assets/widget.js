@@ -14,7 +14,7 @@
       signedAs: "Signed in as %s", expired: "Your session ended. Sign in again.", offline: "Can't reach the chat. Check your connection.",
       hostOnly: "Open this chat from a page where you are signed in.", reconnecting: "Reconnecting…", publicChat: "Public chat", opening: "Opening chat…",
       publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm", cancel: "Cancel", pending: "Nothing changes until you confirm.", actUpdate: "Confirm this change", actCreate: "Confirm adding this", actDelete: "Delete this?", deleteNow: "Delete", actDeleteHint: "Once confirmed, it is deleted for good.", actRecord: "Record", actGone: "This request has expired or was already used. Ask the assistant again.", actDenied: "The app refused this change. Your account may not be allowed to make it.", actInvalid: "The app did not accept these values. Check them and ask the assistant again.", actMissing: "The item to change could not be found.", yes: "Yes", no: "No", empty: "(empty)", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared", download: "Download", view: "View", fileExpires: "Link works for 24 hours", previewLoading: "Opening the report…", previewGone: "This report has expired. Ask the assistant to make it again.", previewFailed: "The report could not be opened. Try downloading it.", previewUnsupported: "This device cannot show a PDF here. Download it to open it.", fileGone: "Expired · ask for the report again", closePreview: "Close preview", history: "Conversations", newChat: "New chat", continueLast: "Continue: %s", noHistory: "No saved conversations yet.", remove: "Delete", back: "Back to chat", kept: "Conversations are kept for 30 days.",
-      thinking: "Understanding your question…", verifying: "Checking the change…", fetching: "Getting %s…", preparing: "Preparing %s…",
+      thinking: "Understanding your question…", verifying: "Checking the change…", attach: "Attach a photo or file", runningCode: "Running Python…", removeFile: "Remove", fileTooBig: "%s is too large to attach.", fileType: "This kind of file can't be attached.", tooManyFiles: "You can attach up to %s files.", fileFailed: "This file could not be read.", fetching: "Getting %s…", preparing: "Preparing %s…",
       reporting: "Putting the numbers together…", makingPdf: "Making your PDF report…", remembering: "Checking what I remember…",
       checking: "Checking a few things…", composing: "Writing the answer…", almost: "almost there" },
     id: { signIn: "Masuk", signInTo: "Masuk ke %s", signInHint: "Gunakan akun %s kamu. Hanya kamu yang bisa melihat datamu.",
@@ -23,7 +23,7 @@
       signedAs: "Masuk sebagai %s", expired: "Sesi kamu berakhir. Silakan masuk lagi.", offline: "Chat tidak bisa dihubungi. Periksa koneksimu.",
       hostOnly: "Buka chat ini dari halaman tempat kamu sudah login.", reconnecting: "Menyambungkan ulang…", publicChat: "Chat publik", opening: "Membuka chat…",
       publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi", cancel: "Batalkan", pending: "Belum ada yang berubah sampai kamu menekan Konfirmasi.", actUpdate: "Konfirmasi perubahan", actCreate: "Konfirmasi penambahan", actDelete: "Hapus data ini?", deleteNow: "Hapus", actDeleteHint: "Setelah dikonfirmasi, data ini dihapus dan tidak bisa dikembalikan.", actRecord: "Data", actGone: "Permintaan ini sudah kedaluwarsa atau sudah dipakai. Minta asisten menyiapkannya lagi.", actDenied: "Aplikasi menolak perubahan ini. Mungkin akunmu tidak diizinkan melakukannya.", actInvalid: "Aplikasi tidak menerima nilai ini. Periksa lagi lalu minta asisten mengulang.", actMissing: "Data yang mau diubah tidak ditemukan.", yes: "Ya", no: "Tidak", empty: "(kosong)", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan", download: "Unduh", view: "Lihat", fileExpires: "Link berlaku 24 jam", previewLoading: "Membuka laporan…", previewGone: "Laporan ini sudah kedaluwarsa. Minta asisten membuatnya lagi.", previewFailed: "Laporan tidak bisa dibuka. Coba unduh saja.", previewUnsupported: "Perangkat ini tidak bisa menampilkan PDF di sini. Unduh untuk membukanya.", fileGone: "Kedaluwarsa · minta laporannya lagi", closePreview: "Tutup pratinjau", history: "Riwayat percakapan", newChat: "Percakapan baru", continueLast: "Lanjutkan: %s", noHistory: "Belum ada percakapan tersimpan.", remove: "Hapus", back: "Kembali ke chat", kept: "Percakapan disimpan selama 30 hari.",
-      thinking: "Sedang memahami pertanyaanmu…", verifying: "Mengecek perubahannya…", fetching: "Mengambil data %s…", preparing: "Menyiapkan %s…",
+      thinking: "Sedang memahami pertanyaanmu…", verifying: "Mengecek perubahannya…", attach: "Lampirkan foto atau file", runningCode: "Menjalankan Python…", removeFile: "Hapus", fileTooBig: "%s terlalu besar untuk dilampirkan.", fileType: "Jenis file ini tidak bisa dilampirkan.", tooManyFiles: "Maksimal %s file per pesan.", fileFailed: "File ini tidak bisa dibaca.", fetching: "Mengambil data %s…", preparing: "Menyiapkan %s…",
       reporting: "Menghitung datanya…", makingPdf: "Membuat laporan PDF…", remembering: "Mengecek catatan…",
       checking: "Sedang mengecek…", composing: "Menyusun jawaban…", almost: "sebentar lagi ya" }
   }[lang];
@@ -34,6 +34,11 @@
   var composer = document.getElementById("composer");
   var input = document.getElementById("input");
   var send = document.getElementById("send");
+  var attachButton = document.getElementById("attach");
+  var fileInput = document.getElementById("file");
+  var pendingBox = document.getElementById("pending");
+  // Files waiting to go with the next message: { name, media_type, data (base64), ready }.
+  var pending = [];
   var signout = document.getElementById("signout");
   var newChat = document.getElementById("newchat");
   var historyButton = document.getElementById("historybtn");
@@ -433,16 +438,106 @@
       }).catch(function () { /* the chat still works without it */ });
     }
     composer.hidden = false;
+    attachButton.hidden = !config.attachments;
+    composer.classList.toggle("with-attach", !!config.attachments);
+    if (config.attachments) {
+      attachButton.setAttribute("aria-label", T.attach); attachButton.title = T.attach;
+      fileInput.accept = config.attachments.types.concat([".xlsx", ".csv", ".json", ".txt", ".pdf"]).join(",");
+    }
+    renderPending();
     input.placeholder = T.type;
     input.focus();
     scroll();
   }
 
+  // Saved messages end with the names of the files they carried; they show as a small line, not the raw marker.
+  var ATTACHED = /\s*\[Attached: ([^\]]+)\]$/;
   function bubble(kind, text) {
     var node = el("div", "msg " + kind);
-    if (kind === "bot") node.innerHTML = render(text); else node.textContent = text;
+    if (kind === "bot") { node.innerHTML = render(text); return node; }
+    var match = ATTACHED.exec(text || "");
+    node.textContent = match ? text.slice(0, match.index) : text;
+    if (match) node.appendChild(el("span", "files", "📎 " + match[1]));
     return node;
   }
+
+  // Attachments: photos are shrunk in the browser first, so they upload quickly and stay small.
+  var KINDS = { pdf: "application/pdf", csv: "text/csv", txt: "text/plain", json: "application/json",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
+  function mediaType(file) {
+    var extension = String(file.name || "").split(".").pop().toLowerCase();
+    var type = file.type && config.attachments.types.indexOf(file.type) >= 0 ? file.type : KINDS[extension];
+    return type && config.attachments.types.indexOf(type) >= 0 ? type : null;
+  }
+  function readBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result).split(",")[1] || ""); };
+      reader.onerror = function () { reject(reader.error); };
+      reader.readAsDataURL(blob);
+    });
+  }
+  function shrink(file) {
+    if (!window.createImageBitmap) return Promise.resolve({ blob: file, type: file.type, name: file.name });
+    return createImageBitmap(file).then(function (image) {
+      var scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.round(image.width * scale); canvas.height = Math.round(image.height * scale);
+      var context = canvas.getContext("2d");
+      context.fillStyle = "#fff"; context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return new Promise(function (resolve) {
+        canvas.toBlob(function (blob) {
+          resolve(blob ? { blob: blob, type: "image/jpeg", name: String(file.name || "photo").replace(/\.[^.]+$/, "") + ".jpg" }
+            : { blob: file, type: file.type, name: file.name });
+        }, "image/jpeg", 0.85);
+      });
+    }).catch(function () { return { blob: file, type: file.type, name: file.name }; });
+  }
+  function notify(text) { main.appendChild(el("p", "foot", text)); scroll(); }
+  function addFile(file) {
+    if (!config || !config.attachments) return;
+    if (pending.length >= config.attachments.max_files) { notify(t("tooManyFiles", config.attachments.max_files)); return; }
+    var type = mediaType(file);
+    if (!type) { notify(T.fileType); return; }
+    var item = { name: file.name || "file", media_type: type, data: "", ready: false };
+    pending.push(item); renderPending();
+    var prepared = /^image\/(jpeg|png|webp)$/.test(type) ? shrink(file) : Promise.resolve({ blob: file, type: type, name: file.name });
+    prepared.then(function (result) {
+      if (result.blob.size > config.attachments.max_bytes) throw new Error(t("fileTooBig", item.name));
+      item.name = result.name || item.name; item.media_type = result.type || type;
+      return readBase64(result.blob);
+    }).then(function (data) {
+      item.data = data; item.ready = true; renderPending();
+    }).catch(function (error) {
+      pending = pending.filter(function (other) { return other !== item; }); renderPending();
+      notify((error && error.message) || T.fileFailed);
+    });
+  }
+  function renderPending() {
+    pendingBox.textContent = "";
+    pendingBox.hidden = !pending.length || composer.hidden;
+    pending.forEach(function (item) {
+      var chip = el("span", "file" + (item.ready ? "" : " loading"));
+      chip.appendChild(el("span", null, "📎 " + item.name));
+      var remove = el("button", null, "×"); remove.type = "button"; remove.setAttribute("aria-label", T.removeFile);
+      remove.addEventListener("click", function () { pending = pending.filter(function (other) { return other !== item; }); renderPending(); });
+      chip.appendChild(remove);
+      pendingBox.appendChild(chip);
+    });
+  }
+  attachButton.addEventListener("click", function () { if (!busy) fileInput.click(); });
+  fileInput.addEventListener("change", function () {
+    Array.prototype.forEach.call(fileInput.files || [], addFile);
+    fileInput.value = "";
+  });
+  input.addEventListener("paste", function (event) {
+    var items = (event.clipboardData && event.clipboardData.files) || [];
+    if (!items.length || !config || !config.attachments) return;
+    event.preventDefault();
+    Array.prototype.forEach.call(items, addFile);
+  });
 
   input.addEventListener("input", function () { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 120) + "px"; });
   input.addEventListener("keydown", function (event) {
@@ -451,7 +546,11 @@
   composer.addEventListener("submit", function (event) {
     event.preventDefault();
     var text = input.value.trim();
-    if (text && !busy) ask(text);
+    if (busy || pending.some(function (item) { return !item.ready; })) return;
+    if (!text && !pending.length) return;
+    var files = pending.map(function (item) { return { name: item.name, media_type: item.media_type, data: item.data }; });
+    pending = []; renderPending();
+    ask(text, null, null, null, files.length ? files : null);
   });
 
   function skillForm(skill) {
@@ -698,7 +797,8 @@
 
   // afterAction: the changes of the last answer, all decided by the user. The assistant checks them and carries on
   // with its plan; no user message is shown.
-  function ask(text, skill, skillArguments, afterAction) {
+  // files: attachments sent with this message ({ name, media_type, data }).
+  function ask(text, skill, skillArguments, afterAction, files) {
     busy = true;
     send.disabled = true;
     input.value = "";
@@ -707,7 +807,8 @@
     if (chips) chips.remove();
     var resume = main.querySelector(".resume-row");
     if (resume) resume.remove();
-    var displayText = afterAction ? "" : text || "/" + skill;
+    var displayText = afterAction ? "" : [text || (skill ? "/" + skill : ""),
+      files ? "[Attached: " + files.map(function (item) { return item.name; }).join(", ") + "]" : ""].filter(Boolean).join("\n\n");
     if (displayText) main.appendChild(bubble("user", displayText));
     var tools = el("div", "tools");
     var answer = el("div", "msg bot");
@@ -734,6 +835,7 @@
       if (name.indexOf("__") >= 0) return t(payload.write ? "preparing" : "fetching", payload.title || name.split("__").pop().replace(/_/g, " "));
       if (name === "create_pdf_report") return T.makingPdf;
       if (name === "run_report") return T.reporting;
+      if (name === "run_python") return T.runningCode;
       if (/memory/.test(name)) return T.remembering;
       return T.checking;
     }
@@ -748,7 +850,7 @@
       body: JSON.stringify(afterAction ? { after_action: afterAction, history: sent, locale: lang,
         conversation_id: config.history ? conversationId : undefined }
         : { message: text, history: sent, locale: lang, skill: skill, skill_arguments: skillArguments,
-        conversation_id: config.history ? conversationId : undefined }) })
+        attachments: files || undefined, conversation_id: config.history ? conversationId : undefined }) })
       .then(function (response) {
         if (!response.ok) {
           return response.json().then(function (body) {

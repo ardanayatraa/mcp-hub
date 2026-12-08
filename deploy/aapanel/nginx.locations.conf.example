@@ -10,6 +10,20 @@ add_header Referrer-Policy same-origin always;
 add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
 
+# An embedded chat message may carry attached photos and documents (the backend caps it at 15 MB).
+location ~ ^/api/embed/v1/w/[^/]+/turn$ {
+    client_max_body_size 16m;
+    client_body_timeout 30s;
+    proxy_pass http://127.0.0.1:18321;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header Connection "";
+    proxy_buffering off;
+    proxy_read_timeout 300s;
+}
+
 location ~ ^/(api/|mcp(?:/|$)|chat/|gateway/|health$|ready$) {
     proxy_pass http://127.0.0.1:18321;
     proxy_http_version 1.1;

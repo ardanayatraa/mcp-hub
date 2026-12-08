@@ -15,7 +15,7 @@ import anthropic
 import httpx
 from mcp.types import Tool
 
-from app.chat import registry
+from app.chat import attachments, registry
 from app.chat.registry import Endpoint
 from app.chat.settings import FALLBACK_MODELS
 from app.config import Settings
@@ -49,6 +49,16 @@ class Result:
     call_id: str
     content: str
     is_error: bool = False
+
+
+def with_files(messages: list[dict], convert: Callable[[str, list], list[dict]]) -> list[dict]:
+    """The provider's own message format, with any attached files of the newest user message in its content."""
+
+    shaped = []
+    for item in messages:
+        files = item.get("attachments")
+        shaped.append({"role": item["role"], "content": convert(item["content"], files) if files else item["content"]})
+    return shaped
 
 
 def wire_name(name: str) -> str:
@@ -96,7 +106,9 @@ class AnthropicConversation(Conversation):
         if info and info.get("max_tokens"):
             self.max_tokens = min(self.max_tokens, info["max_tokens"])
         self.send_effort = not info or info.get("effort", True)
-        self.system, self.messages, self.user_id = system, messages, user_id
+        self.system, self.user_id = system, user_id
+        # Claude reads images and PDFs itself.
+        self.messages = with_files(messages, lambda text, files: attachments.anthropic_content(text, files, native_pdf=True))
         self.names = {wire_name(tool.name): tool.name for tool in tools}
         # Streamed requests stream tool inputs as generated; the Hub validates every input before running it.
         self.tools = [{"name": wire_name(tool.name), "description": tool.description or tool.title or tool.name,
@@ -209,8 +221,7 @@ class OpenAICompatibleConversation(Conversation):
                  tools: list[Tool]) -> None:
         self.settings, self.endpoint, self.client = settings, endpoint, None
         self.model, self.max_tokens = config.model, settings.chat_max_tokens
-        self.messages = [{"role": "system", "content": system}] + [
-            {"role": item["role"], "content": item["content"]} for item in messages]
+        self.messages = [{"role": "system", "content": system}] + with_files(messages, attachments.openai_content)
         self.names = {wire_name(tool.name): tool.name for tool in tools}
         shape = basic_schema if endpoint.tool_schema == "basic" else (lambda schema: schema)
         self.tools = [{"type": "function", "function": {"name": wire_name(tool.name),

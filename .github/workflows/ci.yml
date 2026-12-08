@@ -134,6 +134,25 @@ jobs:
         run: |
           curl --fail --silent --insecure https://localhost:8443/ready
           curl --fail --silent --insecure https://localhost:8443/ | grep 'MCP Hub'
+      - name: Verify the code sandbox runs jobs as nobody, without network
+        run: |
+          docker compose -f infra/compose.yml exec -T backend python - <<'EOF'
+          import asyncio
+          from app.sandbox import client
+          script = (
+              "import os, socket\n"
+              "print(os.getuid())\n"
+              "try:\n"
+              "    socket.create_connection(('1.1.1.1', 80), timeout=3)\n"
+              "    print('network')\n"
+              "except OSError:\n"
+              "    print('offline')\n"
+              "print(open('a.txt').read())\n"
+          )
+          result = asyncio.run(client.run("/run/sandbox/sandbox.sock", script, [("a.txt", b"ok")], 20))
+          print(result)
+          assert result["exit_code"] == 0 and result["stdout"].split() == ["65534", "offline", "ok"], result
+          EOF
       - name: Restart backend with its PostgreSQL configuration preserved
         run: |
           docker compose -f infra/compose.yml restart backend

@@ -90,6 +90,15 @@ input:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;b
 .composer button{flex:none;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:var(--accent);color:#fff;transition:filter .15s,opacity .15s}
 .composer button:hover{filter:brightness(1.08)}
 .composer button:disabled{opacity:.45;cursor:default}
+.composer.with-attach{padding-left:5px}
+.composer button.attach{background:transparent;color:var(--muted,#64748b)}
+.composer button.attach:hover{color:var(--accent);filter:none}
+.pending{display:flex;flex-wrap:wrap;gap:6px;margin:6px 12px 0}
+.pending .file{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 6px 4px 10px;border:1px solid var(--line);border-radius:14px;background:#fff;font-size:12.5px}
+.pending .file span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}
+.pending .file button{border:0;background:transparent;color:var(--muted,#64748b);cursor:pointer;font-size:15px;line-height:1;padding:0 2px}
+.pending .file.loading{opacity:.6}
+.msg .files{display:block;margin-top:4px;font-size:12px;opacity:.8}
 .foot{font-size:11px;color:var(--muted);text-align:center;margin:0}
 
 /* A file the assistant made, such as a PDF report */

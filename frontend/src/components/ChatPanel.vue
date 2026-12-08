@@ -20,7 +20,7 @@ const toast = useToast();
 const settings = ref<ChatSettings | null>(null);
 const error = ref("");
 const pending = ref<"" | "toggle" | "save">("");
-const form = ref<Required<Omit<ChatSettingsUpdate, "enabled" | "gateway_models" | "monthly_token_limit">>>({
+const form = ref<Required<Omit<ChatSettingsUpdate, "enabled" | "gateway_models" | "monthly_token_limit" | "code_execution">>>({
   provider: "anthropic", model: "claude-opus-5-5", effort: "medium", instructions: "", welcome_message: "",
   suggestions: [], max_steps: 6, daily_limit: 200,
 });
@@ -298,6 +298,20 @@ Content-Type: application/json
       </section>
 
       <GatewayPanel :app-id="app.id" :app-name="app.name" :settings="settings" :editable="editable && session.isHubAdmin" @saved="gatewaySaved" />
+
+      <section class="card card-pad">
+        <div class="flex items-start justify-between gap-4">
+          <div>
+            <h2 class="card-title">{{ $t("Code sandbox") }}</h2>
+            <p class="card-description mt-1.5 max-w-xl">{{ $t("Lets administrators' chats run short Python scripts on the files they attach, for example to total a spreadsheet or read a long PDF. Scripts run in a separate container without internet and cannot reach this app or change its data: changes still wait for the user to confirm them. Customers and public visitors never get it.") }}</p>
+            <p v-if="!settings.sandbox_available" class="hint mt-2">{{ $t("This Hub does not run the sandbox container yet. Add the sandbox service and set SANDBOX_SOCKET to turn this on.") }}</p>
+            <p v-else-if="!(editable && session.isHubAdmin)" class="hint mt-2">{{ $t("Only a super admin can change these.") }}</p>
+          </div>
+          <ToggleSwitch :model-value="settings.code_execution" :label="$t('Code sandbox')"
+                        :disabled="!editable || !session.isHubAdmin || !settings.sandbox_available || pending !== ''"
+                        @update:model-value="(on: boolean) => save({ code_execution: on }, 'toggle', on ? 'Code sandbox turned on' : 'Code sandbox turned off')" />
+        </div>
+      </section>
 
       <section class="card card-pad space-y-4">
         <div>

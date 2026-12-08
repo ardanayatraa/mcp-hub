@@ -1,5 +1,6 @@
 import pytest
 from app.errors import HubError
+from app.privacy import pii_inspector
 from app.privacy.envelope import safe_meta
 from app.privacy.output_guard import guard_output, guard_receipt
 from app.privacy.pii_inspector import contains_pii
@@ -99,3 +100,17 @@ def test_business_values_are_not_personal_data(value):
 def test_personal_data_is_still_caught(value):
     from app.privacy.pii_inspector import tree_contains_pii
     assert tree_contains_pii(value), value
+
+
+@pytest.mark.parametrize(("text", "masked", "count"), [
+    ("Hubungi Budi 081234567890 atau budi@contoh.co.id", "Hubungi Budi [phone hidden] atau [email hidden]", 2),
+    ("+62 812-3456-7890 / (021) 555-1234-56", "[phone hidden] / [phone hidden]", 2),
+    ("NIK 3201234567890123, password: rahasia", "NIK [ID number hidden], [secret hidden]", 2),
+    # Business values the detector leaves alone stay as they are.
+    ("2026-11-09 10:30:00 INV-2026-11-0001 SKU2026110900123 Rp1.500.000.000",
+     "2026-11-09 10:30:00 INV-2026-11-0001 SKU2026110900123 Rp1.500.000.000", 0),
+])
+def test_redact_masks_what_the_detector_finds(text, masked, count):
+    result, hidden = pii_inspector.redact(text)
+    assert (result, hidden) == (masked, count)
+    assert not pii_inspector.contains_pii(result)

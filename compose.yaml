@@ -106,10 +106,12 @@ services:
       MCP_ISSUER_URL: "https://localhost:${HUB_HTTPS_PORT:-18443}"
       # Only the edge proxy reaches the backend on this private network.
       FORWARDED_ALLOW_IPS: "*"
+      SANDBOX_SOCKET: /run/sandbox/sandbox.sock
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
       - hub-secrets:/secrets:ro
+      - hub-sandbox:/run/sandbox
     depends_on:
       init:
         condition: service_completed_successfully
@@ -121,6 +123,35 @@ services:
       timeout: 5s
       retries: 20
       start_period: 15s
+
+  # The code sandbox: runs Python the chat assistant writes, for apps whose super admin turned it on.
+  # Same image as the backend, but no network at all, a read-only file system, a size-capped /tmp and only
+  # the capabilities it needs to hand each job to user "nobody". The backend reaches it through a Unix
+  # socket on the hub-sandbox volume. See backend/app/sandbox/server.py.
+  sandbox:
+    image: ${HUB_PROJECT:-mcp-hub-local}-backend
+    user: "0:0"
+    command: ["python", "-m", "app.sandbox.server"]
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, KILL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    volumes:
+      - hub-sandbox:/run/sandbox
+    mem_limit: 768m
+    cpus: 1
+    pids_limit: 128
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.socket(socket.AF_UNIX).connect('/run/sandbox/sandbox.sock')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   your-app:
     build:
@@ -184,3 +215,4 @@ services:
 volumes:
   hub-pg:
   hub-secrets:
+  hub-sandbox:

@@ -5,7 +5,7 @@ import json
 import httpx
 from mcp.types import Tool
 
-from app.chat import registry
+from app.chat import attachments, registry
 from app.chat.providers import (
     MAX_STREAM_BYTES,
     Conversation,
@@ -16,6 +16,7 @@ from app.chat.providers import (
     _provider_error,
     basic_schema,
     wire_name,
+    with_files,
 )
 from app.config import Settings
 from app.errors import HubError
@@ -80,7 +81,8 @@ class AnthropicCompatibleConversation(Conversation):
                  messages: list[dict], tools: list[Tool]) -> None:
         self.settings, self.endpoint, self.client = settings, endpoint, None
         self.model, self.max_tokens, self.system = config.model, settings.chat_max_tokens, system
-        self.messages = [{"role": item["role"], "content": item["content"]} for item in messages]
+        # A gateway may not take PDF blocks: documents go as their text, images as images.
+        self.messages = with_files(messages, lambda text, files: attachments.anthropic_content(text, files, native_pdf=False))
         self.names = {wire_name(tool.name): tool.name for tool in tools}
         shape = basic_schema if endpoint.tool_schema == "basic" else (lambda schema: schema)
         self.tools = [{"name": wire_name(tool.name), "description": tool.description or tool.title or tool.name,

@@ -19,9 +19,9 @@ MODEL_RE = registry.MODEL_RE
 MAX_INSTRUCTIONS = 4000
 MAX_SUGGESTIONS = 6
 FIELDS = {"enabled", "provider", "model", "effort", "instructions", "welcome_message", "suggestions", "max_steps",
-          "daily_limit", "gateway_models", "monthly_token_limit"}
-# Allowed gateway models and the token budget: super admins only.
-COST_FIELDS = {"gateway_models", "monthly_token_limit"}
+          "daily_limit", "gateway_models", "monthly_token_limit", "code_execution"}
+# Allowed gateway models, the token budget and the code sandbox: super admins only.
+COST_FIELDS = {"gateway_models", "monthly_token_limit", "code_execution"}
 MAX_GATEWAY_MODELS = 200
 MAX_MONTHLY_TOKENS = 2_000_000_000
 
@@ -31,7 +31,8 @@ def setting(db: Session, app_id: str) -> ChatSetting:
 
     return db.get(ChatSetting, app_id) or ChatSetting(
         app_id=app_id, enabled=False, provider="anthropic", model=DEFAULT_MODEL, effort="medium", instructions="",
-        welcome_message="", suggestions=[], max_steps=6, daily_limit=200, gateway_models=[], monthly_token_limit=0)
+        welcome_message="", suggestions=[], max_steps=6, daily_limit=200, gateway_models=[], monthly_token_limit=0,
+        code_execution=False)
 
 
 def provider_options(db: Session, settings: Settings, current: str) -> list[dict]:
@@ -60,6 +61,8 @@ def admin_view(db: Session, application: Application, settings: Settings) -> dic
             "daily_limit": config.daily_limit,
             "gateway_models": list(config.gateway_models or []),
             "monthly_token_limit": config.monthly_token_limit or 0,
+            "code_execution": bool(config.code_execution),
+            "sandbox_available": bool(settings.sandbox_socket),
             "gateway_usage": usage_view(db, application.id),
             "fallbacks": config.provider == "anthropic" and config.model in FALLBACK_MODELS,
             "updated_at": as_utc(config.updated_at).isoformat() if config.updated_at else None,
@@ -181,6 +184,10 @@ def update_settings(db: Session, application: Application, payload) -> ChatSetti
         if type(limit) is not int or not 0 <= limit <= MAX_MONTHLY_TOKENS:
             raise HubError("VALIDATION_FAILED", "Tokens per month must be 0 (no budget) or a positive number", 422)
         row.monthly_token_limit = limit
+    if "code_execution" in payload:
+        if type(payload["code_execution"]) is not bool:
+            raise HubError("VALIDATION_FAILED", "code_execution must be true or false", 422)
+        row.code_execution = payload["code_execution"]
     row.updated_at = utcnow()
     db.flush()
     return row

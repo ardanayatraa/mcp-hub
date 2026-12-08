@@ -140,8 +140,19 @@ def release_compose(baseline, project, images):
             raise DeploymentError("INVALID_IMAGE_ID")
         document["services"][service]["image"] = image
         document["services"][service].pop("build", None)
+    # The code sandbox, when the server added it, runs the release's backend image with its own command.
+    if "sandbox" in document["services"] and "backend" in images:
+        document["services"]["sandbox"]["image"] = images["backend"]
+        document["services"]["sandbox"].pop("build", None)
     document["services"]["backend"]["command"] = start_command(document["services"]["backend"]["command"])
     return document
+
+
+def has_sandbox(file):
+    try:
+        return "sandbox" in json.loads(Path(file).read_text()).get("services", {})
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def runtime_boundary(container):
@@ -395,6 +406,11 @@ class DockerRuntime:
         # Do not let Compose's dependency health wait strand the edge in Created.
         # Create only these two services, then start both explicitly. The manager
         # restores manual networks and checks health/public readiness itself.
+        if has_sandbox(file):
+            # The sandbox has no network and nothing depends on it at start: recreate and start it first, so
+            # the backend finds its socket. Its volume and settings come from the server's frozen compose.
+            self.run(["docker", "compose", "--project-name", self.config["project"], "--file", str(file),
+                      "up", "--detach", "--no-deps", "--no-build", "sandbox"], timeout=180)
         self.run(["docker", "compose", "--project-name", self.config["project"], "--file", str(file),
                   "up", "--no-start", "--no-deps", "--no-build", "backend", "edge"], timeout=180)
         self.run(["docker", "start", self.config["backend"], self.config["edge"]], timeout=60)

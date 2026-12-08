@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse, Response
 
 from app.api.chat import read_body, stream_turn
 from app.api.v1.common import client_host, ok
-from app.chat import engine
+from app.chat import attachments, engine
 from app.chat import settings as chat_settings
 from app.config import get_settings
 from app.errors import HubError
@@ -93,6 +93,10 @@ def config(public_id: str, request: Request):
                     else {"name": signed.name, "preview": signed.admin_id is not None} if signed else None,
             # Signed-in users (not an admin preview) get their conversations saved to continue later.
             "history": bool(signed and signed.admin_id is None),
+            # Signed-in users may attach photos and documents to a message.
+            "attachments": {"max_files": attachments.MAX_FILES, "max_bytes": attachments.MAX_FILE_BYTES,
+                            "types": sorted(attachments.IMAGES | attachments.TEXTS | {attachments.PDF, attachments.SHEET})}
+            if signed else None,
         }
         allowed = list(widget.allowed_origins or [])
         db.commit()
@@ -196,8 +200,12 @@ async def turn(public_id: str, request: Request):
             profile = await embed.profile_for(db, widget, application, connector, signed, settings)
             caller = embed.caller_for(application, connector, signed, profile)
             subject = f"embed:{signed.link.id}"
-        request_body = {key: body.get(key) for key in ("message", "history", "locale", "skill", "skill_arguments") if key in body} \
+        request_body = {key: body.get(key) for key in ("message", "history", "locale", "skill", "skill_arguments",
+                                                       "attachments") if key in body} \
             if isinstance(body, dict) else body
+        # Only signed-in users may attach files: a public visitor could upload anything at the app's cost.
+        if isinstance(request_body, dict) and request_body.get("attachments") and signed is None:
+            raise HubError("PERMISSION_DENIED", "Sign in to attach files", 403)
         # Once the user has decided every change card of an answer, the widget lets the assistant check them and
         # carry on with its plan. The note comes from the stored actions; the page only names which ones.
         after_action = body.get("after_action") if isinstance(body, dict) else None
@@ -224,7 +232,9 @@ async def turn(public_id: str, request: Request):
             link_id = signed.link.id
             prepared.on_unauthorized = lambda session: embed.end_link(session, link_id)
         if owner:
-            said = "" if after_action is not None else prepared.request.message or f"/{prepared.request.skill}"
+            said = "" if after_action is not None else " ".join(filter(None, [
+                prepared.request.message or (f"/{prepared.request.skill}" if prepared.request.skill else ""),
+                attachments.marker(prepared.attachments)]))
 
             def save(session, result: dict) -> dict:
                 saved_id = embed_history.remember(session, settings, widget, owner, conversation_id, said,

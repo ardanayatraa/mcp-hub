@@ -81,3 +81,66 @@ def tree_contains_pii(value) -> bool:
         elif isinstance(item, (int, float)) and not isinstance(item, bool) and number_contains_pii(item):
             return True
     return False
+
+
+def _placeholder(label: str, counter: list[int]):
+    def replace(match: re.Match) -> str:
+        counter[0] += 1
+        return f"[{label} hidden]"
+
+    return replace
+
+
+def _redact_phones(text: str, counter: list[int]) -> str:
+    # Dates and times are set aside first, as in _phone, so they are never taken for phone numbers.
+    kept: list[str] = []
+
+    def keep(match: re.Match) -> str:
+        kept.append(match.group())
+        return chr(0xF0000 + len(kept) - 1)
+
+    # One private-use character per date; a text with more dates than there are such characters keeps them in
+    # place, and the phone checks may then hide some of them: hiding too much is the safe way to fail.
+    if len(DATE_TIME_RE.findall(text)) < 0xFFFE:
+        text = DATE_TIME_RE.sub(keep, text)
+
+    def run(match: re.Match) -> str:
+        if not _phone_run(match.group(1), match.group(2)):
+            return match.group()
+        counter[0] += 1
+        return "[phone hidden]"
+
+    text = PHONE_RE.sub(run, text)
+    parts, last = [], 0
+    for match in FORMATTED_PHONE_RE.finditer(text):
+        if CODE_PREFIX_RE.search(text[max(0, match.start() - 2):match.start()]) or len(re.sub(r"\D", "", match.group())) < 10:
+            continue
+        parts += [text[last:match.start()], "[phone hidden]"]
+        counter[0] += 1
+        last = match.end()
+    text = "".join([*parts, text[last:]])
+    return re.sub("[\U000F0000-\U000FFFFD]", lambda match: kept[ord(match.group()) - 0xF0000], text) if kept else text
+
+
+def redact(value: str) -> tuple[str, int]:
+    """Replace what contains_pii finds with placeholders such as [phone hidden], for files a user attaches.
+
+    Returns the text and how many values were hidden. A line the placeholders do not clear is hidden whole;
+    the caller still checks the result with contains_pii and fails closed.
+    """
+
+    counter = [0]
+    text = CREDENTIAL_RE.sub(_placeholder("secret", counter), value)
+    text = EMAIL_RE.sub(_placeholder("email", counter), text)
+    text = LOCAL_EMAIL_RE.sub(_placeholder("email", counter), text)
+    text = SSN_RE.sub(_placeholder("ID number", counter), text)
+    text = NID_RE.sub(_placeholder("ID number", counter), text)
+    text = _redact_phones(text, counter)
+    if contains_pii(text):
+        lines = text.split("\n")
+        for index, line in enumerate(lines):
+            if contains_pii(line):
+                lines[index] = "[line hidden: personal data]"
+                counter[0] += 1
+        text = "\n".join(lines)
+    return text, counter[0]

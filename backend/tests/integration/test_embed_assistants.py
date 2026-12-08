@@ -466,3 +466,80 @@ def test_follow_up_offers_no_writes_without_the_users_own_request(admin, upstrea
     events(check_turn(client, owner, session, action["id"],
                       history=[{"role": "user", "text": "Berapa total penjualan?"}]))
     assert "shop__management__list" in record["tools"] and "shop__management__update" not in record["tools"]
+
+
+def test_signed_in_users_attach_files_and_visitors_cannot(admin, upstream, model):  # noqa: F811
+    import base64
+
+    script, record = model
+    _cid, customer, owner = setup(admin)
+    client = admin["client"]
+    session = sign_in(client, owner).json()["data"]["session"]
+    config = client.get(endpoint(owner) + "/config", headers={"Authorization": f"Bearer {session}"}).json()["data"]
+    assert config["attachments"]["max_files"] == 3 and "application/pdf" in config["attachments"]["types"]
+    photo = {"name": "nota.png", "media_type": "image/png",
+             "data": base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\x00" * 32).decode()}
+    script[:] = [providers.Step(text="Notanya berisi 2 barang.")]
+    parsed = events(request_turn(client, owner, session, message="Ini nota apa?", attachments=[photo]))
+    last = record["messages"][-1]
+    assert [item.name for item in last["attachments"]] == ["nota.png"]
+    assert last["content"].endswith("[Attached: nota.png]")
+    conversation_id = next(data["conversation_id"] for event, data in parsed if event == "done")
+    saved = client.get(endpoint(owner) + f"/conversations/{conversation_id}",
+                       headers={"Authorization": f"Bearer {session}"}).json()["data"]["messages"]
+    assert saved[0] == {"role": "user", "text": "Ini nota apa? [Attached: nota.png]"}
+    # A photo alone is a message too.
+    script[:] = [providers.Step(text="Ok.")]
+    events(request_turn(client, owner, session, message="", attachments=[photo]))
+    # Public visitors cannot attach files.
+    guest = client.post(endpoint(customer) + "/guest-session").json()["data"]["session"]
+    assert client.get(endpoint(customer) + "/config", headers={"Authorization": f"Bearer {guest}"}).json()["data"]["attachments"] is None
+    assert request_turn(client, customer, guest, attachments=[photo]).status_code == 403
+
+
+def test_admins_chat_runs_python_on_attached_files_only_when_allowed(admin, upstream, model, monkeypatch):  # noqa: F811
+    import base64
+
+    from app.config import get_settings
+    from app.sandbox import client as sandbox_client
+
+    script, record = model
+    cid, customer, owner = setup(admin)
+    client = admin["client"]
+    session = sign_in(client, owner).json()["data"]["session"]
+    sheet = {"name": "harga.csv", "media_type": "text/csv", "data": base64.b64encode(b"sku,harga\nA,1000\n").decode()}
+    runs = []
+
+    async def fake_run(socket_path, code, files, timeout):
+        runs.append({"code": code, "files": files, "timeout": timeout})
+        return {"exit_code": 0, "stdout": "total 1000\nkontak: budi@contoh.co.id" if "kontak" in code else "total 1000",
+                "stderr": "", "timed_out": False}
+
+    monkeypatch.setattr(sandbox_client, "run", fake_run)
+    script[:] = [providers.Step(text="Ok.")]
+    events(request_turn(client, owner, session, message="Totalkan", attachments=[sheet]))
+    # Off by default, and nothing without a sandbox.
+    assert "run_python" not in record["tools"]
+    view = api(admin, "PATCH", f"/connectors/{cid}/chat", {"code_execution": True}, expect=200).json()["data"]
+    assert view["code_execution"] is True and view["sandbox_available"] is False
+    events(request_turn(client, owner, session, message="Totalkan", attachments=[sheet]))
+    assert "run_python" not in record["tools"]
+    monkeypatch.setattr(get_settings(), "sandbox_socket", "/run/sandbox/sandbox.sock")
+    call = providers.ToolCall("p1", "run_python", {"code": "print('total', 1000)"})
+    script[:] = [providers.Step(calls=[call]), providers.Step(text="Totalnya Rp1.000.")]
+    parsed = events(request_turn(client, owner, session, message="Totalkan", attachments=[sheet]))
+    assert "run_python" in record["tools"] and "run_python" in record["system"]
+    assert runs[-1] == {"code": "print('total', 1000)", "files": [("harga.csv", b"sku,harga\nA,1000\n")], "timeout": 30}
+    assert json.loads(record["results"][-1][0].content)["data"]["stdout"] == "total 1000"
+    assert any(event == "tool" and data["name"] == "run_python" and data["status"] == "done" for event, data in parsed)
+    # Personal data printed by a script is masked; the rest of the output stays.
+    script[:] = [providers.Step(calls=[providers.ToolCall("p2", "run_python", {"code": "print('kontak')"})]),
+                 providers.Step(text="Ok.")]
+    events(request_turn(client, owner, session, message="Totalkan"))
+    output = json.loads(record["results"][-1][0].content)["data"]
+    assert output["stdout"] == "total 1000\nkontak: [email hidden]" and output["masked"] == 1
+    # Customers and public visitors never get it.
+    guest = client.post(endpoint(customer) + "/guest-session").json()["data"]["session"]
+    script[:] = [providers.Step(text="Ok.")]
+    events(request_turn(client, customer, guest, message="Halo"))
+    assert "run_python" not in record["tools"]

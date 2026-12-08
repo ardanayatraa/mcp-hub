@@ -459,6 +459,25 @@ class ActivationTest(unittest.TestCase):
         self.assertNotIn("down", command)
         self.assertEqual(["docker", "start", "backend-live", "edge-live"], run.call_args_list[1].args[0])
 
+    def test_the_code_sandbox_follows_the_backend_image_and_starts_first(self):
+        base = copy.deepcopy(BASE)
+        base["services"]["sandbox"] = {"image": "old-backend", "command": ["python", "-m", "app.sandbox.server"],
+                                       "network_mode": "none", "volumes": [{"source": "hub-sandbox", "target": "/run/sandbox"}]}
+        candidate = docker.release_compose(base, "mcp-hub-local", IMAGES)
+        self.assertEqual(IMAGES["backend"], candidate["services"]["sandbox"]["image"])
+        self.assertEqual(["python", "-m", "app.sandbox.server"], candidate["services"]["sandbox"]["command"])
+        self.assertEqual("none", candidate["services"]["sandbox"]["network_mode"])
+        file = self.root/"with-sandbox.json"
+        file.write_text(json.dumps(candidate))
+        runtime = docker.DockerRuntime({"base": str(self.root), "project": "mcp-hub-local", "backend": "backend-live", "edge": "edge-live"})
+        with patch.object(runtime, "run") as run:
+            runtime.activate(file)
+        first = run.call_args_list[0].args[0]
+        self.assertEqual("sandbox", first[-1])
+        self.assertIn("--no-deps", first)
+        self.assertEqual(["backend", "edge"], run.call_args_list[1].args[0][-2:])
+        self.assertNotIn("sandbox", docker.release_compose(BASE, "mcp-hub-local", IMAGES)["services"])
+
     def test_failed_recreation_does_not_start_partially_recreated_containers(self):
         runtime = docker.DockerRuntime({"base": str(self.root), "project": "mcp-hub-local", "backend": "backend-live", "edge": "edge-live"})
         with patch.object(runtime, "run", side_effect=docker.DeploymentError("DOCKER_OPERATION_TIMED_OUT_CHECK_SERVER")) as run:
