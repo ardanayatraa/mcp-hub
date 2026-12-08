@@ -31,7 +31,7 @@ dependencies = [
 sandbox = [
     "pandas>=2.2,<3",
     "pdfplumber>=0.11,<1",
-    "pillow>=11,<13",
+    "pillow>=13,<14",
 ]
 
 [dependency-groups]
