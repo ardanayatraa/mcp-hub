@@ -19,6 +19,7 @@ from app.api.v1.common import ok
 from app.chat import engine
 from app.errors import HubError
 from app.persistence.session import get_db, open_session
+from app.privacy.pii_inspector import redact
 from app.security.clients import Caller, require_caller
 
 logger = logging.getLogger("hub.chat")
@@ -67,6 +68,10 @@ def stream_turn(db: Session, turn: engine.Turn, *, public: bool = False) -> Stre
                                           if key in result}))
             except HubError as exc:
                 message = PUBLIC_MODEL_FAILURE if public and exc.code in MODEL_FAILURES else exc.message
+                if exc.code in MODEL_FAILURES or exc.code == "MODEL_UNREACHABLE":
+                    # Visitors see a plain message; the provider's own words go to the log for whoever debugs it.
+                    logger.warning("chat_model_error", extra={"trace_id": turn.trace, "error_code": exc.code,
+                                                              "detail": redact(exc.message[:300])[0]})
                 await queue.put(("error", {"code": exc.code, "message": message, "trace_id": turn.trace}))
             except Exception as exc:
                 logger.error("chat_failure", extra={"error_type": type(exc).__name__, "trace_id": turn.trace})

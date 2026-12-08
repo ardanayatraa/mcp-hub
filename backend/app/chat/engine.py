@@ -10,6 +10,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
@@ -28,7 +29,7 @@ from app.connectors.discovery import connector_secret, sync_source_permissions
 from app.errors import HubError
 from app.ids import new_trace_id, utcnow
 from app.persistence.models import ChatSetting
-from app.privacy.pii_inspector import tree_contains_pii
+from app.privacy.pii_inspector import redact, tree_contains_pii
 from app.sandbox import client as sandbox_client
 from app.security.audit import record_audit
 from app.security.clients import Caller
@@ -48,6 +49,7 @@ SHOWN_ROWS = 50
 MAX_TOOLS = 64
 LOCALE_RE = re.compile(r"^[a-z]{2}(-[A-Z]{2})?$")
 LANGUAGES = {"id": "Indonesian", "en": "English"}
+logger = logging.getLogger("hub.chat")
 PII_MESSAGE = ("Personal data such as emails, phone numbers, ID numbers or passwords can't be sent to the assistant. "
                "Enter it in the app's own forms instead.")
 
@@ -579,6 +581,9 @@ class Turn:
                              "write": name in writes}
                     if failure:
                         event["error"] = {"code": failure.code, "message": failure.message}
+                        logger.info("chat_tool_error", extra={"trace_id": self.trace, "tool_key": name[:120],
+                                                              "error_code": failure.code,
+                                                              "detail": redact(str(failure.message)[:300])[0]})
                     elif self.show_results:
                         event["result"] = _shown(payload)
                     used.append(event)
