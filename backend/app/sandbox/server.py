@@ -7,7 +7,8 @@ up after it. The Hub reaches it through a Unix socket on a volume the two contai
 from the job user itself are refused.
 
 Every job gets a fresh folder with the user's attached files, CPU, memory, file-size and process limits and
-a wall-clock timeout. Only the first part of stdout and stderr comes back. Uses the standard library only.
+a wall-clock timeout. Only the first part of stdout and stderr comes back, with the files the script saved in
+its out/ folder (documents, sheets, images; a few, size-capped). Uses the standard library only.
 """
 
 import base64
@@ -20,6 +21,7 @@ import shutil
 import signal
 import socket
 import socketserver
+import stat
 import struct
 import subprocess
 import sys
@@ -38,6 +40,12 @@ MAX_TIMEOUT = 60
 MEMORY = 1024 * 1024 * 1024
 FILE_SIZE = 32 * 1024 * 1024
 SCRIPT = ".job.py"
+# Files the script leaves in out/ go back to the user.
+OUT = "out"
+OUT_TYPES = (".docx", ".xlsx", ".pptx", ".pdf", ".csv", ".txt", ".json", ".md", ".png", ".jpg", ".jpeg")
+MAX_OUT_FILES = 5
+MAX_OUT_BYTES = 5 * 1024 * 1024
+MAX_OUT_TOTAL = 12 * 1024 * 1024
 NAME_RE = re.compile(r"[^\w.\- ()]+", re.UNICODE)
 ENV = {"PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONIOENCODING": "utf-8",
        "MPLBACKEND": "Agg", "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
@@ -140,6 +148,56 @@ def _read(path: str) -> tuple[str, bool]:
     return text[:MAX_OUTPUT], cut
 
 
+def _outputs(work: str) -> tuple[list[dict], list[str]]:
+    """The files the job saved in out/. The job owns that folder, so nothing in it is trusted: the folder and
+    each file are opened without following links, and only plain files of the job user with a single link are
+    read (no device, pipe, symlink or hard link to someone else's file)."""
+
+    files, skipped, total = [], [], 0
+    try:
+        folder = os.open(os.path.join(work, OUT), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return files, skipped
+    try:
+        for name in sorted(os.listdir(folder))[:50]:
+            if name.startswith(".") or not name.lower().endswith(OUT_TYPES) or len(name) > 100:
+                skipped.append(f"{name[:100]}: not a document, sheet or image type that can be sent")
+                continue
+            if len(files) >= MAX_OUT_FILES:
+                skipped.append(f"{name}: at most {MAX_OUT_FILES} files")
+                continue
+            try:
+                handle = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=folder)
+            except OSError:
+                skipped.append(f"{name}: could not be read")
+                continue
+            try:
+                info = os.fstat(handle)
+                if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                        or (_privileged() and info.st_uid != NOBODY)):
+                    skipped.append(f"{name}: not a plain file")
+                    continue
+                if info.st_size > MAX_OUT_BYTES or total + info.st_size > MAX_OUT_TOTAL:
+                    skipped.append(f"{name}: larger than {MAX_OUT_BYTES // (1024 * 1024)} MB")
+                    continue
+                data = b""
+                while len(data) <= info.st_size:
+                    chunk = os.read(handle, 1024 * 1024)
+                    if not chunk:
+                        break
+                    data += chunk
+                if not data or len(data) > MAX_OUT_BYTES:
+                    skipped.append(f"{name}: empty or too large")
+                    continue
+                total += len(data)
+                files.append({"name": _name(name), "data": base64.b64encode(data).decode("ascii")})
+            finally:
+                os.close(handle)
+    finally:
+        os.close(folder)
+    return files, skipped
+
+
 def _name(value) -> str:
     name = NAME_RE.sub("_", str(value or "").replace("\\", "/").rsplit("/", 1)[-1]).strip(" .")[:100]
     # Leading dots go, so no file can be the script (.job.py) or hidden.
@@ -158,6 +216,8 @@ def run_job(code: str, files: list[tuple[str, bytes]], timeout: int) -> dict:
     try:
         # The job user writes here; the logs folder stays the server's own.
         os.chmod(work, 0o777)
+        os.mkdir(os.path.join(work, OUT))
+        os.chmod(os.path.join(work, OUT), 0o777)
         for name, data in files:
             path = os.path.join(work, name)
             with open(path, "wb") as handle:
@@ -188,8 +248,10 @@ def run_job(code: str, files: list[tuple[str, bytes]], timeout: int) -> dict:
         _kill_strays()
         stdout, stdout_cut = _read(os.path.join(logs, "stdout"))
         stderr, stderr_cut = _read(os.path.join(logs, "stderr"))
+        files, skipped = _outputs(work)
         return {"exit_code": exit_code, "stdout": stdout, "stderr": stderr, "timed_out": timed_out,
-                "truncated": stdout_cut or stderr_cut, "duration_ms": int((time.monotonic() - started) * 1000)}
+                "truncated": stdout_cut or stderr_cut, "duration_ms": int((time.monotonic() - started) * 1000),
+                "files": files, "files_skipped": skipped}
     finally:
         _kill_strays()
         shutil.rmtree(logs, ignore_errors=True)

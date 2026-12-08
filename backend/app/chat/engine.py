@@ -312,6 +312,11 @@ def system_prompt(caller: Caller, config, tools: list[Tool], locale: str | None,
     if sandbox_tool.NAME in names:
         lines.append("- For attached spreadsheets, CSV files or long documents, use run_python to read and total them "
                      "exactly instead of estimating. Then prepare any changes with the app's own tools.")
+        lines.append("- When the user wants a Word, Excel, PowerPoint or CSV file, a chart, or a document "
+                     "create_pdf_report can't make (or it fails), first read the data with the app's tools, then write "
+                     "the file with run_python into the out/ folder. Afterwards tell the user it is ready to download "
+                     "with the button below your answer and that the link works for 24 hours. Never write a link or URL "
+                     "yourself and never say you can't make files.")
     if memory.RECALL in names:
         lines.append("- At the start of a conversation, call recall_memory and follow the saved preferences. Use "
                      "save_memory only for lasting preferences the user states.")
@@ -554,7 +559,10 @@ class Turn:
                             failure = exc
                     elif name == sandbox_tool.NAME:
                         try:
-                            payload = await self._run_python(call.arguments)
+                            payload, made_files = await self._run_python(call.arguments)
+                            for made in made_files:
+                                files.append(made)
+                                await emit("file", made)
                         except HubError as exc:
                             failure = exc
                     elif name in writes and self.pending_action is not None:
@@ -619,7 +627,7 @@ class Turn:
         return bool(getattr(self.config, "code_execution", False) and self.settings.sandbox_socket
                     and self.caller.audience not in ("public", "customer"))
 
-    async def _run_python(self, arguments) -> dict:
+    async def _run_python(self, arguments) -> tuple[dict, list[dict]]:
         code, timeout = sandbox_tool.arguments(arguments)
         try:
             hit(f"chat-sandbox:{self.caller.application.id}:{self.user_id}", sandbox_tool.HOURLY_RUNS, 3600)
@@ -639,7 +647,34 @@ class Turn:
                          error_code=error.code if error else None,
                          duration_ms=max(1, int((time.perf_counter() - started) * 1000)))
             self.db.commit()
-        return sandbox_tool.payload(result)
+        payload = sandbox_tool.payload(result)
+        made = self._keep_outputs(sandbox_tool.outputs(result))
+        if made:
+            payload["data"]["files"] = [{"name": item["name"], "size": item["size"]} for item in made]
+            payload["data"]["download"] = "each file is shown to the user as a download button below your answer"
+        return payload, made
+
+    def _keep_outputs(self, outputs: list[tuple[str, str, bytes]]) -> list[dict]:
+        """Store the files a sandbox script saved, like PDF reports: a secret link that works for 24 hours."""
+
+        if not outputs:
+            return []
+        try:
+            hit(f"chat-file:{self.caller.application.id}:{self.user_id}", 10, 3600)
+        except HubError as exc:
+            raise HubError("RATE_LIMITED", "Several files were made in the last hour. Try again a little later.",
+                           429) from exc
+        made = []
+        for name, media_type, content in outputs:
+            token, row = documents.store(self.db, self.caller.application.id, name, content, self.trace, media_type)
+            made.append({"name": name, "url": documents.download_url(self.settings, token), "size": row.size,
+                         "media_type": media_type, "expires_at": row.expires_at.isoformat()})
+        record_audit(self.db, action="chat.file_create", actor_ref=self.caller.actor_ref,
+                     app_key=self.caller.application.key, environment=self.caller.application.environment,
+                     tool_key=sandbox_tool.NAME, trace_id=self.trace, result="success",
+                     duration_ms=max(1, int((time.perf_counter() - self.started) * 1000)))
+        self.db.commit()
+        return made
 
     async def _report(self, arguments: dict, readable: set[str]) -> tuple[dict, dict]:
         """Make a PDF report: run each table's read tool under this turn's caller, draw it, store it."""

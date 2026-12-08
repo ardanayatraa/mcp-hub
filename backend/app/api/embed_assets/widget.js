@@ -679,7 +679,8 @@
     main.appendChild(card); scroll();
   }
 
-  // A file the assistant made (a PDF report). Only the Hub's own download path is linked, on this page's origin.
+  // A file the assistant made (a PDF report or a file from the code sandbox). Only the Hub's own download path is
+  // linked, on this page's origin.
   var FILE_PATH = /^\/api\/files\/v1\/[A-Za-z0-9_-]{40,64}$/;
   function fileCard(file) {
     var path;
@@ -695,7 +696,9 @@
     var gone = !isNaN(ends) && ends <= Date.now();
     info.appendChild(el("span", "muted", size + (gone ? T.fileGone : T.fileExpires)));
     var head = el("div", "file-head");
-    head.appendChild(el("span", "icon", "PDF")); head.appendChild(info);
+    // The label follows the file's extension: a sandbox script may make Word, Excel or images too.
+    var kind = (/\.([a-z0-9]{2,5})$/i.exec(name) || [null, "file"])[1].toUpperCase();
+    head.appendChild(el("span", "icon", kind.slice(0, 4))); head.appendChild(info);
     card.appendChild(head);
     if (gone) {
       card.classList.add("gone");
@@ -703,10 +706,14 @@
       return true;
     }
     var buttons = el("div", "file-actions");
-    var view = el("button", "secondary", T.view);
-    view.type = "button";
-    view.addEventListener("click", function () { openPreview(location.origin + path, name, view); });
-    buttons.appendChild(view); buttons.appendChild(downloadLink(path, name));
+    // Only a PDF can be previewed here; other files are downloaded.
+    if (kind === "PDF") {
+      var view = el("button", "secondary", T.view);
+      view.type = "button";
+      view.addEventListener("click", function () { openPreview(location.origin + path, name, view); });
+      buttons.appendChild(view);
+    }
+    buttons.appendChild(downloadLink(path, name));
     card.appendChild(buttons);
     main.appendChild(card); scroll();
     return true;

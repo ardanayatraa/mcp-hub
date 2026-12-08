@@ -997,11 +997,12 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def store(db: Session, app_id: str, filename: str, content: bytes, trace: str) -> tuple[str, ChatFile]:
+def store(db: Session, app_id: str, filename: str, content: bytes, trace: str,
+          media_type: str = MEDIA_TYPE) -> tuple[str, ChatFile]:
     if len(content) > MAX_BYTES:
         raise HubError("FILE_TOO_LARGE", "The report is too large. Ask for fewer rows or sections.", 422)
     token = secrets.token_urlsafe(32)
-    row = ChatFile(token_hash=_hash(token), app_id=app_id, filename=filename, media_type=MEDIA_TYPE, content=content,
+    row = ChatFile(token_hash=_hash(token), app_id=app_id, filename=filename, media_type=media_type, content=content,
                    size=len(content), trace_id=trace, expires_at=utcnow() + LIFETIME)
     db.add(row)
     db.flush()

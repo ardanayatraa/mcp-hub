@@ -541,6 +541,25 @@ def test_admins_chat_runs_python_on_attached_files_only_when_allowed(admin, upst
     events(request_turn(client, owner, session, message="Totalkan"))
     output = json.loads(record["results"][-1][0].content)["data"]
     assert output["stdout"] == "total 1000\nkontak: [email hidden]" and output["masked"] == 1
+    # A file the script saved in out/ becomes a download card, like a PDF report.
+    docx = base64.b64encode(b"PK word document").decode()
+
+    async def fake_files(socket_path, code, files, timeout):
+        return {"exit_code": 0, "stdout": "saved", "stderr": "", "timed_out": False,
+                "files": [{"name": "laporan-stok.docx", "data": docx}], "files_skipped": ["virus.exe: not allowed"]}
+
+    monkeypatch.setattr(sandbox_client, "run", fake_files)
+    script[:] = [providers.Step(calls=[providers.ToolCall("p3", "run_python", {"code": "save()"})]),
+                 providers.Step(text="Siap diunduh.")]
+    parsed = events(request_turn(client, owner, session, message="Buatkan laporan Word"))
+    (card,) = [data for event, data in parsed if event == "file"]
+    assert card["name"] == "laporan-stok.docx" and card["media_type"].endswith("wordprocessingml.document")
+    told = json.loads(record["results"][-1][0].content)["data"]
+    assert told["files"] == [{"name": "laporan-stok.docx", "size": 16}] and told["files_skipped"] == ["virus.exe: not allowed"]
+    downloaded = client.get("/" + card["url"].split("/", 3)[-1])
+    assert downloaded.status_code == 200 and downloaded.content == b"PK word document"
+    assert downloaded.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.wordprocessingml")
+    assert "When the user wants a Word" in record["system"]
     # Customers and public visitors never get it.
     guest = client.post(endpoint(customer) + "/guest-session").json()["data"]["session"]
     script[:] = [providers.Step(text="Ok.")]

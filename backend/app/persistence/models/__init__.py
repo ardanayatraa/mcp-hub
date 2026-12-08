@@ -602,14 +602,15 @@ class EmbedAction(Base):
 
 
 class ChatFile(Base):
-    """A file the assistant made in a chat (a PDF report), downloadable by its secret link until it expires."""
+    """A file the assistant made in a chat (a PDF report, or a file its code sandbox script saved), downloadable by
+    its secret link until it expires."""
 
     __tablename__ = "chat_files"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     app_id: Mapped[str] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), nullable=False, index=True)
     filename: Mapped[str] = mapped_column(String(120), nullable=False)
-    media_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(128), nullable=False)
     content: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     size: Mapped[int] = mapped_column(Integer, nullable=False)
     trace_id: Mapped[str] = mapped_column(String(64), nullable=False)

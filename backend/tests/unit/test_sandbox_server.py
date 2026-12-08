@@ -82,3 +82,29 @@ def test_the_hub_client_talks_to_the_server_over_its_socket(jobs, monkeypatch):
     with pytest.raises(HubError) as caught:
         asyncio.run(client.run(socket_path, "print(1)", [], 10))
     assert caught.value.code == "SANDBOX_UNAVAILABLE"
+
+
+def test_files_saved_in_out_come_back_but_links_pipes_and_other_types_do_not(jobs):
+    code = (
+        "import os\n"
+        "open('out/laporan.docx', 'wb').write(b'PK docx')\n"
+        "open('out/grafik.png', 'wb').write(bytes([137]) + b'PNG')\n"
+        "open('out/virus.exe', 'wb').write(b'MZ')\n"
+        "open('out/.hidden.csv', 'w').write('a')\n"
+        "os.symlink('/etc/passwd', 'out/passwd.txt')\n"
+        "os.mkfifo('out/pipe.csv')\n"
+        "open('secret.txt', 'w').write('x')\n"
+        "os.link('secret.txt', 'out/linked.txt')\n"
+    )
+    result = server.run_job(code, [], 10)
+    assert result["exit_code"] == 0, result["stderr"]
+    returned = {item["name"]: base64.b64decode(item["data"]) for item in result["files"]}
+    assert returned == {"grafik.png": b"\x89PNG", "laporan.docx": b"PK docx"}
+    skipped = " ".join(result["files_skipped"])
+    for name in ("virus.exe", ".hidden.csv", "passwd.txt", "pipe.csv", "linked.txt"):
+        assert name in skipped
+
+
+def test_a_job_that_swaps_out_for_a_link_returns_nothing(jobs):
+    result = server.run_job("import os, shutil\nshutil.rmtree('out')\nos.symlink('/etc', 'out')", [], 10)
+    assert result["files"] == [] and result["exit_code"] == 0

@@ -108,3 +108,14 @@ def test_each_provider_gets_files_in_its_own_format():
     openai = with_files(messages, attachments.openai_content)[-1]["content"]
     assert openai[0]["type"] == "text" and "Omzet Rp9.000.000" in openai[0]["text"]
     assert openai[1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+def test_sandbox_files_are_checked_again_on_the_hubs_side():
+    from app.chat import sandbox_tool
+
+    good = base64.b64encode(b"PK docx").decode()
+    kept = sandbox_tool.outputs({"files": [
+        {"name": "../laporan stok.docx", "data": good}, {"name": "run.exe", "data": good},
+        {"name": "bad.csv", "data": "%%%"}, {"name": "empty.txt", "data": ""}, "nonsense"]})
+    assert kept == [("laporan stok.docx", sandbox_tool.OUTPUT_TYPES["docx"], b"PK docx")]
+    assert sandbox_tool.outputs({}) == [] and sandbox_tool.outputs({"files": "x"}) == []
