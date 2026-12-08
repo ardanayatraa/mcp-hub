@@ -370,6 +370,17 @@ class ActivationTest(unittest.TestCase):
         self.assertEqual("same-other", self.runtime.containers["unrelated"])
         self.assertEqual("PRIVATE_CANARY=keep-existing-value", self.protected.read_text())
 
+    def test_the_code_sandbox_may_be_recreated_with_the_backend_but_nothing_else(self):
+        self.runtime.containers["mcp-hub-local-sandbox-1"] = "old-sandbox"
+        activate = self.runtime.activate
+
+        def with_sandbox(file):
+            activate(file)
+            self.runtime.containers["mcp-hub-local-sandbox-1"] = "new-sandbox"
+        self.runtime.activate = with_sandbox
+        self.assertEqual("deployed", self.deploy()["status"])
+        self.assertEqual("same-other", self.runtime.containers["unrelated"])
+
     def test_success_removes_uploaded_archives_and_keeps_current_and_replaced_images(self):
         incoming = self.root/"incoming"
         for name in ("a"*40+".tar.gz", "a"*40+".images.tar.gz", "e"*40+".tar.gz", "f"*40+".images.tar.gz"):

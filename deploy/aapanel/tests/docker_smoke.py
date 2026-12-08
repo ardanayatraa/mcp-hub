@@ -100,7 +100,8 @@ def main():
             runtime.run(['docker', 'exec', containers['backend'], 'sh', '-c',
                          '. /secrets/env && export DATABASE_URL="postgresql+psycopg://hub:$POSTGRES_PASSWORD@postgres:5432/hub" && alembic current'])
             after = runtime.inventory()
-            allowed = {containers["backend"], containers["edge"]}
+            # The code sandbox is created and recreated with the backend.
+            allowed = {containers["backend"], containers["edge"], project+"-sandbox-1"}
             assert {k: v for k, v in before.items() if k not in allowed} == {k: v for k, v in after.items() if k not in allowed}
             assert volume_ids == run(["docker", "volume", "inspect", project+"_hub-pg", project+"_hub-secrets"])
             assert admins == runtime.run(["docker", "exec", containers["postgres"], "psql", "-U", "hub", "-d", "hub", "-Atc",
@@ -108,6 +109,11 @@ def main():
             assert all(runtime.inspect(name)['HostConfig']['RestartPolicy']['Name']=='unless-stopped' for name in containers.values())
             run(['docker','restart',containers['backend']])
             assert runtime.ready(commit)
+            # The deployed backend reaches the sandbox, which runs jobs offline as nobody.
+            probe = runtime.run(['docker', 'exec', containers['backend'], 'python', '-c',
+                                 "import asyncio; from app.sandbox import client; "
+                                 "print(asyncio.run(client.run('/run/sandbox/sandbox.sock', 'import os; print(os.getuid())', [], 10))['stdout'].strip())"])
+            assert probe.decode().strip() == '65534', probe
             # A startup failure must restore the images just verified above.
             good_images = {key: runtime.inspect(containers[key])["Image"] for key in ("backend", "edge")}
             good_commit=commit

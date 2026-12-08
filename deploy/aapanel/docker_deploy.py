@@ -635,7 +635,9 @@ class DockerManager(Manager):
         if any(fingerprint(path) != expected for path, expected in protected.items()):
             raise DeploymentError("PROTECTED_SERVER_FILE_CHANGED")
         after = self.runtime.inventory()
-        allowed = {self.config["backend"], self.config["edge"]} if updating else set()
+        # The code sandbox, when the server runs one, is recreated with the backend.
+        sandbox = self.config.get("sandbox", self.config["project"] + "-sandbox-1")
+        allowed = {self.config["backend"], self.config["edge"], sandbox} if updating else set()
         if {k: v for k, v in before.items() if k not in allowed} != {k: v for k, v in after.items() if k not in allowed}:
             raise DeploymentError("UNRELATED_CONTAINER_CHANGED")
 
