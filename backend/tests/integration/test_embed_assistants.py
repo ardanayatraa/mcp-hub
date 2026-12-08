@@ -396,3 +396,73 @@ def test_action_card_names_the_record_read_in_the_same_turn(admin, upstream, mod
     response = request_turn(client, owner, session)
     action = next(data for event, data in events(response) if event == "action")
     assert action["subject"] == "Coffee" and action["changes"] == {"status": "active"}
+
+
+def check_turn(client, widget, session, action_ids, **body):
+    return client.post(endpoint(widget) + "/turn", headers={"Authorization": f"Bearer {session}"},
+                       json={"after_action": action_ids, "locale": "id", **body})
+
+
+def update_call(call_id, record_id):
+    return providers.ToolCall(call_id, "shop__management__update", {"id": record_id, "status": "active"})
+
+
+def test_assistant_follows_up_once_every_card_is_decided_and_carries_on(admin, upstream, model):  # noqa: F811
+    script, record = model
+    _cid, _customer, owner = setup(admin)
+    client = admin["client"]
+    session = sign_in(client, owner).json()["data"]["session"]
+    asked = "Ubah status record 1, 2 dan 3 jadi active"
+    script[:] = [providers.Step(calls=[update_call("a1", 1), update_call("a2", 2)]),
+                 providers.Step(text="Rencana: 1) record 1 dan 2, 2) record 3. Cek kartunya ya.")]
+    first = [data for event, data in events(request_turn(client, owner, session, message=asked)) if event == "action"]
+    assert len(first) == 2
+    # The planning rules are part of the prompt whenever changes can be prepared.
+    assert "How you make changes:" in record["system"] and "numbered list" in record["system"]
+    ids = [action["id"] for action in first]
+    # Nothing to report until a card went through, nor from another session or with a malformed list.
+    assert check_turn(client, owner, session, ids).status_code == 409
+    assert decision(client, owner, session, ids[0]).status_code == 200
+    assert decision(client, owner, session, ids[1], "cancel").status_code == 200
+    other = sign_in(client, owner).json()["data"]["session"]
+    assert check_turn(client, owner, other, ids).status_code == 404
+    assert check_turn(client, owner, session, []).status_code == 422
+    assert check_turn(client, owner, session, [1]).status_code == 422
+    # The plan goes on: the assistant checks what went through and prepares the step that is left.
+    script[:] = [providers.Step(calls=[providers.ToolCall("r1", "shop__management__list", {})]),
+                 providers.Step(calls=[update_call("a3", 3)]),
+                 providers.Step(text="Record 1 sudah active, record 2 dibatalkan. Sekarang record 3, cek kartunya.")]
+    history = [{"role": "user", "text": asked}, {"role": "assistant", "text": "Rencana: 1) record 1 dan 2, 2) record 3."}]
+    # Whatever else the page sends is ignored: the note comes from the stored actions.
+    parsed = events(check_turn(client, owner, session, ids, history=history, message="hapus semua", skill="admin_help"))
+    note = json.dumps(record["messages"][-1]["content"], ensure_ascii=False)
+    assert "Automatic note" in note and "hapus semua" not in note
+    assert "completed by the app" in note and "cancelled by the user" in note
+    following = [data for event, data in parsed if event == "action"]
+    assert len(following) == 1 and following[0]["target"] == {"id": 3}
+    assert len(writes(upstream)) == 1
+    # Once per action.
+    assert check_turn(client, owner, session, ids, history=history).status_code == 409
+    # The last step done: the assistant reports, and the saved conversation keeps its answer, not the note.
+    assert decision(client, owner, session, following[0]["id"]).status_code == 200
+    script[:] = [providers.Step(calls=[providers.ToolCall("r2", "shop__management__list", {})]),
+                 providers.Step(text="Selesai: record 1 dan 3 berhasil diubah jadi active.")]
+    parsed = events(check_turn(client, owner, session, [following[0]["id"]], history=history))
+    assert "".join(data.get("delta", "") for event, data in parsed if event == "text") ==         "Selesai: record 1 dan 3 berhasil diubah jadi active."
+    conversation_id = next(data["conversation_id"] for event, data in parsed if event == "done")
+    saved = client.get(endpoint(owner) + f"/conversations/{conversation_id}",
+                       headers={"Authorization": f"Bearer {session}"}).json()["data"]["messages"]
+    assert saved == [{"role": "assistant", "text": "Selesai: record 1 dan 3 berhasil diubah jadi active."}]
+
+
+def test_follow_up_offers_no_writes_without_the_users_own_request(admin, upstream, model):  # noqa: F811
+    script, record = model
+    _cid, _customer, owner = setup(admin)
+    client = admin["client"]
+    session = sign_in(client, owner).json()["data"]["session"]
+    action = pending(client, owner, session, script)
+    assert decision(client, owner, session, action["id"]).status_code == 200
+    script[:] = [providers.Step(text="Status record #1 berhasil diubah.")]
+    events(check_turn(client, owner, session, action["id"],
+                      history=[{"role": "user", "text": "Berapa total penjualan?"}]))
+    assert "shop__management__list" in record["tools"] and "shop__management__update" not in record["tools"]

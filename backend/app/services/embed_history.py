@@ -119,10 +119,11 @@ def remember(db: Session, settings: Settings, widget: EmbedWidget, owner: str, c
     """Add one exchange to a conversation (a new one when conversation_id is None) and return its id.
 
     files are the reports the answer made, so their cards come back when the conversation is opened again.
+    An empty user_text adds only the answer: a turn the app started itself (checking a confirmed change).
     """
 
     now = utcnow()
-    added = [{"role": "user", "text": user_text[:MAX_TEXT]}]
+    added = [{"role": "user", "text": user_text[:MAX_TEXT]}] if user_text.strip() else []
     made = _files(files)
     if answer.strip() or made:
         reply = {"role": "assistant", "text": answer.strip()[:MAX_TEXT]}
@@ -132,7 +133,7 @@ def remember(db: Session, settings: Settings, widget: EmbedWidget, owner: str, c
     # Older history with personal data is never replayed to the model; it is not kept either.
     added = [item for item in added if not tree_contains_pii(item["text"])]
     if conversation_id is None:
-        title = " ".join(user_text.split())[:TITLE_CHARS] or "…"
+        title = " ".join((user_text or answer).split())[:TITLE_CHARS] or "…"
         row = EmbedConversation(id=new_id(), widget_id=widget.id, owner_hash=owner,
                                 title_ciphertext=_seal(settings, "…" if tree_contains_pii(title) else title),
                                 messages_ciphertext=_seal(settings, []), message_count=0, created_at=now)

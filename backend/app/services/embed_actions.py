@@ -117,3 +117,57 @@ async def decide(db: Session, widget: EmbedWidget, profile: EmbedWidget, applica
     if outcome.error:
         raise outcome.error
     return {"id": action.id, "status": action.status, "result": outcome.payload}
+
+
+MAX_FOLLOWUP = 10
+_OUTCOME = {"completed": "confirmed by the user and completed by the app",
+            "cancelled": "cancelled by the user (do not prepare it again unless they ask)",
+            "failed": "confirmed by the user but refused by the app"}
+
+
+def followup(db: Session, widget: EmbedWidget, connector, signed: embed.SignedIn, action_ids, settings: Settings) -> str:
+    """The note for the assistant's turn once the user has decided every card of its last answer.
+
+    The assistant checks what was confirmed, carries on with the steps of its plan that are left and, when none
+    are, reports the result. Built from the stored actions, never from what the page sends; a completed action
+    is reported once. The app's raw replies are left out: the assistant reads the records back itself.
+    """
+
+    if isinstance(action_ids, str):
+        action_ids = [action_ids]
+    if not isinstance(action_ids, list) or not 0 < len(action_ids) <= MAX_FOLLOWUP \
+            or not all(isinstance(item, str) and 0 < len(item) <= 36 for item in action_ids):
+        raise HubError("VALIDATION_FAILED", f"after_action names 1 to {MAX_FOLLOWUP} actions", 422)
+    actions = []
+    for action_id in dict.fromkeys(action_ids):
+        action = db.get(EmbedAction, action_id)
+        if action is None or action.widget_id != widget.id or action.link_id != signed.link.id or signed.admin_id:
+            raise HubError("NOT_FOUND", "Action is not available in this session", 404)
+        actions.append(action)
+    completed = [action.id for action in actions if action.status == "completed"]
+    reported = db.execute(update(EmbedAction).where(EmbedAction.id.in_(completed), EmbedAction.status == "completed")
+                          .values(status="reported").execution_options(synchronize_session=False)) if completed else None
+    if reported is None or reported.rowcount != len(completed):
+        db.rollback()
+        raise HubError("CONFLICT", "These actions have no new result to report", 409)
+    db.commit()
+    lines = []
+    for action in actions:
+        outcome = "completed" if action.id in completed else action.status
+        if outcome not in _OUTCOME:
+            continue
+        tool = db.scalar(select(ToolDefinition).where(ToolDefinition.mcp_name == action.tool_name,
+                                                     ToolDefinition.connector_id == connector.id))
+        arguments = json.loads(decrypt_secret(settings.secret_encryption_key, action.arguments_ciphertext))
+        mapping = db.get(RestToolMapping, tool.mapping_id) if tool is not None else None
+        changes = render_path(mapping.path_template, arguments)[1] if mapping is not None else dict(arguments)
+        target = {key: value for key, value in arguments.items() if key not in changes}
+        title = catalog.tool_title(tool) if tool is not None else action.tool_name
+        operation = tool.template if tool is not None else "update"
+        values = json.dumps({"record": target, "values": changes}, ensure_ascii=False, default=str)[:800]
+        lines.append(f"- \"{title}\" ({operation}) {values}: {_OUTCOME[outcome]}.")
+    return ("(Automatic note from the app, not typed by the user.) The user has decided every change card of your "
+            "last answer:\n" + "\n".join(lines) + "\nFollow your plan: read the changed records back to check them. "
+            "If steps of the user's request are left, say in one sentence what is done and prepare the next change. "
+            "When nothing is left, tell the user the result in plain words: what was changed successfully (record name "
+            "and new values), and anything that differs from what was sent, failed or was cancelled.")

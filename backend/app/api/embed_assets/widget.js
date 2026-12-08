@@ -14,7 +14,7 @@
       signedAs: "Signed in as %s", expired: "Your session ended. Sign in again.", offline: "Can't reach the chat. Check your connection.",
       hostOnly: "Open this chat from a page where you are signed in.", reconnecting: "Reconnecting…", publicChat: "Public chat", opening: "Opening chat…",
       publicData: "The requested data is not available publicly.", modelDown: "The assistant is having trouble right now. Try again in a moment.", confirm: "Confirm", cancel: "Cancel", pending: "Nothing changes until you confirm.", actUpdate: "Confirm this change", actCreate: "Confirm adding this", actDelete: "Delete this?", deleteNow: "Delete", actDeleteHint: "Once confirmed, it is deleted for good.", actRecord: "Record", actGone: "This request has expired or was already used. Ask the assistant again.", actDenied: "The app refused this change. Your account may not be allowed to make it.", actInvalid: "The app did not accept these values. Check them and ask the assistant again.", actMissing: "The item to change could not be found.", yes: "Yes", no: "No", empty: "(empty)", completed: "Action completed", cancelled: "Action cancelled", skills: "Skills", runSkill: "Run skill", prepared: "Prepared", download: "Download", view: "View", fileExpires: "Link works for 24 hours", previewLoading: "Opening the report…", previewGone: "This report has expired. Ask the assistant to make it again.", previewFailed: "The report could not be opened. Try downloading it.", previewUnsupported: "This device cannot show a PDF here. Download it to open it.", fileGone: "Expired · ask for the report again", closePreview: "Close preview", history: "Conversations", newChat: "New chat", continueLast: "Continue: %s", noHistory: "No saved conversations yet.", remove: "Delete", back: "Back to chat", kept: "Conversations are kept for 30 days.",
-      thinking: "Understanding your question…", fetching: "Getting %s…", preparing: "Preparing %s…",
+      thinking: "Understanding your question…", verifying: "Checking the change…", fetching: "Getting %s…", preparing: "Preparing %s…",
       reporting: "Putting the numbers together…", makingPdf: "Making your PDF report…", remembering: "Checking what I remember…",
       checking: "Checking a few things…", composing: "Writing the answer…", almost: "almost there" },
     id: { signIn: "Masuk", signInTo: "Masuk ke %s", signInHint: "Gunakan akun %s kamu. Hanya kamu yang bisa melihat datamu.",
@@ -23,7 +23,7 @@
       signedAs: "Masuk sebagai %s", expired: "Sesi kamu berakhir. Silakan masuk lagi.", offline: "Chat tidak bisa dihubungi. Periksa koneksimu.",
       hostOnly: "Buka chat ini dari halaman tempat kamu sudah login.", reconnecting: "Menyambungkan ulang…", publicChat: "Chat publik", opening: "Membuka chat…",
       publicData: "Data yang diminta tidak tersedia untuk akses publik.", modelDown: "Asisten sedang bermasalah. Coba lagi sebentar lagi.", confirm: "Konfirmasi", cancel: "Batalkan", pending: "Belum ada yang berubah sampai kamu menekan Konfirmasi.", actUpdate: "Konfirmasi perubahan", actCreate: "Konfirmasi penambahan", actDelete: "Hapus data ini?", deleteNow: "Hapus", actDeleteHint: "Setelah dikonfirmasi, data ini dihapus dan tidak bisa dikembalikan.", actRecord: "Data", actGone: "Permintaan ini sudah kedaluwarsa atau sudah dipakai. Minta asisten menyiapkannya lagi.", actDenied: "Aplikasi menolak perubahan ini. Mungkin akunmu tidak diizinkan melakukannya.", actInvalid: "Aplikasi tidak menerima nilai ini. Periksa lagi lalu minta asisten mengulang.", actMissing: "Data yang mau diubah tidak ditemukan.", yes: "Ya", no: "Tidak", empty: "(kosong)", completed: "Aksi selesai", cancelled: "Aksi dibatalkan", skills: "Skill", runSkill: "Jalankan skill", prepared: "Disiapkan", download: "Unduh", view: "Lihat", fileExpires: "Link berlaku 24 jam", previewLoading: "Membuka laporan…", previewGone: "Laporan ini sudah kedaluwarsa. Minta asisten membuatnya lagi.", previewFailed: "Laporan tidak bisa dibuka. Coba unduh saja.", previewUnsupported: "Perangkat ini tidak bisa menampilkan PDF di sini. Unduh untuk membukanya.", fileGone: "Kedaluwarsa · minta laporannya lagi", closePreview: "Tutup pratinjau", history: "Riwayat percakapan", newChat: "Percakapan baru", continueLast: "Lanjutkan: %s", noHistory: "Belum ada percakapan tersimpan.", remove: "Hapus", back: "Kembali ke chat", kept: "Percakapan disimpan selama 30 hari.",
-      thinking: "Sedang memahami pertanyaanmu…", fetching: "Mengambil data %s…", preparing: "Menyiapkan %s…",
+      thinking: "Sedang memahami pertanyaanmu…", verifying: "Mengecek perubahannya…", fetching: "Mengambil data %s…", preparing: "Menyiapkan %s…",
       reporting: "Menghitung datanya…", makingPdf: "Membuat laporan PDF…", remembering: "Mengecek catatan…",
       checking: "Sedang mengecek…", composing: "Menyusun jawaban…", almost: "sebentar lagi ya" }
   }[lang];
@@ -511,8 +511,10 @@
   var RETRYABLE = { RATE_LIMITED: 1, UPSTREAM_TIMEOUT: 1, UPSTREAM_UNAVAILABLE: 1, UPSTREAM_ERROR: 1, INTERNAL: 1 };
 
   // A change the assistant prepared: what changes, in plain words, with Confirm and Cancel. The request itself
-  // (address, raw body) is never shown.
-  function actionCard(action) {
+  // (address, raw body) is never shown. batch holds the cards of one answer: once all are decided and one went
+  // through, the assistant checks them and carries on with its plan.
+  function actionCard(action, batch) {
+    batch.open += 1;
     var removing = action.operation === "delete";
     var card = el("div", "act" + (removing ? " danger" : ""));
     var head = el("div", "act-head");
@@ -559,13 +561,19 @@
           note.className = "act-note " + (done ? "muted" : "ok");
           card.classList.add("closed");
           history.push({ role: "assistant", text: note.textContent + ": " + heading });
+          if (!done) batch.completed = true;
         })
         .catch(function (error) {
           note.textContent = (error && error.message) || T.failed; note.className = "act-note error";
           if (handled) card.classList.add("closed");
           else { confirm.disabled = false; cancel.disabled = false; }
         })
-        .then(function () { busy = false; send.disabled = false; scroll(); });
+        .then(function () {
+          busy = false; send.disabled = false; scroll();
+          if (!handled) return;
+          batch.open -= 1; batch.ids.push(action.id);
+          if (batch.open === 0 && batch.completed) ask("", null, null, batch.ids);
+        });
     }
     confirm.addEventListener("click", function () { decide("confirm"); });
     cancel.addEventListener("click", function () { decide("cancel"); });
@@ -688,7 +696,9 @@
     if (viewer && event.key === "Escape") { event.preventDefault(); closePreview(); }
   });
 
-  function ask(text, skill, skillArguments) {
+  // afterAction: the changes of the last answer, all decided by the user. The assistant checks them and carries on
+  // with its plan; no user message is shown.
+  function ask(text, skill, skillArguments, afterAction) {
     busy = true;
     send.disabled = true;
     input.value = "";
@@ -697,8 +707,8 @@
     if (chips) chips.remove();
     var resume = main.querySelector(".resume-row");
     if (resume) resume.remove();
-    var displayText = text || "/" + skill;
-    main.appendChild(bubble("user", displayText));
+    var displayText = afterAction ? "" : text || "/" + skill;
+    if (displayText) main.appendChild(bubble("user", displayText));
     var tools = el("div", "tools");
     var answer = el("div", "msg bot");
     // Until the first words arrive, the bubble says what the assistant is doing, so nobody waits in silence.
@@ -710,7 +720,8 @@
     answer.appendChild(status);
     main.appendChild(tools);
     main.appendChild(answer);
-    var stage = T.thinking, slow = false, running = {}, made = [];
+    var stage = afterAction ? T.verifying : T.thinking, slow = false, running = {}, made = [];
+    var batch = { open: 0, ids: [], completed: false };
     function showStatus() {
       if (full) return;
       var text = stage + (slow ? " · " + T.almost : "");
@@ -734,7 +745,9 @@
     var chipsById = {};
     var sent = history.slice(-40);
     fetch(api + "/turn", { method: "POST", headers: headers(true),
-      body: JSON.stringify({ message: text, history: sent, locale: lang, skill: skill, skill_arguments: skillArguments,
+      body: JSON.stringify(afterAction ? { after_action: afterAction, history: sent, locale: lang,
+        conversation_id: config.history ? conversationId : undefined }
+        : { message: text, history: sent, locale: lang, skill: skill, skill_arguments: skillArguments,
         conversation_id: config.history ? conversationId : undefined }) })
       .then(function (response) {
         if (!response.ok) {
@@ -780,7 +793,7 @@
             chip.textContent = (payload.status === "done" ? (payload.write ? T.prepared : T.read) : payload.status === "error" ? T.failedRead : T.reading) + " " + (payload.title || payload.name);
             chip.className = "tool" + (payload.status === "running" ? " run" : payload.status === "error" ? " bad" : " ok");
           } else if (event === "action") {
-            actionCard(payload);
+            actionCard(payload, batch);
           } else if (event === "file") {
             if (fileCard(payload)) made.push(payload);
           } else if (event === "done" && payload.conversation_id) {
@@ -810,7 +823,7 @@
       })
       .then(function () {
         if (!full) answer.remove();
-        history.push({ role: "user", text: displayText });
+        if (displayText) history.push({ role: "user", text: displayText });
         if (full || made.length) history.push(made.length ? { role: "assistant", text: full, files: made } : { role: "assistant", text: full });
         // The app refused the user's token: forget it and ask the page for a fresh one.
         if (expired) {

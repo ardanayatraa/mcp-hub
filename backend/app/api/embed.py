@@ -198,6 +198,14 @@ async def turn(public_id: str, request: Request):
             subject = f"embed:{signed.link.id}"
         request_body = {key: body.get(key) for key in ("message", "history", "locale", "skill", "skill_arguments") if key in body} \
             if isinstance(body, dict) else body
+        # Once the user has decided every change card of an answer, the widget lets the assistant check them and
+        # carry on with its plan. The note comes from the stored actions; the page only names which ones.
+        after_action = body.get("after_action") if isinstance(body, dict) else None
+        if after_action is not None:
+            if signed is None:
+                raise HubError("SIGN_IN_REQUIRED", f"Sign in to {application.name} to chat", 401)
+            request_body = {key: value for key, value in request_body.items() if key in ("history", "locale")}
+            request_body["message"] = embed_actions.followup(db, widget, connector, signed, after_action, settings)
         # A signed-in user's conversation is saved; when they continue one, its saved messages are the history.
         owner = embed_history.owner_for(settings, signed.link) if signed and signed.admin_id is None else None
         conversation_id = body.get("conversation_id") if isinstance(body, dict) else None
@@ -208,14 +216,15 @@ async def turn(public_id: str, request: Request):
                                      user_token=signed.token if signed else None, subject=subject,
                                      extra_instructions=(profile if signed else widget).instructions,
                                      pending_action=(lambda name, arguments: embed_actions.prepare(db, widget, profile, signed, caller, name, arguments, settings))
-                                     if signed and caller.can_write else None).prepare()
+                                     if signed and caller.can_write else None,
+                                     continuing=after_action is not None).prepare()
         if signed is not None:
             # The app refused the stored token: it is dead for everyone, so an admin preview ends it too and the
             # user stops being listed as signed in.
             link_id = signed.link.id
             prepared.on_unauthorized = lambda session: embed.end_link(session, link_id)
         if owner:
-            said = prepared.request.message or f"/{prepared.request.skill}"
+            said = "" if after_action is not None else prepared.request.message or f"/{prepared.request.skill}"
 
             def save(session, result: dict) -> dict:
                 saved_id = embed_history.remember(session, settings, widget, owner, conversation_id, said,

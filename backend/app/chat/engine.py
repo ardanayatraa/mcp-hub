@@ -215,7 +215,15 @@ def _write_requested(text: str, history: list[dict]) -> bool:
     return bool(earlier) and _explicit_write_intent(str(earlier[-1]))
 
 
-def system_prompt(caller: Caller, config, tools: list[Tool], locale: str | None, trimmed: bool) -> str:
+def _still_writing(history: list[dict]) -> bool:
+    """Whether the user's latest own message asked for changes (or said yes to them): their plan goes on."""
+
+    users = [index for index, item in enumerate(history) if item.get("role") == "user"]
+    return bool(users) and _write_requested(history[users[-1]]["text"], history[:users[-1]])
+
+
+def system_prompt(caller: Caller, config, tools: list[Tool], locale: str | None, trimmed: bool,
+                  actions: bool = False) -> str:
     name = caller.application.name
     names = {tool.name for tool in tools}
     if caller.audience == "public":
@@ -270,6 +278,19 @@ def system_prompt(caller: Caller, config, tools: list[Tool], locale: str | None,
     language = LANGUAGES.get((locale or "")[:2])
     lines.append(f"- Answer in {language} unless the user writes in another language." if language
                  else "- Answer in the language the user writes in.")
+    if actions:
+        lines += [
+            "",
+            "How you make changes:",
+            "- First understand exactly what the user wants. Read the records involved so you use their real ids and "
+            "current values. Ask one short question only when something essential is missing.",
+            "- When it takes more than one change, show the plan as a short numbered list, then work through it.",
+            "- Prepare the changes that don't depend on each other together: each gets its own card. A change that "
+            "needs the result of an earlier one (for example a new record's id) waits until that one is confirmed.",
+            "- After you prepare changes, stop and ask the user to review the cards. The app then sends an automatic "
+            "note saying what was confirmed, cancelled or failed; follow it, carry on with the plan and, once every "
+            "step is done, tell the user plainly what was changed successfully.",
+        ]
     if catalog.LIST_SOURCES in names:
         lines.append("- When unsure which data exists, call list_data_sources first. Use run_report for totals, "
                      "breakdowns and trends.")
@@ -337,8 +358,12 @@ class Turn:
     def __init__(self, db: Session, caller: Caller, request: TurnRequest, delegation_header: str | None,
                  settings: Settings | None = None, *, model: tuple[str, str] | None = None,
                  show_results: bool = False, user_token: str | None = None, subject: str | None = None,
-                 extra_instructions: str = "", pending_action: Callable[[str, dict], dict] | None = None) -> None:
+                 extra_instructions: str = "", pending_action: Callable[[str, dict], dict] | None = None,
+                 continuing: bool = False) -> None:
         self.db, self.caller, self.request = db, caller, request
+        # A turn the app starts itself once the user has decided the change cards: the message is the app's note,
+        # so only the user's own earlier request decides whether more changes may be prepared.
+        self.continuing = continuing
         # The embedded chat's signed-in user: their app token for this turn's calls, and the
         # name their rate limits are counted under.
         self.user_token, self.subject_override = user_token, subject
@@ -437,7 +462,8 @@ class Turn:
             self.db.commit()
 
     async def _run(self, emit: Emit) -> dict:
-        may_write = _write_requested(self.user_text, self.request.history)
+        may_write = _still_writing(self.request.history) if self.continuing \
+            else _write_requested(self.user_text, self.request.history)
         offered = _trim([tool for tool in self.tools if may_write
                          or tool.annotations is None or tool.annotations.read_only_hint is not False])
         # The user sees these titles; aliases written for the model ("also called: ...") stay out of them.
@@ -450,7 +476,8 @@ class Turn:
         if readable:
             offered = [*offered, documents.TOOL]
             titles[documents.NAME] = documents.TOOL.title
-        system = system_prompt(self.caller, self.config, offered, self.request.locale, trimmed)
+        system = system_prompt(self.caller, self.config, offered, self.request.locale, trimmed,
+                               actions=bool(writes) and self.pending_action is not None)
         conversation = providers.start(self.settings, self.config, endpoint=self.endpoint, system=system,
                                        messages=_messages(self.request.history, self.user_text), tools=offered,
                                        user_id=self.user_id)
