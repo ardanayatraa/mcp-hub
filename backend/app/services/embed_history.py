@@ -130,8 +130,12 @@ def remember(db: Session, settings: Settings, widget: EmbedWidget, owner: str, c
         if made:
             reply["files"] = made
         added.append(reply)
-    # Older history with personal data is never replayed to the model; it is not kept either.
-    added = [item for item in added if not tree_contains_pii(item["text"])]
+    # Older history with personal data is never replayed to the model; it is not kept either. An answer that made
+    # files keeps their cards without its text, so the conversation still shows what was handed over.
+    for item in added:
+        if item.get("files") and tree_contains_pii(item["text"]):
+            item["text"] = ""
+    added = [item for item in added if item.get("files") or not tree_contains_pii(item["text"])]
     if conversation_id is None:
         title = " ".join((user_text or answer).split())[:TITLE_CHARS] or "…"
         row = EmbedConversation(id=new_id(), widget_id=widget.id, owner_hash=owner,

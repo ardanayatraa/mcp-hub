@@ -72,11 +72,11 @@ def stream_turn(db: Session, turn: engine.Turn, *, public: bool = False) -> Stre
                     # Visitors see a plain message; the provider's own words go to the log for whoever debugs it.
                     logger.warning("chat_model_error", extra={"trace_id": turn.trace, "error_code": exc.code,
                                                               "detail": redact(exc.message[:300])[0]})
-                await queue.put(("error", {"code": exc.code, "message": message, "trace_id": turn.trace}))
+                await queue.put(("error", {"code": exc.code, "message": message, "trace_id": turn.trace, **turn.kept}))
             except Exception as exc:
                 logger.error("chat_failure", extra={"error_type": type(exc).__name__, "trace_id": turn.trace})
                 await queue.put(("error", {"code": "INTERNAL", "message": "The chat failed unexpectedly",
-                                           "trace_id": turn.trace}))
+                                           "trace_id": turn.trace, **turn.kept}))
             finally:
                 await queue.put(None)
 

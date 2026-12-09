@@ -560,6 +560,38 @@ def test_admins_chat_runs_python_on_attached_files_only_when_allowed(admin, upst
     assert downloaded.status_code == 200 and downloaded.content == b"PK word document"
     assert downloaded.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.wordprocessingml")
     assert "When the user wants a Word" in record["system"]
+    # The card is saved with the conversation, like a PDF report.
+    conversation_id = next(data["conversation_id"] for event, data in parsed if event == "done")
+
+    def saved_messages(conversation):
+        return client.get(endpoint(owner) + f"/conversations/{conversation}",
+                          headers={"Authorization": f"Bearer {session}"}).json()["data"]["messages"]
+
+    saved = saved_messages(conversation_id)
+    assert saved[-1]["text"] == "Siap diunduh." and saved[-1]["files"][0]["name"] == "laporan-stok.docx"
+    # The model is told which files earlier answers gave and when their link has run out.
+    script[:] = [providers.Step(text="Ok.")]
+    expired = [{**saved[-1]["files"][0], "expires_at": (utcnow() - timedelta(hours=1)).isoformat()}]
+    events(request_turn(client, owner, session, message="Mana filenya?",
+                        history=[{"role": "user", "text": "Buatkan laporan Word"},
+                                 {"role": "assistant", "text": "", "files": expired}]))
+    assert record["messages"][-2]["content"] == \
+        "[Files given to the user: laporan-stok.docx (deleted: its 24-hour link expired)]"
+    # The model fails after the script made a file: the card still lands in the conversation, and the error says
+    # which one.
+    script[:] = [providers.Step(calls=[providers.ToolCall("p4", "run_python", {"code": "save()"})])]
+    parsed = events(request_turn(client, owner, session, message="Buatkan Excel"))
+    failed = next(data for event, data in parsed if event == "error")
+    (card,) = [data for event, data in parsed if event == "file"]
+    user_said, answered = saved_messages(failed["conversation_id"])
+    assert user_said == {"role": "user", "text": "Buatkan Excel"}
+    assert answered["text"] == "" and [item["url"] for item in answered["files"]] == [card["url"]]
+    # An answer that repeats personal data keeps its file card, without the text.
+    script[:] = [providers.Step(calls=[providers.ToolCall("p5", "run_python", {"code": "save()"})]),
+                 providers.Step(text="Sudah, termasuk kontak budi@contoh.co.id.")]
+    parsed = events(request_turn(client, owner, session, message="Buatkan daftar kontak"))
+    kept = saved_messages(next(data["conversation_id"] for event, data in parsed if event == "done"))[-1]
+    assert kept["text"] == "" and kept["files"][0]["name"] == "laporan-stok.docx"
     # Customers and public visitors never get it.
     guest = client.post(endpoint(customer) + "/guest-session").json()["data"]["session"]
     script[:] = [providers.Step(text="Ok.")]

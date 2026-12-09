@@ -101,7 +101,7 @@ def test_a_report_card_comes_back_with_its_conversation(admin, monkeypatch, mode
     client = admin["client"]
     link = "https://hub.test/api/files/v1/" + "r" * 43
     made = {"name": "laporan-pesanan.pdf", "url": link, "size": 48213, "media_type": "application/pdf",
-            "expires_at": "2026-12-09T10:00:00+00:00"}
+            "expires_at": "2026-01-09T10:00:00+00:00"}
 
     async def report(self, arguments, readable):
         return {"success": True, "data": {"file": made["name"]}}, dict(made)
@@ -121,13 +121,16 @@ def test_a_report_card_comes_back_with_its_conversation(admin, monkeypatch, mode
         opened = history(client, widget, session, f"/{conversation_id}").json()["data"]["messages"]
         assert opened[1] == {"role": "assistant", "text": "Laporannya sudah siap di bawah.",
                              "files": [{"name": "laporan-pesanan.pdf", "url": link, "size": 48213,
-                                        "expires_at": "2026-12-09T10:00:00+00:00"}]}
+                                        "expires_at": "2026-01-09T10:00:00+00:00"}]}
 
-        # The model sees only the words when the conversation continues.
+        # When the conversation continues, the model is told the file was given and that its link has run out.
         script[:] = [providers.Step(text="Sama-sama.")]
         turn(client, widget, session, "Makasih", conversation_id)
         assert [item["content"] for item in record["messages"]] == [
-            "Buatkan laporan pesanan", "Laporannya sudah siap di bawah.", "Makasih"]
+            "Buatkan laporan pesanan",
+            "Laporannya sudah siap di bawah.\n\n[Files given to the user: laporan-pesanan.pdf (deleted: its 24-hour "
+            "link expired)]",
+            "Makasih"]
 
 
 def test_only_hub_report_links_are_kept_with_an_answer():

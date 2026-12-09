@@ -15,6 +15,7 @@ import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 from mcp.types import Tool
@@ -91,7 +92,7 @@ def parse_request(payload) -> TurnRequest:
     for item in reversed(history[-MAX_HISTORY:]):
         if not isinstance(item, dict) or item.get("role") not in ("user", "assistant") or not isinstance(item.get("text"), str):
             raise HubError("VALIDATION_FAILED", "Each history item needs a role (user or assistant) and text", 422)
-        text = item["text"].strip()[:8000]
+        text = (item["text"].strip()[:8000] + _files_note(item.get("files") if item["role"] == "assistant" else None)).strip()
         if not text:
             continue
         # Older messages with personal data are left out rather than failing every later turn.
@@ -104,6 +105,25 @@ def parse_request(payload) -> TurnRequest:
         kept.append({"role": item["role"], "text": text})
     return TurnRequest(message=message.strip(), history=list(reversed(kept)), skill=skill, skill_arguments=arguments,
                        locale=locale, dropped=dropped, attachments=attached)
+
+
+def _files_note(files) -> str:
+    """Names the files an earlier answer gave the user, so the model knows they exist and whether their 24-hour
+    download link still works."""
+
+    names = []
+    for item in files[:5] if isinstance(files, list) else []:
+        if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not item["name"].strip():
+            continue
+        try:
+            ends = datetime.fromisoformat(str(item.get("expires_at") or ""))
+        except ValueError:
+            ends = None
+        if ends is not None and ends.tzinfo is None:
+            ends = ends.replace(tzinfo=UTC)
+        gone = ends is not None and ends <= utcnow()
+        names.append(item["name"].strip()[:120] + (" (deleted: its 24-hour link expired)" if gone else ""))
+    return f"\n\n[Files given to the user: {', '.join(names)}]" if names else ""
 
 
 def _messages(history: list[dict], user_text: str) -> list[dict]:
@@ -412,6 +432,10 @@ class Turn:
         # Called after a successful answer (the embedded chat saves the exchange); it commits its own work and
         # may add keys to the result, such as the conversation id.
         self.on_complete: Callable[[Session, dict], dict] | None = None
+        # The files this turn made so far. When the turn fails after making some, they are still saved with the
+        # exchange (on_complete), so the conversation keeps their cards; `kept` is what that save returned.
+        self.files: list[dict] = []
+        self.kept: dict = {}
 
     async def prepare(self) -> "Turn":
         # The Claude key saved under AI providers wins over ANTHROPIC_API_KEY for this turn.
@@ -461,12 +485,15 @@ class Turn:
             return result
         except HubError as exc:
             error = exc
+            self._keep_partial()
             raise
         except asyncio.CancelledError:
             error = HubError("CLIENT_CLOSED", "The app closed the stream", 499)
+            self._keep_partial()
             raise
         except Exception:
             error = HubError("INTERNAL", "The chat failed unexpectedly", 500)
+            self._keep_partial()
             raise
         finally:
             user_credential.reset(handle)
@@ -480,6 +507,18 @@ class Turn:
                          error_code=error.code if error else None,
                          duration_ms=max(1, int((time.perf_counter() - self.started) * 1000)))
             self.db.commit()
+
+    def _keep_partial(self) -> None:
+        """The turn failed after it made files: save the exchange anyway, so the files stay in the conversation."""
+
+        if not self.files or self.on_complete is None:
+            return
+        try:
+            self.db.rollback()
+            self.kept = self.on_complete(self.db, {"text": "", "files": list(self.files)}) or {}
+        except Exception as exc:  # The turn's own error is what the user sees.
+            self.db.rollback()
+            logger.warning("chat_partial_save_failed", extra={"trace_id": self.trace, "error_type": type(exc).__name__})
 
     async def _run(self, emit: Emit) -> dict:
         may_write = _still_writing(self.request.history) if self.continuing \
@@ -510,7 +549,7 @@ class Turn:
         used: list[dict] = []
         proposals: list[dict] = []
         exports: list[dict] = []
-        files: list[dict] = []
+        files = self.files
         notices: list[dict] = []
         seen: list[dict] = []
         steps = 0
