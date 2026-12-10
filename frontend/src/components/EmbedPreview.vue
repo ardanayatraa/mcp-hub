@@ -39,7 +39,8 @@ const soft = computed(() => `color-mix(in srgb, ${color.value} 10%, #fff)`);
         </div>
         <template v-if="sample">
           <p class="max-w-[88%] self-end rounded-[18px] rounded-br-md px-3 py-2 text-white" :style="{ background: color }">{{ sample.question }}</p>
-          <span v-if="sample.step" class="self-start rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] text-emerald-700">{{ sample.step }}</span>
+          <span v-if="sample.step" class="inline-flex items-center gap-1.5 self-start pl-1 text-[11.5px] text-slate-500">
+            <AppIcon name="check" :size="12" class="text-emerald-600" />{{ sample.step }}</span>
           <p class="max-w-[88%] self-start rounded-[18px] rounded-bl-md bg-slate-100 px-3 py-2">{{ sample.answer }}</p>
         </template>
       </div>

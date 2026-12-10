@@ -104,6 +104,35 @@
     if (text != null) node.textContent = text;
     return node;
   }
+  // Line icons, drawn like the header's. Each entry is one or more SVG paths separated by "|".
+  var ICONS = {
+    check: "M20 6 9 17l-5-5", x: "M6 6l12 12M18 6 6 18", plus: "M12 5v14M5 12h14", back: "M19 12H5M12 19l-7-7 7-7",
+    download: "M12 3v12M7 10l5 5 5-5M5 21h14", eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z|M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+    file: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z|M14 3v5h5", trash: "M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14",
+    pencil: "M12 20h9|M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", clip: "M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5",
+    lock: "M5 11h14v10H5z|M8 11V7a4 4 0 0 1 8 0v4", zap: "M13 2 4 14h7l-1 8 9-12h-7z",
+    chat: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"
+  };
+  function icon(name, size) {
+    var s = size || 16;
+    return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      ICONS[name].split("|").map(function (d) { return '<path d="' + d + '"/>'; }).join("") + "</svg>";
+  }
+  // An element with an icon in front of its text.
+  function iconed(tag, cls, name, text, size) {
+    var node = el(tag, cls);
+    node.innerHTML = icon(name, size || 14);
+    if (text != null) node.appendChild(document.createTextNode(text));
+    return node;
+  }
+  // A button that is only an icon; its label is read out and shown on hover.
+  function iconButton(name, label, cls) {
+    var button = el("button", "icon-btn" + (cls ? " " + cls : ""));
+    button.type = "button"; button.innerHTML = icon(name);
+    button.setAttribute("aria-label", label); button.title = label;
+    return button;
+  }
   function escapeHtml(text) {
     return text.replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
   }
@@ -220,12 +249,12 @@
     main.innerHTML = "";
     var panel = el("div", "history");
     var top = el("div", "history-top");
-    top.appendChild(el("h2", null, T.history));
-    var back = el("button", "chip", T.back); back.type = "button";
+    var back = iconButton("back", T.back);
     back.addEventListener("click", function () { chat(); });
     top.appendChild(back);
+    top.appendChild(el("h2", null, T.history));
     panel.appendChild(top);
-    var start = el("button", "primary", "+ " + T.newChat); start.type = "button";
+    var start = iconed("button", "history-new", "plus", T.newChat, 16); start.type = "button";
     start.addEventListener("click", function () { history = []; setConversation(null); chat(); });
     panel.appendChild(start);
     var list = el("div", "history-list");
@@ -239,13 +268,14 @@
       data.conversations.forEach(function (item) {
         var row = el("div", "history-row" + (item.id === conversationId ? " current" : ""));
         var open = el("button", "history-open"); open.type = "button";
-        open.appendChild(el("strong", null, item.title));
+        open.innerHTML = icon("chat");
+        var words = el("span");
+        words.appendChild(el("strong", null, item.title));
         var when = new Date(item.updated_at);
-        open.appendChild(el("span", "muted", isNaN(when) ? "" : when.toLocaleString(lang === "id" ? "id-ID" : "en-US", { dateStyle: "medium", timeStyle: "short" })));
+        words.appendChild(el("span", "muted", isNaN(when) ? "" : when.toLocaleString(lang === "id" ? "id-ID" : "en-US", { dateStyle: "medium", timeStyle: "short" })));
+        open.appendChild(words);
         open.addEventListener("click", function () { openConversation(item.id); });
-        var drop = el("button", "history-drop", "\u2715"); drop.type = "button";
-        drop.setAttribute("aria-label", T.remove);
-        drop.title = T.remove;
+        var drop = iconButton("trash", T.remove, "history-drop");
         drop.addEventListener("click", function () {
           drop.disabled = true;
           getJson("/conversations/" + encodeURIComponent(item.id), "DELETE")
@@ -338,6 +368,7 @@
     banner.hidden = true;
     main.innerHTML = "";
     var form = el("form", "card");
+    var badge = el("span", "badge"); badge.innerHTML = icon("lock", 18); form.appendChild(badge);
     form.appendChild(el("h2", null, t("signInTo", config.app)));
     form.appendChild(el("p", "muted", t("signInHint", config.app)));
     if (note) form.appendChild(el("p", "error", note));
@@ -418,7 +449,7 @@
     if (config.skills && config.skills.length) {
       var skills = el("div", "chips");
       config.skills.forEach(function (skill) {
-        var button = el("button", "chip", "/" + (skill.title || skill.key));
+        var button = iconed("button", "chip", "zap", skill.title || skill.key, 12);
         button.type = "button";
         button.addEventListener("click", function () { if (!busy) skillForm(skill); });
         skills.appendChild(button);
@@ -457,7 +488,7 @@
     if (kind === "bot") { node.innerHTML = render(text); return node; }
     var match = ATTACHED.exec(text || "");
     node.textContent = match ? text.slice(0, match.index) : text;
-    if (match) node.appendChild(el("span", "files", "📎 " + match[1]));
+    if (match) node.appendChild(iconed("span", "files", "clip", match[1], 12));
     return node;
   }
 
@@ -519,9 +550,11 @@
     pendingBox.textContent = "";
     pendingBox.hidden = !pending.length || composer.hidden;
     pending.forEach(function (item) {
-      var chip = el("span", "file" + (item.ready ? "" : " loading"));
-      chip.appendChild(el("span", null, "📎 " + item.name));
-      var remove = el("button", null, "×"); remove.type = "button"; remove.setAttribute("aria-label", T.removeFile);
+      var chip = el("span", "att" + (item.ready ? "" : " loading"));
+      chip.innerHTML = icon("clip", 13);
+      chip.appendChild(el("span", null, item.name));
+      var remove = el("button"); remove.type = "button"; remove.innerHTML = icon("x", 12);
+      remove.setAttribute("aria-label", T.removeFile); remove.title = T.removeFile;
       remove.addEventListener("click", function () { pending = pending.filter(function (other) { return other !== item; }); renderPending(); });
       chip.appendChild(remove);
       pendingBox.appendChild(chip);
@@ -554,8 +587,8 @@
   });
 
   function skillForm(skill) {
-    var form = el("form", "card");
-    form.appendChild(el("h4", null, skill.title || skill.key));
+    var form = el("form", "card inline");
+    form.appendChild(iconed("h4", null, "zap", skill.title || skill.key));
     (skill.arguments || []).forEach(function (arg) {
       var label = el("label", null, arg.description || arg.name);
       var box = el("input");
@@ -617,12 +650,17 @@
     var removing = action.operation === "delete";
     var card = el("div", "act" + (removing ? " danger" : ""));
     var head = el("div", "act-head");
-    head.appendChild(el("strong", null, removing ? T.actDelete : action.operation === "create" ? T.actCreate : T.actUpdate));
+    var badge = el("span", "act-icon");
+    badge.innerHTML = icon(removing ? "trash" : action.operation === "create" ? "plus" : "pencil", 14);
+    head.appendChild(badge);
+    var words = el("div", "act-text");
+    head.appendChild(words);
+    words.appendChild(el("strong", null, removing ? T.actDelete : action.operation === "create" ? T.actCreate : T.actUpdate));
     var target = action.target && typeof action.target === "object" ? action.target : {};
     var keys = Object.keys(target);
     var subject = action.subject ? String(action.subject)
       : keys.length ? T.actRecord + " " + keys.map(function (key) { return "#" + fieldValue(key, target[key]); }).join(" ") : "";
-    if (subject) head.appendChild(el("span", "act-subject", subject));
+    if (subject) words.appendChild(el("span", "act-subject", subject));
     card.appendChild(head);
     var changes = action.changes && typeof action.changes === "object" ? action.changes : {};
     var names = Object.keys(changes);
@@ -636,8 +674,8 @@
     }
     var note = el("p", "act-note", removing ? T.actDeleteHint : T.pending); card.appendChild(note);
     var buttons = el("div", "act-buttons");
-    var confirm = el("button", removing ? "primary bad" : "primary", removing ? T.deleteNow : T.confirm); confirm.type = "button";
-    var cancel = el("button", "secondary", T.cancel); cancel.type = "button";
+    var confirm = iconed("button", removing ? "primary bad" : "primary", removing ? "trash" : "check", removing ? T.deleteNow : T.confirm); confirm.type = "button";
+    var cancel = iconed("button", "secondary", "x", T.cancel); cancel.type = "button";
     buttons.appendChild(cancel); buttons.appendChild(confirm); card.appendChild(buttons);
     var heading = (removing ? T.actDelete : action.operation === "create" ? T.actCreate : T.actUpdate) + (subject ? " · " + subject : "");
     function decide(decision) {
@@ -688,18 +726,18 @@
     if (!FILE_PATH.test(path)) return;
     var name = String(file.name || "report.pdf");
     var card = el("div", "file");
+    // The icon's colour follows the file's extension: a sandbox script may make Word, Excel or images too.
+    var kind = (/\.([a-z0-9]{2,5})$/i.exec(name) || [null, "file"])[1].toUpperCase();
+    card.appendChild(fileIcon(kind));
     var info = el("div", "info");
     info.appendChild(el("strong", null, name));
-    var size = Number(file.size) > 0 ? Math.max(1, Math.round(Number(file.size) / 1024)) + " KB · " : "";
-    // A card from a saved conversation whose link has run out stays as a record, without buttons.
+    info.title = name;
+    var size = Number(file.size) > 0 ? Math.max(1, Math.round(Number(file.size) / 1024)) + " KB" : "";
+    // A file from a saved conversation whose link has run out stays as a record, without buttons.
     var ends = Date.parse(String(file.expires_at || ""));
     var gone = !isNaN(ends) && ends <= Date.now();
-    info.appendChild(el("span", "muted", size + (gone ? T.fileGone : T.fileExpires)));
-    var head = el("div", "file-head");
-    // The label follows the file's extension: a sandbox script may make Word, Excel or images too.
-    var kind = (/\.([a-z0-9]{2,5})$/i.exec(name) || [null, "file"])[1].toUpperCase();
-    head.appendChild(el("span", "icon", kind.slice(0, 4))); head.appendChild(info);
-    card.appendChild(head);
+    info.appendChild(el("span", "muted", [kind.slice(0, 4), size, gone ? T.fileGone : T.fileExpires].filter(Boolean).join(" · ")));
+    card.appendChild(info);
     if (gone) {
       card.classList.add("gone");
       main.appendChild(card); scroll();
@@ -708,18 +746,26 @@
     var buttons = el("div", "file-actions");
     // Only a PDF can be previewed here; other files are downloaded.
     if (kind === "PDF") {
-      var view = el("button", "secondary", T.view);
-      view.type = "button";
+      var view = iconButton("eye", T.view);
       view.addEventListener("click", function () { openPreview(location.origin + path, name, view); });
       buttons.appendChild(view);
     }
-    buttons.appendChild(downloadLink(path, name));
+    buttons.appendChild(downloadLink(path, name, true));
     card.appendChild(buttons);
     main.appendChild(card); scroll();
     return true;
   }
-  function downloadLink(path, name) {
-    var link = el("a", "primary", T.download);
+  var FAMILIES = { PDF: "pdf", DOC: "doc", DOCX: "doc", ODT: "doc", RTF: "doc", TXT: "doc", MD: "doc",
+    XLS: "sheet", XLSX: "sheet", CSV: "sheet", ODS: "sheet", PNG: "image", JPG: "image", JPEG: "image", GIF: "image", WEBP: "image", SVG: "image" };
+  function fileIcon(kind) {
+    var badge = el("span", "ficon " + (FAMILIES[kind] || "other"));
+    badge.innerHTML = icon("file", 18);
+    return badge;
+  }
+  // compact: only the icon, for the file row and the preview's bar.
+  function downloadLink(path, name, compact) {
+    var link = el("a", compact ? "icon-btn" : "primary", compact ? null : T.download);
+    if (compact) { link.innerHTML = icon("download"); link.setAttribute("aria-label", T.download); link.title = T.download; }
     link.href = location.origin + path; link.target = "_blank"; link.rel = "noopener noreferrer";
     link.setAttribute("download", name);
     return link;
@@ -739,9 +785,9 @@
     var box = el("div", "viewer");
     box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", name);
     var bar = el("div", "viewer-bar");
-    bar.appendChild(el("span", "icon", "PDF"));
+    bar.appendChild(fileIcon("PDF"));
     bar.appendChild(el("strong", null, name));
-    bar.appendChild(downloadLink(path, name));
+    bar.appendChild(downloadLink(path, name, true));
     var shut = el("button", "icon-btn");
     shut.type = "button"; shut.innerHTML = CLOSE_ICON;
     shut.setAttribute("aria-label", T.closePreview); shut.title = T.closePreview;
@@ -899,7 +945,8 @@
             if (String(payload.name || "").indexOf("__") < 0) return;
             var chip = chipsById[payload.id];
             if (!chip) { chip = el("span", "tool"); chipsById[payload.id] = chip; tools.appendChild(chip); }
-            chip.textContent = (payload.status === "done" ? (payload.write ? T.prepared : T.read) : payload.status === "error" ? T.failedRead : T.reading) + " " + (payload.title || payload.name);
+            chip.innerHTML = payload.status === "done" ? icon("check", 12) : payload.status === "error" ? icon("x", 12) : "";
+            chip.appendChild(document.createTextNode((payload.status === "done" ? (payload.write ? T.prepared : T.read) : payload.status === "error" ? T.failedRead : T.reading) + " " + (payload.title || payload.name)));
             chip.className = "tool" + (payload.status === "running" ? " run" : payload.status === "error" ? " bad" : " ok");
           } else if (event === "action") {
             actionCard(payload, batch);
