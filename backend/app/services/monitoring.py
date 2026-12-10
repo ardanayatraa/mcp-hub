@@ -30,6 +30,12 @@ from app.services.dashboard import scoped_events
 from app.tools import catalog, memory
 
 WINDOWS = {"5m": 300, "1h": 3600, "24h": 86400}
+# The timeline's bars: how many seconds each one covers, per window.
+BUCKETS = {"5m": 10, "1h": 60, "24h": 1800}
+# At most this many requests of a window are read one by one for the timeline and response times.
+TIMELINE_ROWS = 50000
+# The most common reasons requests were refused or failed.
+ISSUE_LIMIT = 6
 # A client or app with traffic this recently is shown as live.
 LIVE_SECONDS = 300
 EVENT_LIMIT = 60
@@ -48,7 +54,7 @@ STOPS = {code: gate for gate, codes in GATES.items() for code in codes}
 APP_FAILURES = {"SCHEMA_MISMATCH", "SSRF_BLOCKED", "CONNECTOR_DNS", "SECRET_UNAVAILABLE", "PAYLOAD_TOO_LARGE"}
 # Tools the Hub answers without calling the connected app.
 HUB_ANSWERED = {catalog.LIST_SOURCES, *memory.NAMES, "unrecognized"}
-UNKNOWN, PREVIEW = "unknown", "preview"
+UNKNOWN, PREVIEW, EMBED, GUEST = "unknown", "preview", "embed", "guest"
 
 
 def stopped_at(result: str, code: str | None) -> str | None:
@@ -77,13 +83,20 @@ def _iso(value: datetime | None) -> str | None:
 
 
 def _client_id(actor: str, app_id: str | None, key_ids: set[str]) -> str | None:
-    """The board node a request starts from, or None for a caller the board does not show."""
+    """The board node a request starts from, or None for a caller the board does not show.
+
+    The embedded chat's users are many people; the board shows them as one source per app: those who signed
+    in, and visitors of the public chat."""
 
     kind, _, ref = actor.partition(":")
     if kind == "service" and ref in key_ids and app_id is not None:
         return ref
     if actor == "service:unknown":
         return UNKNOWN
+    if kind == "embed" and app_id is not None:
+        return f"{EMBED}:{app_id}"
+    if kind == "embed-guest" and app_id is not None:
+        return f"{GUEST}:{app_id}"
     return PREVIEW if kind == "admin" and app_id is not None else None
 
 
@@ -216,6 +229,14 @@ def snapshot(db: Session, settings: Settings, *, window: str, app_ids: set[str] 
         clients.append({"id": pseudo, "kind": pseudo, "name": name, "app": None, "app_name": None, "state": state,
                         "reason": "not_recognized" if pseudo == UNKNOWN else None, "can_write": False, "profile": None,
                         "last_used_at": None, **_numbers(stats)})
+    for client_id in sorted(key for key in client_stats if key.partition(":")[0] in (EMBED, GUEST)):
+        kind, _, app_id = client_id.partition(":")
+        connector, application = by_app[app_id]
+        stats = client_stats[client_id]
+        clients.append({"id": client_id, "kind": kind, "name": "Chat widget" if kind == EMBED else "Public chat",
+                        "app": connector.id, "app_name": application.name,
+                        "state": "live" if live(stats) else "on", "reason": None, "can_write": False, "profile": None,
+                        "last_used_at": _iso(stats["last"]), **_numbers(stats)})
 
     apps = []
     for connector, application in pairs:
@@ -275,8 +296,39 @@ def snapshot(db: Session, settings: Settings, *, window: str, app_ids: set[str] 
             "destination": target, "stopped_at": stop, "result": row.result, "error_code": row.error_code,
             "duration_ms": row.duration_ms, "trace_id": row.trace_id})
 
+    step = BUCKETS[window]
+    count = seconds // step
+    origin = now - timedelta(seconds=count * step)
+    timeline = [{"at": (origin + timedelta(seconds=index * step)).isoformat(), "passed": 0, "blocked": 0, "failed": 0}
+                for index in range(count)]
+    durations: list[int] = []
+    issues: dict[str, dict] = {}
+    for actor, app_key, environment, created, result, code, duration in db.execute(
+            traffic.with_only_columns(AuditEvent.actor_ref, AuditEvent.app_key, AuditEvent.environment,
+                                      AuditEvent.created_at, AuditEvent.result, AuditEvent.error_code,
+                                      AuditEvent.duration_ms)
+            .order_by(AuditEvent.created_at.desc()).limit(TIMELINE_ROWS)):
+        if _client_id(actor, by_key.get((app_key, environment)), key_ids) is None:
+            continue
+        stop = stopped_at(result, code)
+        outcome = "passed" if stop is None else "blocked" if stop in GATES else "failed"
+        index = int((as_utc(created) - origin).total_seconds() // step)
+        if 0 <= index < count:
+            timeline[index][outcome] += 1
+        if isinstance(duration, int) and duration > 0 and outcome != "blocked":
+            durations.append(duration)
+        if stop is not None:
+            issue = issues.setdefault(code or "UNKNOWN", {"code": code or "UNKNOWN", "stage": stop, "count": 0})
+            issue["count"] += 1
+    durations.sort()
+    response = {"average_ms": round(sum(durations) / len(durations)) if durations else None,
+                "p95_ms": durations[min(len(durations) - 1, int(len(durations) * 0.95))] if durations else None,
+                "measured": len(durations)}
+
     return {
-        "as_of": now.isoformat(), "window": window, "window_seconds": seconds, "live_seconds": LIVE_SECONDS,
+        "as_of": now.isoformat(), "window": window, "bucket_seconds": step, "timeline": timeline,
+        "response": response,
+        "issues": sorted(issues.values(), key=lambda item: (-item["count"], item["code"]))[:ISSUE_LIMIT], "window_seconds": seconds, "live_seconds": LIVE_SECONDS,
         "totals": {**totals, "per_minute": round(totals["requests"] / (seconds / 60), 2)},
         "gates": [{"key": gate, "stopped": gate_stats[gate]["stopped"],
                    "codes": [{"code": code, "count": count} for code, count in

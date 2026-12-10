@@ -128,3 +128,37 @@ def test_board_is_scoped_and_checks_its_window(admin, monkeypatch):
     assert scoped["totals"]["requests"] == 0
     client.cookies.clear()
     assert client.get("/api/admin/v1/monitoring").status_code == 401
+
+
+def test_embedded_chat_traffic_timeline_and_response_times(admin, monkeypatch):
+    from app.persistence.session import open_session
+    from app.security.audit import record_audit
+
+    helpers.dns(monkeypatch)
+    with helpers.source():
+        app = connect_app(admin)
+    with open_session() as db:
+        for actor, result, code, duration in (("embed:link-1", "success", None, 1000),
+                                              ("embed:link-2", "success", None, 3000),
+                                              ("embed:link-2", "error", "MODEL_BUSY", 500),
+                                              ("embed-guest:x:visitor", "error", "RATE_LIMITED", 5)):
+            record_audit(db, action="chat.turn", actor_ref=actor, app_key="your_app", environment="dev",
+                         result=result, error_code=code, duration_ms=duration)
+        db.commit()
+    data = board(admin)
+
+    # Signed-in chat users and public visitors each show as one source of their app.
+    sources = {row["kind"]: row for row in data["clients"] if row["kind"] in ("embed", "guest")}
+    assert (sources["embed"]["name"], sources["embed"]["app"], sources["embed"]["requests"], sources["embed"]["failed"]) == \
+        ("Chat widget", app["connector_id"], 3, 1)
+    assert (sources["guest"]["name"], sources["guest"]["requests"], sources["guest"]["blocked"]) == ("Public chat", 1, 1)
+    assert data["totals"] == {"requests": 4, "passed": 2, "blocked": 1, "failed": 1, "per_minute": 0.8}
+    # Bars of 10 seconds over the last 5 minutes; the newest holds every request just made.
+    assert data["bucket_seconds"] == 10 and len(data["timeline"]) == 30
+    assert data["timeline"][-1] == {**data["timeline"][-1], "passed": 2, "blocked": 1, "failed": 1}
+    # Refused requests never reached anything, so they leave the response times alone.
+    assert data["response"] == {"average_ms": 1500, "p95_ms": 3000, "measured": 3}
+    assert data["issues"] == [{"code": "MODEL_BUSY", "stage": "model", "count": 1},
+                              {"code": "RATE_LIMITED", "stage": "limits", "count": 1}]
+    assert {event["client"] for event in data["events"]} == {sources["embed"]["id"], sources["guest"]["id"]}
+    assert len(board(admin, "24h")["timeline"]) == 48

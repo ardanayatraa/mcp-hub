@@ -114,13 +114,16 @@ const auto = computed(() => {
   clients.shown.forEach((client, index) => {
     const write = t(client.can_write ? "read + write" : "read only");
     nodes.push({
-      id: `client:${client.id}`, kind: "client", group: "clients", x: LEFT_X, y: row(leftTop, index), title: client.name,
-      icon: client.kind === "preview" ? "users" : "key",
-      sub: client.kind === "key" ? `${client.app_name} · ${write}` : t(client.kind === "preview" ? "An admin trying the chat" : "Requests without a valid key"),
+      id: `client:${client.id}`, kind: "client", group: "clients", x: LEFT_X, y: row(leftTop, index), title: t(client.name),
+      icon: { key: "key", preview: "users", embed: "chat", guest: "globe", unknown: "alert" }[client.kind],
+      sub: client.kind === "key" ? `${client.app_name} · ${write}`
+        : client.kind === "embed" || client.kind === "guest" ? `${client.app_name} · ${t(client.kind === "embed" ? "signed-in users" : "visitors")}`
+        : t(client.kind === "preview" ? "An admin trying the chat" : "Requests without a valid key"),
       line: client.requests ? `${plural(client.requests, "request")} · ${t("{n} stopped", { n: client.blocked })}`
         : client.last_used_at ? t("No requests · used {time}", { time: timeAgo(client.last_used_at) }) : t("Never used yet"),
       state: client.state, reason: client.reason, requests: client.requests,
-      to: client.kind === "key" && client.app ? `/apps/${client.app}?tab=keys` : client.kind === "preview" ? "/activity" : null,
+      to: client.kind === "key" && client.app ? `/apps/${client.app}?tab=keys` : (client.kind === "embed" || client.kind === "guest") ? "/chat-agent"
+        : client.kind === "preview" ? "/activity" : null,
       side: "left",
       detail: [client.app_name ? t("App: {name}", { name: client.app_name }) : "", client.kind === "key" ? t(client.can_write ? "Can read and write" : "Read only") : "",
                client.profile ? t("Access profile: {name}", { name: client.profile }) : "",

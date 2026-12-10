@@ -573,7 +573,8 @@ export type GateKey = "key" | "privacy" | "permissions" | "limits";
 export interface MonitorCounts { requests: number; failed: number; last_seen_at: string | null }
 export interface MonitorClient extends MonitorCounts {
   id: string;
-  kind: "key" | "unknown" | "preview";
+  /** key: an app server's client key · embed: the app's chat widget (signed-in users) · guest: its public chat. */
+  kind: "key" | "unknown" | "preview" | "embed" | "guest";
   name: string;
   /** The connector id of the client's app. */
   app: string | null;
@@ -627,7 +628,15 @@ export interface MonitoringBoard {
   models: MonitorModel[];
   hub: { answered: number };
   events: MonitorEvent[];
+  /** Requests per bar of bucket_seconds, oldest first, covering the window. */
+  bucket_seconds: number;
+  timeline: MonitorBucket[];
+  /** Response times of the requests that got past the checks. */
+  response: { average_ms: number | null; p95_ms: number | null; measured: number };
+  /** The most common reasons requests were refused or failed. */
+  issues: { code: string; stage: GateKey | "app" | "model" | "hub"; count: number }[];
 }
+export interface MonitorBucket { at: string; passed: number; blocked: number; failed: number }
 
 export interface SystemInfo {
   version: string;
