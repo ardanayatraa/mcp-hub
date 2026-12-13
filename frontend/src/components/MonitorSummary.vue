@@ -7,15 +7,17 @@ import MonitorTimeline from "@/components/MonitorTimeline.vue";
 import { numberLocale, t } from "@/i18n";
 import type { MonitorClient, MonitorEvent, MonitorState, MonitoringBoard } from "@/services/hub";
 import { badgeClass, timeAgo } from "@/utils/format";
-import { GATE_ORDER, GATES, STAGE_LABEL, WINDOW_TEXT, issueText, stateText, type Stage } from "@/utils/monitoring";
+import { GATE_ORDER, GATES, STAGE_LABEL, STATE_LABEL, WINDOW_TEXT, issueText, stateText, type Stage } from "@/utils/monitoring";
 
 const props = defineProps<{ board: MonitoringBoard }>();
 
 const SLOW_MS = 10_000;
+const PREVIEW_LIMIT = 4;
+const expanded = ref({ attention: false, issues: false, events: false, sources: false, destinations: false });
 const windowText = computed(() => WINDOW_TEXT[props.board.window] ?? t("this window"));
 const totals = computed(() => props.board.totals);
 const number = (value: number) => value.toLocaleString(numberLocale());
-const percent = (part: number, whole: number) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
+const percent = (part: number, whole: number) => number(whole ? Math.round((part / whole) * 1000) / 10 : 0);
 
 function duration(ms: number | null | undefined): string {
   if (ms === null || ms === undefined) return "—";
@@ -27,40 +29,43 @@ function duration(ms: number | null | undefined): string {
 const tiles = computed(() => {
   const all = totals.value;
   const response = props.board.response;
+  const lowSuccess = all.requests > 0 && all.passed / all.requests < 0.8;
+  const share = (count: number) => all.requests ? t("{pct}% of requests", { pct: percent(count, all.requests) }) : t("No requests yet");
   return [
     { key: "requests", icon: "activity", label: t("Requests"), value: number(all.requests),
-      hint: t("{n} per minute", { n: all.per_minute.toLocaleString(numberLocale()) }), tone: "" },
-    { key: "success", icon: "check", label: t("Succeeded"), value: all.requests ? `${percent(all.passed, all.requests)}%` : "—",
+      hint: t("{n} per minute", { n: number(all.per_minute) }), iconTone: "bg-chart-1/10 text-chart-1", tone: "" },
+    { key: "success", icon: "check", label: t("Success rate"), value: all.requests ? `${percent(all.passed, all.requests)}%` : "—",
       hint: all.requests ? t("{n} of {total} requests", { n: number(all.passed), total: number(all.requests) }) : t("No requests yet"),
-      tone: all.requests && all.passed / all.requests < 0.8 ? "text-bad" : "" },
+      iconTone: lowSuccess ? "bg-bad-soft text-bad" : "bg-ok-soft text-ok", tone: lowSuccess ? "text-bad" : "" },
     { key: "blocked", icon: "shield", label: t("Refused by a check"), value: number(all.blocked),
-      hint: t("security checks and limits"), tone: all.blocked ? "text-warn" : "" },
+      hint: share(all.blocked), iconTone: "bg-warn-soft text-warn", tone: all.blocked ? "text-warn" : "" },
     { key: "failed", icon: "alert", label: t("Failed"), value: number(all.failed),
-      hint: t("in the app, the AI model or the Hub"), tone: all.failed ? "text-bad" : "" },
+      hint: share(all.failed), iconTone: "bg-bad-soft text-bad", tone: all.failed ? "text-bad" : "" },
     { key: "response", icon: "clock", label: t("Response time"), value: duration(response.average_ms),
-      hint: response.p95_ms ? t("average · 95% under {time}", { time: duration(response.p95_ms) }) : t("average"), tone: "" },
+      hint: response.p95_ms != null ? t("average · 95% under {time}", { time: duration(response.p95_ms) }) : t("average"),
+      iconTone: "bg-muted text-subtle", tone: "" },
   ];
 });
 
 // What needs attention, worst first. Each item links to where it is fixed.
-interface Attention { tone: "bad" | "warn" | "info"; text: string; to: string }
+interface Attention { id: string; tone: "bad" | "warn" | "info"; text: string; to: string }
 const attention = computed<Attention[]>(() => {
   const items: Attention[] = [];
   const all = totals.value;
   if (all.requests >= 5 && all.failed / all.requests >= 0.2) {
-    items.push({ tone: "bad", to: "#activity", text: t("{pct}% of requests failed in the {window}. See the problems below.",
+    items.push({ id: "failures", tone: "bad", to: "#monitor-problems", text: t("{pct}% of requests failed in the {window}. See the problems below.",
                                                        { pct: percent(all.failed, all.requests), window: windowText.value }) });
   }
   for (const app of props.board.apps) {
-    if (app.state === "warn") items.push({ tone: "bad", to: `/apps/${app.id}`, text: `${app.name}: ${stateText(app.state, app.reason)}` });
-    else if (app.state === "off" && app.reason === "setup") items.push({ tone: "info", to: `/apps/${app.id}`, text: `${app.name}: ${stateText(app.state, app.reason)}` });
+    if (app.state === "warn") items.push({ id: `app:${app.id}`, tone: "bad", to: `/apps/${app.id}`, text: `${app.name}: ${stateText(app.state, app.reason)}` });
+    else if (app.state === "off" && app.reason === "setup") items.push({ id: `app:${app.id}`, tone: "info", to: `/apps/${app.id}`, text: `${app.name}: ${stateText(app.state, app.reason)}` });
   }
   for (const model of props.board.models) {
-    if (model.state === "off") items.push({ tone: "warn", to: "/providers", text: `${model.name}: ${stateText(model.state, model.reason)}` });
+    if (model.state === "off") items.push({ id: `model:${model.key}`, tone: "warn", to: "/providers", text: `${model.name}: ${stateText(model.state, model.reason)}` });
   }
   for (const client of props.board.clients) {
     if (client.kind === "key" && client.state === "off" && client.reason && client.reason !== "revoked") {
-      items.push({ tone: "warn", to: client.app ? `/apps/${client.app}?tab=keys` : "/access",
+      items.push({ id: `client:${client.id}`, tone: "warn", to: client.app ? `/apps/${client.app}?tab=keys` : "/access",
                    text: `${client.name} (${client.app_name}): ${stateText(client.state, client.reason)}` });
     }
   }
@@ -137,7 +142,13 @@ function outcome(event: MonitorEvent) {
            detail: issueText(event.error_code, event.stopped_at as Stage).what };
 }
 const events = computed(() => props.board.events.filter((event) =>
-  filter.value === "all" || (filter.value === "problems" ? !!event.stopped_at : (event.duration_ms ?? 0) >= SLOW_MS)));
+  filter.value === "all" || (filter.value === "problems" ? !!event.stopped_at : (event.duration_ms ?? 0) >= SLOW_MS))
+  .map((event) => ({
+    id: event.id, at: event.at, kind: event.kind, title: event.kind === "chat" ? t(event.label) : event.label,
+    source: from(event), destination: to(event), result: outcome(event), duration: duration(event.duration_ms),
+    slow: (event.duration_ms ?? 0) >= SLOW_MS, trace: { path: "/activity", query: { trace_id: event.trace_id } },
+  })));
+const visibleEvents = computed(() => expanded.value.events ? events.value : events.value.slice(0, PREVIEW_LIMIT));
 const counts = computed(() => ({
   problems: props.board.events.filter((event) => event.stopped_at).length,
   slow: props.board.events.filter((event) => (event.duration_ms ?? 0) >= SLOW_MS).length,
@@ -146,209 +157,291 @@ const showTable = ref(false);
 </script>
 
 <template>
-  <!-- What needs attention -->
-  <section class="mb-6" aria-labelledby="attention-title">
-    <h2 id="attention-title" class="sr-only">{{ $t("Needs attention") }}</h2>
-    <div v-if="!attention.length" class="flex items-center gap-3 rounded-xl border border-line bg-ok-soft px-4 py-3 text-sm text-ink">
-      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ok text-surface"><AppIcon name="check" :size="15" /></span>
-      <span><strong class="font-semibold">{{ $t("Everything is working.") }}</strong>
-        {{ $t("No app, model or key needs attention.") }}</span>
-    </div>
-    <ul v-else class="space-y-2">
-      <li v-for="(item, index) in attention" :key="index">
-        <component :is="item.to.startsWith('#') ? 'a' : 'RouterLink'" v-bind="item.to.startsWith('#') ? { href: item.to } : { to: item.to }"
-                   class="flex items-center gap-3 rounded-xl border px-4 py-3 text-sm transition-colors hover:bg-muted/40"
-                   :class="item.tone === 'bad' ? 'border-bad/40 bg-bad-soft' : item.tone === 'warn' ? 'border-warn/40 bg-warn-soft' : 'border-line bg-surface'">
-          <AppIcon :name="item.tone === 'info' ? 'info' : 'alert'" :size="16"
-                   :class="item.tone === 'bad' ? 'text-bad' : item.tone === 'warn' ? 'text-warn' : 'text-subtle'" />
-          <span class="min-w-0 flex-1 text-ink">{{ item.text }}</span>
-          <AppIcon name="chevron-right" :size="14" class="shrink-0 text-subtle" />
-        </component>
-      </li>
-    </ul>
-  </section>
-
-  <!-- Headline numbers -->
-  <section class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" :aria-label="$t('Headline numbers')">
-    <div v-for="tile in tiles" :key="tile.key" class="card">
-      <div class="flex items-center justify-between gap-2 px-5 pt-5">
-        <p class="truncate text-sm font-medium">{{ tile.label }}</p>
-        <AppIcon :name="tile.icon" :size="16" class="text-subtle" />
+  <div class="monitor-summary space-y-5">
+    <section :aria-label="$t('Needs attention')">
+      <p v-if="!attention.length" class="flex items-center gap-2.5 rounded-xl border border-ok/25 bg-ok-soft px-4 py-3 text-sm font-medium text-ink">
+        <AppIcon name="check" :size="18" class="text-ok" />{{ $t("No app, model or key needs attention.") }}
+      </p>
+      <div v-else class="overflow-hidden rounded-xl border"
+           :class="attention[0].tone === 'bad' ? 'border-bad/30 bg-bad-soft' : attention[0].tone === 'warn' ? 'border-warn/30 bg-warn-soft' : 'border-line bg-muted'">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
+          <h2 class="flex items-center gap-2 text-sm font-semibold text-ink">
+            <AppIcon :name="attention[0].tone === 'info' ? 'info' : 'alert'" :size="17"
+                     :class="attention[0].tone === 'bad' ? 'text-bad' : attention[0].tone === 'warn' ? 'text-warn' : 'text-subtle'" />
+            {{ $t("Needs attention") }}
+          </h2>
+          <button v-if="attention.length > 1" type="button" class="disclosure" aria-controls="monitor-attention"
+                  :aria-expanded="expanded.attention" @click="expanded.attention = !expanded.attention">
+            {{ expanded.attention ? $t("Show less") : $t("Show all ({n})", { n: number(attention.length) }) }}
+            <AppIcon :name="expanded.attention ? 'chevron-up' : 'chevron-down'" :size="14" />
+          </button>
+        </div>
+        <ul id="monitor-attention" class="divide-y divide-ink/10 px-4 pb-1.5">
+          <li v-for="item in (expanded.attention ? attention : attention.slice(0, 1))" :key="item.id">
+            <component :is="item.to.startsWith('#') ? 'a' : 'RouterLink'" v-bind="item.to.startsWith('#') ? { href: item.to } : { to: item.to }"
+                       class="flex items-center justify-between gap-3 rounded-sm py-2 text-sm text-ink hover:underline">
+              <span class="min-w-0 break-words">{{ item.text }}</span><AppIcon name="chevron-right" :size="14" />
+            </component>
+          </li>
+        </ul>
       </div>
-      <div class="px-5 pb-5 pt-2">
-        <p class="text-2xl font-semibold" :class="tile.tone">{{ tile.value }}</p>
-        <p class="mt-1 text-xs text-subtle">{{ tile.hint }}</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- Requests over time -->
-  <section class="card mb-6">
-    <div class="flex flex-wrap items-start justify-between gap-3 p-6 pb-4">
-      <div class="min-w-0">
-        <h2 class="card-title">{{ $t("Requests over time") }}</h2>
-        <p class="card-description mt-1.5">{{ $t("Every request in the {window}: succeeded, refused by a check, or failed.", { window: windowText }) }}</p>
-      </div>
-      <div class="segmented" role="group" :aria-label="$t('View')">
-        <button type="button" class="segmented-item" :aria-pressed="!showTable" @click="showTable = false">{{ $t("Chart") }}</button>
-        <button type="button" class="segmented-item" :aria-pressed="showTable" @click="showTable = true">{{ $t("Table") }}</button>
-      </div>
-    </div>
-    <div class="px-6 pb-6">
-      <MonitorTimeline :buckets="board.timeline" :bucket-seconds="board.bucket_seconds" :table="showTable" />
-    </div>
-  </section>
-
-  <!-- From where, to where -->
-  <div class="mb-6 grid gap-6 lg:grid-cols-2">
-    <section class="card min-w-0">
-      <div class="p-6 pb-3">
-        <h2 class="card-title">{{ $t("Where requests come from") }}</h2>
-        <p class="card-description mt-1.5">{{ $t("App servers with a client key, and each app's chat widget.") }}</p>
-      </div>
-      <ul v-if="sources.length" class="flex flex-col gap-1 px-4 pb-5">
-        <li v-for="source in sources" :key="source.id" class="rounded-lg px-2 py-2.5" :class="source.state === 'off' ? 'opacity-60' : ''">
-          <div class="flex items-center gap-3">
-            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-subtle"><AppIcon :name="source.icon" :size="15" /></span>
-            <div class="min-w-0 flex-1">
-              <p class="flex items-center gap-2 truncate text-sm font-medium text-ink">
-                <span class="h-2 w-2 shrink-0 rounded-full" :class="STATE_DOT[source.state]" :title="stateText(source.state, source.reason)" />
-                <span class="truncate">{{ source.title }}</span>
-              </p>
-              <p class="truncate text-xs text-subtle">{{ source.sub }}</p>
-            </div>
-            <div class="shrink-0 text-right">
-              <p class="text-sm font-semibold tabular-nums text-ink">{{ number(source.requests) }}</p>
-              <p class="text-xs tabular-nums text-subtle">
-                <template v-if="source.blocked || source.failed">
-                  <span v-if="source.blocked" class="text-warn">{{ $t("{n} refused", { n: source.blocked }) }}</span>
-                  <span v-if="source.blocked && source.failed"> · </span>
-                  <span v-if="source.failed" class="text-bad">{{ $t("{n} failed", { n: source.failed }) }}</span>
-                </template>
-                <template v-else-if="source.requests">{{ timeAgo(source.last_seen_at) }}</template>
-                <template v-else>{{ source.last_used_at ? $t("used {time}", { time: timeAgo(source.last_used_at) }) : $t("not used yet") }}</template>
-              </p>
-            </div>
-          </div>
-          <div v-if="source.requests" class="ml-11 mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-            <span class="block h-full rounded-full bg-chart-1" :style="{ width: `${Math.max(2, source.share)}%` }" />
-          </div>
-        </li>
-      </ul>
-      <p v-else class="px-6 pb-6 text-sm text-subtle">{{ $t("No client keys or chat widgets yet.") }}</p>
     </section>
 
-    <section class="card min-w-0">
-      <div class="p-6 pb-3">
-        <h2 class="card-title">{{ $t("Where requests go") }}</h2>
-        <p class="card-description mt-1.5">{{ $t("Connected apps that answered with data, and AI models that wrote chat answers.") }}</p>
+    <section class="metric-grid" :aria-label="$t('Headline numbers')">
+      <div v-for="tile in tiles" :key="tile.key" class="card metric" :class="{ 'metric-primary': tile.key === 'requests' }">
+        <div class="metric-label flex items-center gap-2">
+          <span class="metric-icon grid h-7 w-7 shrink-0 place-items-center rounded-lg" :class="tile.iconTone"><AppIcon :name="tile.icon" :size="15" /></span>
+          <p class="min-w-0 text-sm font-medium leading-tight [overflow-wrap:anywhere]">{{ tile.label }}</p>
+        </div>
+        <p class="metric-value text-[1.75rem] font-semibold leading-tight tracking-tight tabular-nums" :class="tile.tone">{{ tile.value }}</p>
+        <p class="metric-hint text-xs leading-relaxed text-subtle">{{ tile.hint }}</p>
       </div>
-      <ul class="flex flex-col gap-1 px-4 pb-5">
-        <li v-for="item in destinations" :key="item.id">
-          <component :is="item.to ? 'RouterLink' : 'div'" v-bind="item.to ? { to: item.to } : {}"
-                     class="block rounded-lg px-2 py-2.5" :class="[item.to ? 'transition-colors hover:bg-muted/50' : '', item.state === 'off' ? 'opacity-60' : '']">
-            <div class="flex items-center gap-3">
-              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-subtle"><AppIcon :name="item.icon" :size="15" /></span>
+    </section>
+
+    <div class="analysis-grid grid items-start gap-5">
+      <section class="card min-w-0">
+        <div class="summary-header">
+          <h2 class="panel-title">{{ $t("Requests over time") }}</h2>
+          <div class="segmented" role="group" :aria-label="$t('Requests over time')">
+            <button type="button" class="segmented-item" :aria-pressed="!showTable" @click="showTable = false">{{ $t("Chart") }}</button>
+            <button type="button" class="segmented-item" :aria-pressed="showTable" @click="showTable = true">{{ $t("Table") }}</button>
+          </div>
+        </div>
+        <div class="px-4 pb-4 sm:px-5 sm:pb-5">
+          <MonitorTimeline :buckets="board.timeline" :bucket-seconds="board.bucket_seconds" :table="showTable" />
+        </div>
+      </section>
+
+      <section id="monitor-problems" class="card min-w-0 scroll-mt-5">
+        <div class="summary-header">
+          <h2 class="panel-title">{{ $t("Most common problems") }}</h2>
+          <button v-if="issues.length > PREVIEW_LIMIT" type="button" class="disclosure" aria-controls="monitor-issues"
+                  :aria-expanded="expanded.issues" @click="expanded.issues = !expanded.issues">
+            {{ expanded.issues ? $t("Show less") : $t("Show all ({n})", { n: number(issues.length) }) }}
+            <AppIcon :name="expanded.issues ? 'chevron-up' : 'chevron-down'" :size="14" />
+          </button>
+        </div>
+        <p v-if="!issues.length" class="mx-4 mb-4 flex items-center gap-2 rounded-lg bg-muted/50 p-3 text-sm text-subtle sm:mx-5">
+          <AppIcon name="check" :size="16" class="text-ok" />{{ $t("No refused or failed requests.") }}
+        </p>
+        <ul v-else id="monitor-issues" class="divide-y divide-line border-t border-line px-4 sm:px-5">
+          <li v-for="issue in (expanded.issues ? issues : issues.slice(0, PREVIEW_LIMIT))" :key="issue.code">
+            <details class="group">
+              <summary class="flex cursor-pointer list-none items-start gap-2 py-3">
+                <span :class="badgeClass(issue.refused ? 'warn' : 'bad')" class="shrink-0 tabular-nums">{{ number(issue.count) }}×</span>
+                <span class="min-w-0 flex-1 text-sm font-medium">{{ issue.what }}</span>
+                <AppIcon name="chevron-down" :size="14" class="mt-1 text-subtle group-open:rotate-180" />
+              </summary>
+              <p class="pb-3 text-sm text-subtle">{{ issue.stageLabel }} · <span class="break-all font-mono text-xs">{{ issue.code }}</span>
+                <span v-if="issue.fix" class="mt-1 block">{{ issue.fix }}</span></p>
+            </details>
+          </li>
+        </ul>
+        <details class="border-t border-line px-4 sm:px-5">
+          <summary class="flex cursor-pointer list-none items-center gap-2 py-3 text-sm font-medium">
+            <AppIcon name="shield" :size="15" class="text-subtle" /><span class="min-w-0 flex-1">{{ $t("Checks every request passes") }}</span>
+            <AppIcon name="chevron-down" :size="14" class="disclosure-icon text-subtle" />
+          </summary>
+          <ol class="divide-y divide-line pb-2">
+            <li v-for="gate in gates" :key="gate.key" class="py-3">
+              <p class="flex flex-wrap items-center gap-2 text-sm font-medium">
+                <AppIcon :name="gate.icon" :size="15" class="text-subtle" />{{ gate.name }}
+                <span class="ml-auto text-xs tabular-nums" :class="gate.stopped ? 'text-warn' : 'text-subtle'">
+                  {{ gate.stopped ? $t("{n} refused", { n: number(gate.stopped) }) : $t("none refused") }}</span>
+              </p>
+              <p class="mt-1 text-sm text-subtle">{{ gate.help }}</p>
+            </li>
+          </ol>
+        </details>
+      </section>
+    </div>
+
+    <section id="activity" class="card overflow-hidden">
+      <div class="summary-header">
+        <div class="min-w-0">
+          <h2 class="panel-title">{{ $t("Latest requests") }}</h2>
+          <p class="mt-1 text-sm text-subtle">{{ $t("The newest {n} requests. Open one to see its full trace in the activity log.", { n: number(board.events.length) }) }}</p>
+        </div>
+        <div class="segmented" role="group" :aria-label="$t('Show')">
+          <button type="button" class="segmented-item" :aria-pressed="filter === 'all'" @click="filter = 'all'">{{ $t("All") }}</button>
+          <button type="button" class="segmented-item" :aria-pressed="filter === 'problems'" @click="filter = 'problems'">
+            {{ $t("Problems") }} <span class="tabular-nums">{{ number(counts.problems) }}</span></button>
+          <button type="button" class="segmented-item" :aria-pressed="filter === 'slow'" @click="filter = 'slow'">
+            {{ $t("Slow") }} <span class="tabular-nums">{{ number(counts.slow) }}</span></button>
+        </div>
+      </div>
+      <div id="monitor-events">
+        <template v-if="events.length">
+          <table class="tbl event-table table-fixed border-t border-line">
+            <thead class="bg-muted/50">
+              <tr><th class="w-[12%]">{{ $t("When") }}</th><th class="w-[23%]">{{ $t("Request") }}</th><th class="w-[17%]">{{ $t("From") }}</th>
+                <th class="w-[17%]">{{ $t("To") }}</th><th class="w-[19%]">{{ $t("Result") }}</th><th class="w-[12%] text-right">{{ $t("Time taken") }}</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="event in visibleEvents" :key="event.id">
+                <td class="text-xs text-subtle"><time :datetime="event.at" :title="new Date(event.at).toLocaleString(numberLocale())">{{ timeAgo(event.at) }}</time></td>
+                <td><RouterLink :to="event.trace" class="link">{{ event.title }}</RouterLink>
+                  <span v-if="event.kind !== 'chat'" class="mt-1 block text-xs text-subtle">{{ $t(KIND_LABEL[event.kind]) }}</span></td>
+                <td>{{ event.source }}</td><td>{{ event.destination }}</td>
+                <td><span :class="badgeClass(event.result.tone)">{{ event.result.label }}</span>
+                  <p v-if="event.result.detail" class="mt-1 text-xs text-subtle">{{ event.result.detail }}</p></td>
+                <td class="text-right tabular-nums" :class="{ 'text-warn': event.slow }">{{ event.duration }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <ul class="event-list divide-y divide-line border-t border-line">
+            <li v-for="event in visibleEvents" :key="event.id" class="px-4 py-3 sm:px-5">
+              <div class="flex items-start justify-between gap-2">
+                <RouterLink :to="event.trace" class="link min-w-0 [overflow-wrap:anywhere]">{{ event.title }}</RouterLink>
+                <span :class="badgeClass(event.result.tone)" class="shrink-0">{{ event.result.label }}</span>
+              </div>
+              <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtle">
+                <time :datetime="event.at" :title="new Date(event.at).toLocaleString(numberLocale())">{{ timeAgo(event.at) }}</time>
+                <span v-if="event.kind !== 'chat'">{{ $t(KIND_LABEL[event.kind]) }}</span>
+                <span class="inline-flex items-center gap-1 tabular-nums" :class="{ 'text-warn': event.slow }">
+                  <AppIcon name="clock" :size="12" /><span class="sr-only">{{ $t("Time taken") }}</span>{{ event.duration }}</span>
+              </p>
+              <dl class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-sm [overflow-wrap:anywhere]">
+                <dt class="text-subtle">{{ $t("From") }}</dt><dd>{{ event.source }}</dd>
+                <dt class="text-subtle">{{ $t("To") }}</dt><dd>{{ event.destination }}</dd>
+              </dl>
+              <p v-if="event.result.detail" class="mt-1.5 text-sm text-subtle">{{ event.result.detail }}</p>
+            </li>
+          </ul>
+        </template>
+        <p v-else class="border-t border-line px-4 py-6 text-center text-sm text-subtle">
+          {{ filter === "all" ? $t("No requests in the {window}.", { window: windowText }) : filter === "problems" ? $t("No problems among the latest requests.")
+            : $t("No slow requests among the latest ones.") }}</p>
+      </div>
+      <div v-if="events.length > PREVIEW_LIMIT" class="border-t border-line px-4 py-2 sm:px-5">
+        <button type="button" class="disclosure" aria-controls="monitor-events" :aria-expanded="expanded.events" @click="expanded.events = !expanded.events">
+          {{ expanded.events ? $t("Show less") : $t("Show all ({n})", { n: number(events.length) }) }}
+          <AppIcon :name="expanded.events ? 'chevron-up' : 'chevron-down'" :size="14" />
+        </button>
+      </div>
+    </section>
+
+    <div class="inventory-grid grid items-start gap-5">
+      <section class="card min-w-0">
+        <div class="summary-header">
+          <h2 class="panel-title">{{ $t("Where requests come from") }}</h2>
+          <button v-if="sources.length > PREVIEW_LIMIT" type="button" class="disclosure" aria-controls="monitor-sources"
+                  :aria-expanded="expanded.sources" @click="expanded.sources = !expanded.sources">
+            {{ expanded.sources ? $t("Show less") : $t("Show all ({n})", { n: number(sources.length) }) }}
+            <AppIcon :name="expanded.sources ? 'chevron-up' : 'chevron-down'" :size="14" />
+          </button>
+        </div>
+        <ul v-if="sources.length" id="monitor-sources" class="inventory-list">
+          <li v-for="source in (expanded.sources ? sources : sources.slice(0, PREVIEW_LIMIT))" :key="source.id" class="py-3">
+            <div class="inventory-row">
+              <span class="inventory-icon"><AppIcon :name="source.icon" :size="16" /></span>
               <div class="min-w-0 flex-1">
-                <p class="flex items-center gap-2 truncate text-sm font-medium text-ink">
-                  <span class="h-2 w-2 shrink-0 rounded-full" :class="STATE_DOT[item.state]" :title="stateText(item.state, item.reason)" />
-                  <span class="truncate">{{ item.title }}</span>
-                </p>
-                <p class="truncate text-xs" :class="item.state === 'warn' || item.state === 'off' ? 'text-bad' : 'text-subtle'">
-                  {{ item.state === 'warn' || item.state === 'off' ? stateText(item.state, item.reason) : item.sub }}</p>
+                <p class="inventory-title">{{ source.title }}</p>
+                <p class="inventory-meta">{{ source.sub }}</p>
+                <p class="inventory-state" :title="stateText(source.state, source.reason)">
+                  <span class="state-dot" :class="STATE_DOT[source.state]" />
+                  {{ source.reason ? stateText(source.state, source.reason) : STATE_LABEL[source.state] }}</p>
               </div>
-              <div class="shrink-0 text-right">
-                <p class="text-sm font-semibold tabular-nums text-ink">{{ number(item.requests) }}</p>
-                <p class="text-xs tabular-nums" :class="item.failed ? 'text-bad' : 'text-subtle'">
-                  {{ item.failed ? $t("{n} failed", { n: item.failed }) : item.requests ? $t("all good") : $t("no requests") }}</p>
+              <div class="inventory-count">
+                <p class="font-semibold text-ink">{{ number(source.requests) }}<span class="sr-only"> {{ $t("Requests") }}</span></p>
+                <p v-if="source.blocked" class="text-xs text-warn">{{ $t("{n} refused", { n: number(source.blocked) }) }}</p>
+                <p v-if="source.failed" class="text-xs text-bad">{{ $t("{n} failed", { n: number(source.failed) }) }}</p>
+                <p v-if="!source.blocked && !source.failed" class="text-xs text-subtle">
+                  {{ source.requests ? timeAgo(source.last_seen_at) : source.last_used_at ? $t("used {time}", { time: timeAgo(source.last_used_at) }) : $t("not used yet") }}</p>
               </div>
             </div>
-            <div v-if="item.requests" class="ml-11 mt-2 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-              <span class="block h-full rounded-full bg-chart-1" :style="{ width: `${Math.max(2, item.share)}%` }" />
+            <div v-if="source.requests" class="traffic-bar" aria-hidden="true">
+              <span :style="{ width: Math.min(source.share, 100) + '%' }" />
             </div>
-          </component>
-        </li>
-      </ul>
-    </section>
+          </li>
+        </ul>
+        <p v-else class="px-4 pb-5 text-sm text-subtle sm:px-5">{{ $t("No client keys or chat widgets yet.") }}</p>
+      </section>
+
+      <section class="card min-w-0">
+        <div class="summary-header">
+          <h2 class="panel-title">{{ $t("Where requests go") }}</h2>
+          <button v-if="destinations.length > PREVIEW_LIMIT" type="button" class="disclosure" aria-controls="monitor-destinations"
+                  :aria-expanded="expanded.destinations" @click="expanded.destinations = !expanded.destinations">
+            {{ expanded.destinations ? $t("Show less") : $t("Show all ({n})", { n: number(destinations.length) }) }}
+            <AppIcon :name="expanded.destinations ? 'chevron-up' : 'chevron-down'" :size="14" />
+          </button>
+        </div>
+        <ul v-if="destinations.length" id="monitor-destinations" class="inventory-list">
+          <li v-for="item in (expanded.destinations ? destinations : destinations.slice(0, PREVIEW_LIMIT))" :key="item.id">
+            <component :is="item.to ? 'RouterLink' : 'div'" v-bind="item.to ? { to: item.to } : {}"
+                       class="block rounded py-3" :class="{ 'hover:bg-muted/50': item.to }">
+              <div class="inventory-row">
+                <span class="inventory-icon"><AppIcon :name="item.icon" :size="16" /></span>
+                <div class="min-w-0 flex-1">
+                  <p class="inventory-title" :class="{ link: item.to }">{{ item.title }}</p>
+                  <p class="inventory-meta">{{ item.sub }}</p>
+                  <p class="inventory-state" :title="stateText(item.state, item.reason)">
+                    <span class="state-dot" :class="STATE_DOT[item.state]" />
+                    {{ item.reason ? stateText(item.state, item.reason) : STATE_LABEL[item.state] }}</p>
+                </div>
+                <div class="inventory-count">
+                  <p class="font-semibold text-ink">{{ number(item.requests) }}<span class="sr-only"> {{ $t("Requests") }}</span></p>
+                  <p class="text-xs" :class="item.failed ? 'text-bad' : 'text-subtle'">
+                    {{ item.failed ? $t("{n} failed", { n: number(item.failed) }) : item.requests ? $t("all good") : $t("no requests") }}</p>
+                </div>
+              </div>
+              <div v-if="item.requests" class="traffic-bar" aria-hidden="true"><span :style="{ width: item.share + '%' }" /></div>
+            </component>
+          </li>
+        </ul>
+        <p v-else class="px-4 pb-5 text-sm text-subtle sm:px-5">{{ $t("No request destinations yet.") }}</p>
+      </section>
+    </div>
   </div>
-
-  <!-- Problems and the checks -->
-  <section class="card mb-6">
-    <div class="p-6 pb-4">
-      <h2 class="card-title">{{ $t("Most common problems") }}</h2>
-      <p class="card-description mt-1.5">{{ $t("Why requests were refused or failed in the {window}, and what to do.", { window: windowText }) }}</p>
-    </div>
-    <div class="px-6 pb-6">
-      <p v-if="!issues.length" class="flex items-center gap-2 rounded-lg border border-dashed border-line px-4 py-6 text-sm text-subtle">
-        <AppIcon name="check" :size="15" class="text-ok" />{{ $t("No refused or failed requests.") }}</p>
-      <ul v-else class="divide-y divide-line rounded-lg border border-line">
-        <li v-for="issue in issues" :key="issue.code" class="flex items-start gap-3 px-4 py-3">
-          <span :class="badgeClass(issue.refused ? 'warn' : 'bad')" class="mt-0.5 shrink-0 tabular-nums">{{ number(issue.count) }}×</span>
-          <div class="min-w-0 flex-1">
-            <p class="text-sm font-medium text-ink">{{ issue.what }}</p>
-            <p class="mt-0.5 text-xs text-subtle">
-              {{ issue.stageLabel }} · <span class="font-mono">{{ issue.code }}</span><template v-if="issue.fix"> · {{ issue.fix }}</template></p>
-          </div>
-        </li>
-      </ul>
-
-      <h3 class="mb-2 mt-6 text-sm font-medium text-ink">{{ $t("Checks every request passes") }}</h3>
-      <ol class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <li v-for="(gate, index) in gates" :key="gate.key" class="rounded-lg border border-line p-3">
-          <p class="flex items-center gap-2 text-sm font-medium text-ink">
-            <span class="flex h-5 w-5 items-center justify-center rounded-full bg-muted text-[11px] tabular-nums text-subtle">{{ index + 1 }}</span>
-            <AppIcon :name="gate.icon" :size="14" class="text-subtle" />{{ gate.name }}
-            <span class="ml-auto text-xs tabular-nums" :class="gate.stopped ? 'text-warn' : 'text-subtle'">
-              {{ gate.stopped ? $t("{n} refused", { n: gate.stopped }) : $t("none refused") }}</span>
-          </p>
-          <p class="mt-1.5 text-xs leading-relaxed text-subtle">{{ gate.help }}</p>
-        </li>
-      </ol>
-    </div>
-  </section>
-
-  <!-- Latest requests -->
-  <section id="activity" class="card">
-    <div class="flex flex-wrap items-start justify-between gap-3 p-6 pb-4">
-      <div class="min-w-0">
-        <h2 class="card-title">{{ $t("Latest requests") }}</h2>
-        <p class="card-description mt-1.5">{{ $t("The newest {n} requests. Open one to see its full trace in the activity log.", { n: board.events.length }) }}</p>
-      </div>
-      <div class="segmented" role="group" :aria-label="$t('Show')">
-        <button type="button" class="segmented-item" :aria-pressed="filter === 'all'" @click="filter = 'all'">{{ $t("All") }}</button>
-        <button type="button" class="segmented-item" :aria-pressed="filter === 'problems'" @click="filter = 'problems'">
-          {{ $t("Problems") }} <span class="text-xs tabular-nums text-subtle">{{ counts.problems }}</span></button>
-        <button type="button" class="segmented-item" :aria-pressed="filter === 'slow'" @click="filter = 'slow'">
-          {{ $t("Slow") }} <span class="text-xs tabular-nums text-subtle">{{ counts.slow }}</span></button>
-      </div>
-    </div>
-    <div class="overflow-x-auto px-6 pb-6">
-      <table v-if="events.length" class="tbl">
-        <thead>
-          <tr><th>{{ $t("When") }}</th><th>{{ $t("Request") }}</th><th>{{ $t("From") }}</th><th>{{ $t("To") }}</th>
-            <th>{{ $t("Result") }}</th><th class="text-right">{{ $t("Time taken") }}</th></tr>
-        </thead>
-        <tbody>
-          <tr v-for="event in events" :key="event.id">
-            <td class="whitespace-nowrap text-xs text-subtle" :title="new Date(event.at).toLocaleString(numberLocale())">{{ timeAgo(event.at) }}</td>
-            <td class="max-w-[16rem]">
-              <RouterLink :to="{ path: '/activity', query: { trace_id: event.trace_id } }" class="link block truncate text-sm">{{ event.kind === "chat" ? $t(event.label) : event.label }}</RouterLink>
-              <span v-if="event.kind !== 'chat'" class="text-xs text-subtle">{{ $t(KIND_LABEL[event.kind]) }}</span>
-            </td>
-            <td class="max-w-[14rem] truncate text-sm">{{ from(event) }}</td>
-            <td class="max-w-[12rem] truncate text-sm">{{ to(event) }}</td>
-            <td class="max-w-[20rem]">
-              <span :class="badgeClass(outcome(event).tone)">{{ outcome(event).label }}</span>
-              <p v-if="outcome(event).detail" class="mt-1 truncate text-xs text-subtle" :title="outcome(event).detail">{{ outcome(event).detail }}</p>
-            </td>
-            <td class="whitespace-nowrap text-right text-sm tabular-nums" :class="(event.duration_ms ?? 0) >= SLOW_MS ? 'text-warn' : ''">
-              {{ duration(event.duration_ms) }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-else class="rounded-lg border border-dashed border-line px-4 py-8 text-center text-sm text-subtle">
-        {{ filter === "all" ? $t("No requests in the {window}.", { window: windowText }) : filter === "problems" ? $t("No problems among the latest requests.")
-          : $t("No slow requests among the latest ones.") }}</p>
-    </div>
-  </section>
 </template>
+
+<style scoped>
+.monitor-summary { container-type: inline-size; }
+.metric-grid { @apply grid grid-cols-2 gap-3; }
+.metric { @apply min-w-0 p-4; }
+.metric-value { @apply mt-3; overflow-wrap: anywhere; }
+.metric-hint { @apply mt-1; }
+.metric-primary { @apply col-span-2 grid items-center gap-x-3 border-chart-1/30 bg-chart-1/5; grid-template-columns: minmax(0,1fr) auto; }
+.metric-primary .metric-value { @apply col-start-2 row-span-2 row-start-1 mt-0; }
+.metric-primary .metric-hint { @apply ml-9; }
+.summary-header { @apply flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5; }
+.panel-title { @apply text-lg font-semibold leading-tight tracking-tight; }
+.disclosure { @apply inline-flex min-h-8 items-center gap-1.5 rounded-sm text-sm font-medium text-ink hover:underline; }
+summary::-webkit-details-marker { display: none; }
+details[open] > summary > .disclosure-icon { transform: rotate(180deg); }
+.event-table { display: none; overflow-wrap: anywhere; }
+.inventory-list { @apply divide-y divide-line border-t border-line px-4 sm:px-5; }
+.inventory-row { @apply flex items-start gap-2.5; }
+.inventory-icon { @apply grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-muted text-subtle; }
+.inventory-title { @apply text-sm font-medium text-ink; overflow-wrap: anywhere; }
+.inventory-meta { @apply mt-0.5 text-xs leading-relaxed text-subtle; overflow-wrap: anywhere; }
+.inventory-state { @apply mt-1 flex items-center gap-1.5 text-xs text-subtle; }
+.inventory-count { @apply max-w-[40%] text-right text-sm tabular-nums; overflow-wrap: anywhere; }
+.state-dot { @apply h-2 w-2 shrink-0 rounded-full; }
+.traffic-bar { @apply ml-[2.625rem] mt-2 h-1 overflow-hidden rounded-full bg-muted; }
+.traffic-bar > span { @apply block h-full min-w-px rounded-full bg-chart-1; }
+
+@container (max-width: 23rem) {
+  .metric:not(.metric-primary) .metric-icon { display: none; }
+}
+@container (min-width: 41rem) and (max-width: 49.999rem) {
+  .metric-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .metric { grid-column: span 2; }
+  .metric:nth-last-child(-n+2) { grid-column: span 3; }
+}
+@container (min-width: 41rem) {
+  .metric-primary { @apply block; }
+  .metric-primary .metric-value { @apply mt-3; }
+  .metric-primary .metric-hint { @apply ml-0; }
+  .inventory-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 50rem) {
+  .metric-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .metric-primary { @apply col-span-1; }
+  .metric-label { min-height: 2.25rem; }
+  .analysis-grid { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
+  .event-table { display: table; }
+  .event-list { display: none; }
+}
+</style>

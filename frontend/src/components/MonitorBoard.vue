@@ -2,7 +2,7 @@
 // The live map, as a canvas: AI clients, the Hub with its four checks, and apps and models. Boxes can be
 // dragged into place (remembered in this browser), the canvas pans and zooms, and Tidy puts everything back.
 // Each new request travels the pipes as a drop of water; a check that refuses it closes its gate.
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { useRouter } from "vue-router";
 
 import type { GateKey, MonitorEvent, MonitorState, MonitoringBoard } from "@/services/hub";
@@ -19,7 +19,7 @@ const W = 1100;
 const NODE_W = 228;
 const NODE_H = 64;
 const GAP = 12;
-const HEAD = 30;
+const HEAD = 44;
 const PAD = 14;
 const LEFT_X = 12;
 const RIGHT_X = W - 12 - NODE_W;
@@ -274,20 +274,36 @@ const stage = ref<HTMLElement | null>(null);
 const shell = ref<HTMLElement | null>(null);
 const view = ref({ x: 0, y: 0, k: 1 });
 const size = ref({ width: 0, height: 0 });
-// Until someone pans, zooms or drags, the board keeps fitting itself to the canvas.
-const touched = ref(false);
+const framing = ref<"auto" | "overview" | "manual">("auto");
 const fullscreen = ref(false);
 let observer: ResizeObserver | undefined;
 
+const fitScale = computed(() => {
+  const { width, height } = size.value;
+  const { w, h } = layout.value.bounds;
+  return Math.min(Math.max(1, width - 32) / w, Math.max(1, height - 32) / h, 1.4);
+});
+const minScale = computed(() => Math.min(ZOOM_MIN, fitScale.value));
+
+function centerAt(point: Point, k: number) {
+  view.value = { k, x: size.value.width / 2 - point.x * k, y: size.value.height / 2 - point.y * k };
+}
 function fit() {
   const { width, height } = size.value;
-  if (!width || !height) return;
+  if (!width || !height || framing.value === "manual") return;
   const box = layout.value.bounds;
-  const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.min((width - 48) / box.w, (height - 72) / box.h, 1.4)));
-  view.value = { k, x: (width - box.w * k) / 2 - box.x * k, y: (height - box.h * k) / 2 - box.y * k + 12 };
+  const k = fitScale.value;
+  if (framing.value === "auto" && width < 800 && k < 0.8) {
+    // The first header belongs to the client column, including its empty state.
+    const header = layout.value.headers[0];
+    view.value = { k: 1, x: (width - NODE_W) / 2 - header.x, y: 16 - header.y };
+    return;
+  }
+  centerAt({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, k);
 }
 function fitNow() {
-  touched.value = false;
+  framing.value = "overview";
+  hovered.value = null;
   fit();
 }
 function tidy() {
@@ -297,10 +313,10 @@ function tidy() {
 }
 function zoomAt(factor: number, cx = size.value.width / 2, cy = size.value.height / 2) {
   const { x, y, k } = view.value;
-  const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k * factor));
+  const next = Math.min(ZOOM_MAX, Math.max(minScale.value, k * factor));
   const ratio = next / k;
   view.value = { k: next, x: cx - (cx - x) * ratio, y: cy - (cy - y) * ratio };
-  touched.value = true;
+  framing.value = "manual";
   hovered.value = null;
 }
 function wheel(event: WheelEvent) {
@@ -323,13 +339,13 @@ const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && fullscre
 onMounted(() => {
   observer = new ResizeObserver(([entry]) => {
     size.value = { width: entry.contentRect.width, height: entry.contentRect.height };
-    if (!touched.value) fit();
+    fit();
   });
   if (stage.value) observer.observe(stage.value);
   document.addEventListener("fullscreenchange", onFullscreen);
   document.addEventListener("keydown", onKey);
 });
-watch(() => layout.value.bounds, () => { if (!touched.value) fit(); });
+watch(() => layout.value.bounds, fit);
 
 interface Gesture { pointer: number; startX: number; startY: number; origin: Point; moved: boolean; id: string | null; node?: BoardNode }
 let gesture: Gesture | null = null;
@@ -353,7 +369,7 @@ function move(event: PointerEvent) {
   if (!gesture.moved) {
     gesture.moved = true;
     hovered.value = null;
-    touched.value = true;
+    framing.value = "manual";
     if (gesture.id) dragging.value = gesture.id;
     else panning.value = true;
   }
@@ -389,7 +405,7 @@ function nudge(event: KeyboardEvent, id: string, origin: Point) {
   if (!delta) return;
   event.preventDefault();
   saved.value = { ...saved.value, [id]: { x: origin.x + delta[0], y: origin.y + delta[1] } };
-  touched.value = true;
+  framing.value = "manual";
   persist();
 }
 
@@ -508,9 +524,44 @@ function fade(stamp: number | undefined): number {
 
 // --- Look and details ---------------------------------------------------------------------------------
 
-const hovered = ref<{ node?: BoardNode; gate?: GateKey } | null>(null);
+type MapTarget = { node: BoardNode; gate?: never } | { gate: GateKey; node?: never };
+const hovered = ref<MapTarget | null>(null);
 const gateStats = computed(() => Object.fromEntries(props.board.gates.map((gate) => [gate.key, gate])) as
   Record<GateKey, MonitoringBoard["gates"][number]>);
+
+const locations = computed(() => {
+  const group = (name: BoardNode["group"]) => layout.value.nodes.filter(node => node.group === name)
+    .map(node => ({ id: node.id, text: node.title + (node.kind === "client" && node.sub ? ` · ${node.sub}` : "") }));
+  return [
+    { label: t("AI clients"), items: group("clients") },
+    { label: "MCP Hub", items: GATE_ORDER.map(gate => ({ id: `gate:${gate}`, text: GATES[gate].name })) },
+    { label: t("Connected apps"), items: group("apps") },
+    { label: t("AI models"), items: group("models") },
+  ].filter(section => section.items.length);
+});
+
+function reveal(element: SVGGraphicsElement, jump = false) {
+  const frame = stage.value?.getBoundingClientRect();
+  if (!frame) return;
+  const box = element.getBoundingClientRect();
+  if (!jump && box.left >= frame.left && box.right <= frame.right && box.top >= frame.top && box.bottom <= frame.bottom) return;
+  const { x, y, k } = view.value;
+  framing.value = "manual";
+  centerAt({ x: (box.left + box.width / 2 - frame.left - x) / k, y: (box.top + box.height / 2 - frame.top - y) / k }, Math.max(1, k));
+}
+function locate(event: Event) {
+  const menu = event.currentTarget as HTMLSelectElement;
+  const target = stage.value?.querySelector<SVGGraphicsElement>(`[data-location="${CSS.escape(menu.value)}"]`);
+  if (!target) return;
+  reveal(target, true);
+  void nextTick(() => target.focus({ preventScroll: true }));
+  menu.value = "";
+}
+function focusTarget(event: FocusEvent, target: MapTarget) {
+  hovered.value = target;
+  const element = event.currentTarget as SVGGraphicsElement;
+  if (element.matches(":focus-visible")) reveal(element);
+}
 
 function badge(state: MonitorState) {
   const text = STATE_LABEL[state];
@@ -524,7 +575,7 @@ function titleRoom(node: BoardNode) {
   const room = NODE_W - 36 - (node.state ? badge(node.state).width + 10 : 0) - 10;
   return Math.max(6, Math.floor(room / (13 * 0.58)));
 }
-const LINE_CHARS = Math.floor((NODE_W - 36 - 10) / (11 * 0.56));
+const LINE_CHARS = Math.floor((NODE_W - 36 - 10) / (12 * 0.56));
 function nodeStroke(node: BoardNode) {
   if (dragging.value === node.id || hovered.value?.node?.id === node.id) return C.ink;
   if (node.state === "warn") return C.warn;
@@ -545,17 +596,21 @@ const tooltip = computed(() => {
   const L = layout.value;
   const { x: vx, y: vy, k } = view.value;
   const screen = (x: number, y: number) => ({ x: x * k + vx, y: y * k + vy });
-  const place = (point: Point, align: "left" | "right" | "center", above: boolean) => ({
-    left: `${point.x}px`, top: `${point.y}px`,
-    transform: `translate(${{ left: "0", right: "-100%", center: "-50%" }[align]}, ${above ? "-100%" : "0"})`,
-  });
+  const place = (point: Point, align: "left" | "right" | "center", above: boolean) => {
+    const width = Math.min(256, size.value.width - 16);
+    const left = point.x - { left: 0, right: width, center: width / 2 }[align];
+    return { width: `${width}px`, left: `${Math.max(8, Math.min(left, size.value.width - width - 8))}px`,
+      top: `${point.y}px`, transform: above ? "translateY(-100%)" : undefined };
+  };
   if (target.gate) {
     const gate = gateStats.value[target.gate];
     const codes = gate?.codes.slice(0, 4).map((item) => `${item.code}: ${item.count}`) ?? [];
-    return { style: place(screen(L.gates[target.gate], L.hub.y + 34), "center", false), title: t("{name} check", { name: GATES[target.gate].name }),
+    const above = screen(0, L.hub.y - 32).y > size.value.height / 2;
+    return { style: place(screen(L.gates[target.gate], L.hub.y + (above ? -100 : 34)), "center", above), title: t("{name} check", { name: GATES[target.gate].name }),
              state: t("{n} stopped in the {window}", { n: gate?.stopped ?? 0, window: windowText.value }), lines: [GATES[target.gate].help, ...codes] };
   }
-  const node = L.byId[target.node!.id] ?? target.node!;
+  const node = L.byId[target.node.id];
+  if (!node) return null;
   const top = screen(node.x, node.y);
   const bottom = screen(node.x, node.y + NODE_H);
   const right = screen(node.x + NODE_W, node.y).x;
@@ -577,9 +632,32 @@ const hubHot = computed(() => dragging.value === "hub");
 </script>
 
 <template>
-  <div ref="shell" class="bg-surface" :class="fullscreen ? 'fixed inset-0 z-50' : 'relative'">
-    <div ref="stage" class="relative h-[calc(100dvh-12.5rem)] min-h-[440px] touch-none overflow-hidden"
-         :class="[fullscreen ? '!h-full' : '', panning ? 'cursor-grabbing' : 'cursor-grab']" @mouseleave="hovered = null">
+  <div ref="shell" class="flex flex-col bg-surface" :class="fullscreen ? 'fixed inset-0 z-50' : 'relative'">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2" role="group" :aria-label="$t('Canvas')">
+      <select class="input min-w-0 max-w-full sm:w-56" :aria-label="$t('Find on map')" @change="locate">
+        <option value="" disabled selected>{{ $t("Find on map") }}</option>
+        <optgroup v-for="section in locations" :key="section.label" :label="section.label">
+          <option v-for="item in section.items" :key="item.id" :value="item.id">{{ item.text }}</option>
+        </optgroup>
+      </select>
+      <div class="flex flex-wrap items-center gap-1">
+        <button type="button" class="btn-ghost btn-icon" :disabled="view.k <= minScale" :title="$t('Zoom out')" :aria-label="$t('Zoom out')" @click="zoomAt(1 / 1.2)">
+          <AppIcon name="minus" :size="16" /></button>
+        <span class="min-w-[3rem] text-center text-sm font-medium tabular-nums">{{ Math.round(view.k * 100) }}%</span>
+        <button type="button" class="btn-ghost btn-icon" :disabled="view.k >= ZOOM_MAX" :title="$t('Zoom in')" :aria-label="$t('Zoom in')" @click="zoomAt(1.2)">
+          <AppIcon name="plus" :size="16" /></button>
+        <span class="mx-1 h-5 w-px bg-line" aria-hidden="true" />
+        <button type="button" class="btn-ghost btn-icon" :title="$t('Fit to screen')" :aria-label="$t('Fit to screen')" @click="fitNow">
+          <AppIcon name="fit" :size="16" /></button>
+        <button type="button" class="btn-ghost gap-1.5 px-2.5" :disabled="!moved" :title="$t('Put every box back in place')" :aria-label="$t('Tidy up')" @click="tidy">
+          <AppIcon name="tidy" :size="16" /><span class="hidden sm:inline">{{ $t("Tidy up") }}</span></button>
+        <button type="button" class="btn-ghost btn-icon" :title="$t(fullscreen ? 'Exit full screen' : 'Full screen')"
+                :aria-label="$t(fullscreen ? 'Exit full screen' : 'Full screen')" @click="toggleFullscreen">
+          <AppIcon :name="fullscreen ? 'minimize' : 'maximize'" :size="16" /></button>
+      </div>
+    </div>
+    <div ref="stage" class="relative touch-none overflow-hidden"
+         :class="[fullscreen ? 'min-h-0 flex-1' : 'h-[64dvh] min-h-80', panning ? 'cursor-grabbing' : 'cursor-grab']" @mouseleave="hovered = null">
       <svg class="block h-full w-full select-none" role="group" :aria-label="summary" font-size="12"
            @pointerdown="down($event)" @wheel.prevent="wheel">
         <defs>
@@ -616,15 +694,15 @@ const hubHot = computed(() => dragging.value === "hub");
           </g>
 
           <g :transform="`translate(${layout.hub.x0} ${layout.hub.y})`" class="cursor-move" @pointerdown.stop="down($event, 'hub')">
-            <g v-for="gate in GATE_ORDER" :key="gate" :transform="`translate(${GATE_OFF[gate]} 0)`" tabindex="0" class="outline-none"
+            <g v-for="gate in GATE_ORDER" :key="gate" :data-location="`gate:${gate}`" :transform="`translate(${GATE_OFF[gate]} 0)`" tabindex="0" class="outline-none"
                :aria-label="`${$t('{name} check', { name: GATES[gate].name })}: ${$t('{n} stopped', { n: gateStats[gate]?.stopped ?? 0 })}. ${GATES[gate].help}`"
-               @mouseenter="hovered = { gate }" @focus="hovered = { gate }" @blur="hovered = null">
+               @mouseenter="hovered = { gate }" @mouseleave="hovered = null" @focus="focusTarget($event, { gate })" @blur="hovered = null">
               <rect x="-44" y="-96" width="88" height="128" rx="10" fill="transparent" :stroke="hovered?.gate === gate ? C.ink : 'none'" stroke-width="1.5" />
               <g transform="translate(-8 -86)" :style="{ color: hovered?.gate === gate ? C.ink : C.subtle }">
                 <AppIcon :name="GATES[gate].icon" :size="16" />
               </g>
-              <text y="-52" text-anchor="middle" font-size="11.5" font-weight="600" :fill="C.ink">{{ GATES[gate].name }}</text>
-              <text y="-37" text-anchor="middle" font-size="11" :fill="C.subtle">{{ $t("{n} stopped", { n: (gateStats[gate]?.stopped ?? 0).toLocaleString(numberLocale()) }) }}</text>
+              <text y="-52" text-anchor="middle" font-size="13" font-weight="600" :fill="C.ink">{{ GATES[gate].name }}</text>
+              <text y="-36" text-anchor="middle" font-size="11.5" :fill="C.subtle">{{ $t("{n} stopped", { n: (gateStats[gate]?.stopped ?? 0).toLocaleString(numberLocale()) }) }}</text>
               <circle v-if="gateStats[gate]?.stopped" :cx="-textWidth($t('{n} stopped', { n: gateStats[gate].stopped }), 11) / 2 - 7" cy="-41" r="3" :fill="C.bad" />
               <rect x="-6" y="-26" width="12" height="16" rx="3" :fill="hovered?.gate === gate ? C.ink : C.subtle" />
               <rect x="-6" y="10" width="12" height="16" rx="3" :fill="hovered?.gate === gate ? C.ink : C.subtle" />
@@ -642,15 +720,15 @@ const hubHot = computed(() => dragging.value === "hub");
 
           <!-- Group headers ride above each group's topmost box. -->
           <g v-for="header in layout.headers" :key="header.text" :transform="`translate(${header.x} ${header.y})`" pointer-events="none">
-            <text x="2" y="18" font-size="12.5" font-weight="600" :fill="C.ink">{{ header.text }}</text>
-            <text v-if="header.sub" :x="NODE_W - 2" y="18" text-anchor="end" font-size="10.5" :fill="C.subtle">{{ header.sub }}</text>
+            <text x="2" :y="header.sub ? 16 : 33" font-size="14" font-weight="600" :fill="C.ink">{{ header.text }}</text>
+            <text v-if="header.sub" x="2" y="33" font-size="12" :fill="C.subtle">{{ header.sub }}</text>
           </g>
 
           <!-- Clients, apps and models: drag to move, click to open. -->
-          <g v-for="node in layout.nodes" :key="node.id" :transform="`translate(${node.x} ${node.y})`" class="outline-none"
+          <g v-for="node in layout.nodes" :key="node.id" :data-location="node.id" :transform="`translate(${node.x} ${node.y})`" class="outline-none"
              :class="dragging === node.id ? 'cursor-grabbing' : 'cursor-pointer'" tabindex="0" :role="node.to ? 'link' : 'img'"
-             :aria-label="label(node)" @pointerdown.stop="down($event, node.id, node)" @mouseenter="hovered = { node }"
-             @focus="hovered = { node }" @blur="hovered = null" @keydown.enter.prevent="open(node)"
+             :aria-label="label(node)" @pointerdown.stop="down($event, node.id, node)" @mouseenter="hovered = { node }" @mouseleave="hovered = null"
+             @focus="focusTarget($event, { node })" @blur="hovered = null" @keydown.enter.prevent="open(node)"
              @keydown="nudge($event, node.id, { x: node.x, y: node.y })">
             <rect v-if="dragging === node.id" x="4" y="6" :width="NODE_W" :height="NODE_H" rx="10" :fill="C.ink" opacity="0.12" />
             <rect :width="NODE_W" :height="NODE_H" rx="10" :fill="C.surface" :stroke="nodeStroke(node)"
@@ -664,8 +742,8 @@ const hubHot = computed(() => dragging.value === "hub");
             <text x="36" y="23" font-size="13" font-weight="600" :fill="node.state === 'off' ? C.subtle : C.ink">
               {{ clip(node.title, titleRoom(node)) }}<title>{{ node.title }}</title>
             </text>
-            <text x="36" y="40" font-size="11" :fill="C.subtle">{{ clip(node.sub, LINE_CHARS) }}</text>
-            <text x="36" y="55" font-size="11" :fill="C.subtle">{{ clip(node.line, LINE_CHARS) }}</text>
+            <text x="36" y="40" font-size="12" :fill="C.subtle">{{ clip(node.sub, LINE_CHARS) }}</text>
+            <text x="36" y="56" font-size="12" :fill="C.ink">{{ clip(node.line, LINE_CHARS) }}</text>
             <g v-if="node.state" :transform="`translate(${NODE_W - 10 - badge(node.state).width} 9)`">
               <rect :width="badge(node.state).width" height="18" rx="9" :fill="badge(node.state).fill" />
               <circle v-if="node.state === 'live'" cx="10" cy="9" r="3.5" :fill="C.ok" class="monitor-pulse" />
@@ -689,34 +767,15 @@ const hubHot = computed(() => dragging.value === "hub");
         </g>
       </svg>
 
-      <!-- Canvas controls. -->
-      <div class="absolute right-3 top-3 flex items-center gap-1 rounded-lg border border-line bg-surface/95 p-1 shadow-card backdrop-blur"
-           role="toolbar" :aria-label="$t('Canvas')" @pointerdown.stop>
-        <button type="button" class="btn-ghost btn-icon h-8 w-8" :title="$t('Zoom out')" :aria-label="$t('Zoom out')" @click="zoomAt(1 / 1.2)">
-          <AppIcon name="minus" :size="16" /></button>
-        <button type="button" class="h-8 min-w-[3.25rem] rounded-md px-1 text-xs font-medium tabular-nums text-subtle hover:bg-muted hover:text-ink"
-                :title="$t('Fit to screen')" @click="fitNow">{{ Math.round(view.k * 100) }}%</button>
-        <button type="button" class="btn-ghost btn-icon h-8 w-8" :title="$t('Zoom in')" :aria-label="$t('Zoom in')" @click="zoomAt(1.2)">
-          <AppIcon name="plus" :size="16" /></button>
-        <span class="mx-0.5 h-5 w-px bg-line" aria-hidden="true" />
-        <button type="button" class="btn-ghost btn-icon h-8 w-8" :title="$t('Fit to screen')" :aria-label="$t('Fit to screen')" @click="fitNow">
-          <AppIcon name="fit" :size="16" /></button>
-        <button type="button" class="btn-ghost btn-sm h-8 gap-1.5 px-2" :disabled="!moved" :title="$t('Put every box back in place')" @click="tidy">
-          <AppIcon name="tidy" :size="15" /><span class="hidden sm:inline">{{ $t("Tidy up") }}</span></button>
-        <button type="button" class="btn-ghost btn-icon h-8 w-8" :title="$t(fullscreen ? 'Exit full screen' : 'Full screen')"
-                :aria-label="$t(fullscreen ? 'Exit full screen' : 'Full screen')" @click="toggleFullscreen">
-          <AppIcon :name="fullscreen ? 'minimize' : 'maximize'" :size="16" /></button>
-      </div>
       <slot name="corner" />
-    </div>
-
-    <div v-if="tooltip" class="pointer-events-none absolute z-20 w-64 rounded-lg border border-line bg-surface p-3 text-xs shadow-pop"
-         :style="tooltip.style" role="tooltip">
-      <p class="text-sm font-semibold text-ink">{{ tooltip.title }}</p>
-      <p v-if="tooltip.state" class="mt-0.5 text-subtle">{{ tooltip.state }}</p>
-      <ul class="mt-2 space-y-1 text-ink">
-        <li v-for="line in tooltip.lines" :key="line">{{ line }}</li>
-      </ul>
+      <div v-if="tooltip" class="pointer-events-none absolute z-20 break-words rounded-lg border border-line bg-surface p-3 text-xs shadow-pop"
+           :style="tooltip.style" role="tooltip">
+        <p class="text-sm font-semibold text-ink">{{ tooltip.title }}</p>
+        <p v-if="tooltip.state" class="mt-0.5 text-subtle">{{ tooltip.state }}</p>
+        <ul class="mt-2 space-y-1 text-ink">
+          <li v-for="line in tooltip.lines" :key="line">{{ line }}</li>
+        </ul>
+      </div>
     </div>
   </div>
 </template>

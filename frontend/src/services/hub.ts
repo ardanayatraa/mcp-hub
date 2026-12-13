@@ -709,7 +709,7 @@ const remove = <T>(path: string) => api<T>(path, { method: "DELETE" });
 
 export const hub = {
   overview: (period: string) => api<Overview>(`/dashboard?period=${period}`),
-  monitoring: (window: string) => api<MonitoringBoard>(`/monitoring?window=${encodeURIComponent(window)}`),
+  monitoring: (window: string, signal?: AbortSignal) => api<MonitoringBoard>(`/monitoring?window=${encodeURIComponent(window)}`, { signal }),
   system: () => api<SystemInfo>("/system"),
 
   apps: () => api<AppSummary[]>("/connectors"),
