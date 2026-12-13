@@ -11,6 +11,7 @@ import { hub, type AppSummary, type DataSource, type Health, type ToolSwitchRow 
 import { t } from "@/i18n";
 import { useToast } from "@/stores/toast";
 import { errorMessage, slugify } from "@/utils/format";
+import { EMBED_ONLY } from "@/utils/features";
 import { useSlowFlag } from "@/utils/loading";
 
 const toast = useToast();
@@ -432,8 +433,8 @@ const failed = computed(() => outcome.value.filter((item) => !item.ok));
     </div>
     <div class="mt-5 flex flex-wrap justify-center gap-2">
       <RouterLink :to="`/apps/${app?.id}`" class="btn-secondary">{{ $t("Review fields") }}</RouterLink>
-      <RouterLink v-if="!sourceManaged" :to="`/tools/new?connector=${app?.id}`" class="btn-secondary">{{ $t("Create a tool") }}</RouterLink>
-      <RouterLink :to="`/apps/${app?.id}?tab=keys`" class="btn-primary">{{ $t("Manage API keys") }}</RouterLink>
+      <RouterLink v-if="!EMBED_ONLY && !sourceManaged" :to="`/tools/new?connector=${app?.id}`" class="btn-secondary">{{ $t("Create a tool") }}</RouterLink>
+      <RouterLink :to="{ path: `/apps/${app?.id}`, query: { tab: EMBED_ONLY ? 'embed' : 'keys' } }" class="btn-primary">{{ $t(EMBED_ONLY ? "Embed settings" : "Manage API keys") }}</RouterLink>
     </div>
   </section>
 </template>

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from "vue-router";
 
 import { useSession } from "@/stores/session";
+import { EMBED_ONLY } from "@/utils/features";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -46,6 +47,16 @@ router.beforeEach(async (to) => {
   if (to.path === "/login" && session.user) return "/";
   if (to.meta.superAdmin && !session.isHubAdmin) return "/";
   if (to.meta.write && session.user?.role === "auditor") return "/";
+  if (EMBED_ONLY) {
+    if (to.path.startsWith("/docs") || to.path.startsWith("/tools") || to.path === "/assistant") return "/apps";
+    if (to.path === "/access") {
+      if (!session.isHubAdmin) return "/apps";
+      if (to.query.tab !== "team") return { path: "/access", query: { tab: "team" } };
+    }
+    if (to.path.startsWith("/apps/") && ["keys", "tools", "try", "memory", "history"].includes(String(to.query.tab))) {
+      return { path: to.path, query: { ...to.query, tab: "connection" }, hash: to.hash };
+    }
+  }
   return true;
 });
 

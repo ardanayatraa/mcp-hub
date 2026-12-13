@@ -10,6 +10,7 @@ import { hub, type AppSummary, type Overview, type SystemInfo } from "@/services
 import { numberLocale, plural, t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import { actionLabel, appStatus, badgeClass, errorMessage, resultTone, timeAgo } from "@/utils/format";
+import { EMBED_ONLY } from "@/utils/features";
 import { kindStyle } from "@/utils/toolKinds";
 
 const session = useSession();
@@ -59,7 +60,7 @@ const steps = computed(() => {
     { done: done?.source_enabled, key: "source", title: t("Allow a data source"), text: t("Choose which data the AI may read and which fields stay hidden."), to: "/apps", action: t("Open apps") },
     { done: done?.key_created, key: "key", title: t("Create a client key"), text: t("Give your AI client a key. It can use run_report right away."), to: "/access", action: t("Create key") },
     { done: done?.tool_published, key: "tool", title: t("Publish a custom tool (optional)"), text: t("Turn a list, lookup or saved report into a named tool."), to: "/tools/new", action: t("New tool") },
-  ];
+  ].filter((step) => !EMBED_ONLY || step.key === "embed" || step.key === "source");
 });
 const allDone = computed(() => steps.value.every((step) => step.done));
 const stats = computed(() => {
@@ -74,8 +75,8 @@ const stats = computed(() => {
     { key: "calls", label: t("Tool calls ({period})", { period: period.value }), icon: "activity", to: "/activity", value: value.executions.toLocaleString(numberLocale()), suffix: "",
       hint: t("{rate} success · {denied} denied", { rate, denied: value.denied }), alert: false },
     { key: "latency", label: t("Response time (p95)"), icon: "clock", to: "/activity", value: String(value.latency_p95_ms), suffix: "ms",
-      hint: t("{n} active client keys", { n: value.keys_active }), alert: false },
-  ];
+      hint: EMBED_ONLY ? "" : t("{n} active client keys", { n: value.keys_active }), alert: false },
+  ].filter((stat) => !EMBED_ONLY || stat.key !== "tools");
 });
 const topApps = computed(() => apps.value.filter((app) => app.status !== "archived").slice(0, 5));
 const topToolMax = computed(() => Math.max(1, ...(data.value?.top_tools ?? []).map((item) => item.calls)));
@@ -111,9 +112,9 @@ function actorIcon(ref_: string) {
   <section v-if="data && !allDone && session.canWrite" class="card mb-6">
     <div class="card-header">
       <h2 class="card-title">{{ $t("Get started") }}</h2>
-      <p class="card-description">{{ $t("Four steps from a connected app to an AI client that can answer questions about your data.") }}</p>
+      <p v-if="!EMBED_ONLY" class="card-description">{{ $t("Four steps from a connected app to an AI client that can answer questions about your data.") }}</p>
     </div>
-    <ol class="grid gap-3 px-6 pb-6 md:grid-cols-2 xl:grid-cols-4">
+    <ol class="grid gap-3 px-6 pb-6 md:grid-cols-2" :class="{ 'xl:grid-cols-4': !EMBED_ONLY }">
       <li v-for="(step, index) in steps" :key="step.key" class="flex flex-col rounded-lg border border-line p-4" :class="step.done ? 'bg-muted/50' : ''">
         <span class="mb-3 grid h-6 w-6 place-items-center rounded-full text-xs font-semibold"
               :class="step.done ? 'bg-ok text-canvas' : 'bg-muted text-subtle'">
@@ -132,7 +133,7 @@ function actorIcon(ref_: string) {
   </template>
 
   <template v-if="data">
-    <section class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section class="mb-6 grid gap-4 sm:grid-cols-2" :class="EMBED_ONLY ? 'xl:grid-cols-3' : 'xl:grid-cols-4'">
       <RouterLink v-for="stat in stats" :key="stat.key" :to="stat.to" class="card block transition-colors hover:bg-muted/40">
         <div class="flex items-center justify-between gap-2 p-6 pb-2">
           <p class="truncate text-sm font-medium">{{ stat.label }}</p>
@@ -222,7 +223,7 @@ function actorIcon(ref_: string) {
             <span v-else class="avatar text-subtle"><AppIcon :name="actorIcon(event.actor_ref)" :size="15" /></span>
             <div class="min-w-0 flex-1">
               <p v-if="event.tool" class="truncate text-sm leading-snug">
-                <RouterLink v-if="event.tool.tool_id" :to="`/tools/${event.tool.tool_id}`" class="font-medium hover:underline">{{ event.tool.title }}</RouterLink>
+                <RouterLink v-if="!EMBED_ONLY && event.tool.tool_id" :to="`/tools/${event.tool.tool_id}`" class="font-medium hover:underline">{{ event.tool.title }}</RouterLink>
                 <span v-else class="font-medium">{{ event.tool.title }}</span>
               </p>
               <p v-else class="truncate text-sm leading-snug">
@@ -241,7 +242,7 @@ function actorIcon(ref_: string) {
       </section>
     </div>
 
-    <div class="grid gap-6 lg:grid-cols-2">
+    <div v-if="!EMBED_ONLY" class="grid gap-6 lg:grid-cols-2">
       <section class="card min-w-0">
         <div class="card-header">
           <h2 class="card-title">{{ $t("Connect an AI client") }}</h2>

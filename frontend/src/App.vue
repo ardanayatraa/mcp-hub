@@ -8,6 +8,7 @@ import ThemeSwitch from "@/components/ThemeSwitch.vue";
 import ToastHost from "@/components/ToastHost.vue";
 import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
+import { EMBED_ONLY } from "@/utils/features";
 
 const session = useSession();
 const route = useRoute();
@@ -27,15 +28,15 @@ const groups = computed(() => [
       { label: "Monitoring", to: "/monitoring", icon: "monitor" },
       { label: "Apps", to: "/apps", icon: "apps" },
       { label: "Chat Agent", to: "/chat-agent", icon: "chat" },
-      { label: "Tools", to: "/tools", icon: "tools" },
-      { label: "Access", to: "/access", icon: "key" },
+      ...(!EMBED_ONLY ? [{ label: "Tools", to: "/tools", icon: "tools" }] : []),
+      ...(!EMBED_ONLY || session.isHubAdmin ? [{ label: EMBED_ONLY ? "Team" : "Access", to: "/access", icon: "users" }] : []),
       { label: "AI providers", to: "/providers", icon: "sparkles" },
       { label: "Activity", to: "/activity", icon: "activity" },
       ...(session.isHubAdmin ? [{ label: "Settings", to: "/settings", icon: "settings" }] : []),
     ],
   },
-  { label: "Docs", links: [{ label: "Assistant", to: "/assistant", icon: "chat" }, { label: "User guide", to: "/docs/guide", icon: "book" },
-    { label: "Laravel guide", to: "/docs/laravel", icon: "code" }] },
+  ...(!EMBED_ONLY ? [{ label: "Docs", links: [{ label: "Assistant", to: "/assistant", icon: "chat" }, { label: "User guide", to: "/docs/guide", icon: "book" },
+    { label: "Laravel guide", to: "/docs/laravel", icon: "code" }] }] : []),
 ]);
 // Before the first navigation resolves, the route has no meta yet: show the console only once the
 // session check has finished and someone is signed in, so a signed-out visit never flashes it.
@@ -99,7 +100,7 @@ async function signOut() {
         <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand text-brand-ink"><AppIcon name="bolt" :size="16" /></span>
         <div class="min-w-0" :class="collapsed ? 'lg:hidden' : ''">
           <p class="truncate text-sm font-semibold leading-tight">MCP Hub</p>
-          <p class="truncate text-xs text-subtle">{{ $t("Data tools for AI") }}</p>
+          <p class="truncate text-xs text-subtle">{{ $t(EMBED_ONLY ? "Embedded chat" : "Data tools for AI") }}</p>
         </div>
       </div>
 
@@ -142,7 +143,7 @@ async function signOut() {
         </nav>
 
         <div class="ml-auto flex items-center gap-1">
-          <RouterLink to="/docs/guide" class="btn-ghost btn-sm"><AppIcon name="book" :size="16" /><span class="hidden sm:inline">{{ $t("Docs") }}</span></RouterLink>
+          <RouterLink v-if="!EMBED_ONLY" to="/docs/guide" class="btn-ghost btn-sm"><AppIcon name="book" :size="16" /><span class="hidden sm:inline">{{ $t("Docs") }}</span></RouterLink>
           <LocaleSwitch variant="toggle" />
           <ThemeSwitch variant="toggle" />
           <div ref="menu" class="relative">

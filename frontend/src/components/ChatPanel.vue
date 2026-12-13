@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 
 import CodeBlock from "@/components/CodeBlock.vue";
+import { EMBED_ONLY } from "@/utils/features";
 import GatewayPanel from "@/components/GatewayPanel.vue";
 import LoadingSkeleton from "@/components/LoadingSkeleton.vue";
 import ToggleSwitch from "@/components/ToggleSwitch.vue";
@@ -168,13 +169,13 @@ Content-Type: application/json
             <p class="card-description mt-1.5 max-w-xl">
               {{ $t("A chat window your users open inside {name}. The Hub runs the model with this app's tools and rules; {name} only passes the signed-in user and shows the answer. Conversations are never stored in the Hub.", { name: app.name }) }}
             </p>
-            <p class="card-description mt-1.5 max-w-xl">
+            <p v-if="!EMBED_ONLY" class="card-description mt-1.5 max-w-xl">
               {{ $t("While this is on, {name} may also run its own chat on the Hub's models: it lists the models allowed under Model gateway access and calls the one its users pick through", { name: app.name }) }}
               <code class="code">/gateway</code>{{ $t(", with the keys kept here.") }}
             </p>
           </div>
           <span class="flex items-center gap-3">
-            <button v-if="settings.enabled" type="button" class="btn-secondary btn-sm" @click="emit('try')">
+            <button v-if="!EMBED_ONLY && settings.enabled" type="button" class="btn-secondary btn-sm" @click="emit('try')">
               <AppIcon name="sparkles" :size="14" /> {{ $t("Try it") }}</button>
             <span v-if="pending === 'toggle'" class="spinner text-subtle" />
             <ToggleSwitch :model-value="settings.enabled" label="Chat" :disabled="!editable || pending !== ''"
@@ -297,9 +298,9 @@ Content-Type: application/json
         </form>
       </section>
 
-      <GatewayPanel :app-id="app.id" :app-name="app.name" :settings="settings" :editable="editable && session.isHubAdmin" @saved="gatewaySaved" />
+      <GatewayPanel v-if="!EMBED_ONLY" :app-id="app.id" :app-name="app.name" :settings="settings" :editable="editable && session.isHubAdmin" @saved="gatewaySaved" />
 
-      <section class="card card-pad">
+      <section v-if="!EMBED_ONLY" class="card card-pad">
         <div class="flex items-start justify-between gap-4">
           <div>
             <h2 class="card-title">{{ $t("Code sandbox") }}</h2>
@@ -313,7 +314,7 @@ Content-Type: application/json
         </div>
       </section>
 
-      <section class="card card-pad space-y-4">
+      <section v-if="!EMBED_ONLY" class="card card-pad space-y-4">
         <div>
           <h2 class="card-title">{{ $t("Build the chat into {name}", { name: app.name }) }}</h2>
           <p class="card-description mt-1.5">{{ $t("{name} designs its own chat window. Its server sends each message to the Hub with the client key and the signed-in user, then streams the answer to the page. The key never reaches the browser, and the Hub keeps no conversation: send the visible history with every message.", { name: app.name }) }}</p>

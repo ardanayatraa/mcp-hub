@@ -8,6 +8,7 @@ import { hub, type HubSettings, type SealedBackup, type SmtpDraft, type SystemIn
 import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import { useToast } from "@/stores/toast";
+import { EMBED_ONLY } from "@/utils/features";
 import { dateTime, errorMessage } from "@/utils/format";
 
 const toast = useToast();
@@ -186,7 +187,7 @@ async function purge() {
       <dl class="grid grid-cols-[9rem_1fr] gap-y-2 text-sm">
         <dt class="text-subtle">{{ $t("Version") }}</dt><dd>{{ system.version }}</dd>
         <dt class="text-subtle">{{ $t("Environment") }}</dt><dd>{{ system.environment }}</dd>
-        <dt class="text-subtle">{{ $t("MCP endpoint") }}</dt><dd class="flex items-center gap-2"><span class="code truncate">{{ system.mcp_url }}</span><CopyButton :text="system.mcp_url" /></dd>
+        <template v-if="!EMBED_ONLY"><dt class="text-subtle">{{ $t("MCP endpoint") }}</dt><dd class="flex items-center gap-2"><span class="code truncate">{{ system.mcp_url }}</span><CopyButton :text="system.mcp_url" /></dd></template>
       </dl>
       <p v-if="settings && !editable" class="rounded-lg bg-muted px-3 py-2 text-xs text-subtle">{{ $t("Only the root administrator can change settings.") }}</p>
     </section>

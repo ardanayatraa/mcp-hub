@@ -13,11 +13,12 @@ import { numberLocale, t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import { useToast } from "@/stores/toast";
 import { errorMessage } from "@/utils/format";
+import { EMBED_ONLY } from "@/utils/features";
 
 const route = useRoute();
 const session = useSession();
 const toast = useToast();
-const tab = ref(route.query.tab === "team" && session.isHubAdmin ? "team" : "keys");
+const tab = ref(EMBED_ONLY || (route.query.tab === "team" && session.isHubAdmin) ? "team" : "keys");
 const apps = ref<AppSummary[]>([]);
 const profilesRevision = ref(0);
 const appsLoaded = ref(false);
@@ -157,8 +158,8 @@ const expiryLabel = (iso: string | null) => iso ? t("Expires {time}", { time: ne
 </script>
 
 <template>
-  <PageHeader title="Access" subtitle="Client keys let AI clients call tools for one app. Team members manage the Hub." />
-  <TabBar v-if="session.isHubAdmin" v-model="tab" :tabs="[{ key: 'keys', label: 'Connect AI' }, { key: 'team', label: 'Team' }]" />
+  <PageHeader :title="EMBED_ONLY ? 'Team' : 'Access'" :subtitle="EMBED_ONLY ? undefined : 'Client keys let AI clients call tools for one app. Team members manage the Hub.'" />
+  <TabBar v-if="!EMBED_ONLY && session.isHubAdmin" v-model="tab" :tabs="[{ key: 'keys', label: 'Connect AI' }, { key: 'team', label: 'Team' }]" />
 
   <div v-if="tab === 'keys'" class="space-y-8">
     <ClientKeysPanel :key="profilesRevision" :apps="apps" :apps-loaded="appsLoaded" :apps-error="appsError" />

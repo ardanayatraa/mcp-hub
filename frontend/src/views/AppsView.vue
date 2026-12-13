@@ -10,6 +10,7 @@ import { t } from "@/i18n";
 import { useSession } from "@/stores/session";
 import { appStatus, badgeClass, errorMessage, timeAgo } from "@/utils/format";
 import { useSlowFlag } from "@/utils/loading";
+import { EMBED_ONLY } from "@/utils/features";
 import { useCatalogRefresh } from "@/utils/sources";
 
 const session = useSession();
@@ -97,7 +98,7 @@ function health(app: AppSummary) {
         <p v-if="app.source_sync_error" class="text-xs text-bad">{{ $t("Permissions unavailable. Check connection.") }}</p>
       </RouterLink>
       <footer class="flex items-center gap-1 border-t border-line px-3 py-2">
-        <RouterLink :to="`/apps/${app.id}?tab=keys`" class="btn-ghost btn-sm"><AppIcon name="key" :size="14" /> {{ $t("API keys") }}</RouterLink>
+        <RouterLink v-if="!EMBED_ONLY" :to="`/apps/${app.id}?tab=keys`" class="btn-ghost btn-sm"><AppIcon name="key" :size="14" /> {{ $t("API keys") }}</RouterLink>
         <RouterLink v-if="session.canWrite && app.status !== 'archived'" :to="`/apps/${app.id}?tab=connection`" class="btn-ghost btn-sm">
           <AppIcon name="pencil" :size="14" /> {{ $t("Edit") }}</RouterLink>
         <button v-if="session.canWrite" type="button" class="btn-ghost btn-sm ml-auto text-bad hover:bg-bad-soft hover:text-bad"

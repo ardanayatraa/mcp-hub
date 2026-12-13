@@ -29,13 +29,15 @@ import { appStatus, badgeClass, dateTime, errorMessage, timeAgo, toolStatus } fr
 import { kindStyle, TOOL_KINDS, toolKind } from "@/utils/toolKinds";
 import { useSlowFlag } from "@/utils/loading";
 import { useCatalogRefresh } from "@/utils/sources";
+import { EMBED_ONLY } from "@/utils/features";
 
 const route = useRoute();
 const router = useRouter();
 const session = useSession();
 const toast = useToast();
 const id = String(route.params.id);
-const TABS = ["endpoints", "embed", "sources", "tools", "skills", "chat", "try", "keys", "memory", "connection", "history"];
+const TABS = EMBED_ONLY ? ["endpoints", "embed", "sources", "skills", "chat", "connection"]
+  : ["endpoints", "embed", "sources", "tools", "skills", "chat", "try", "keys", "memory", "connection", "history"];
 // Skills that are on, reported by the Skills tab once it has loaded.
 const skillsOn = ref<number | undefined>(undefined);
 const tab = ref(TABS.includes(String(route.query.tab)) ? String(route.query.tab) : "sources");
@@ -72,7 +74,7 @@ async function load(background = false) {
     if (!background && !opened) {
       opened = true;
       // A custom API connection starts where its work is: the endpoint list.
-      if (nextApp.connector_type === "custom_api" && !route.query.tab) tab.value = "endpoints";
+      if (nextApp.connector_type === "custom_api" && !route.query.tab) tab.value = EMBED_ONLY ? "embed" : "endpoints";
     }
     if (!background) {
       const { name, base_url, manifest_path, health_path, timeout_ms, tls_verify, connector_type } = nextApp;
@@ -113,7 +115,7 @@ watch(tab, (value) => {
 });
 // Links within this app reuse the view, so query navigation must update the visible tab too.
 watch(() => route.query.tab, (value) => {
-  tab.value = TABS.includes(String(value)) ? String(value) : "sources";
+  tab.value = TABS.includes(String(value)) ? String(value) : customApi.value && EMBED_ONLY ? "embed" : "sources";
 });
 
 function sourceSaved(updated: DataSource) {
@@ -256,7 +258,7 @@ const tabs = computed(() => [
   { key: "memory", label: "Memory" },
   { key: "connection", label: "Connection" },
   { key: "history", label: "History" },
-]);
+].filter((item) => TABS.includes(item.key)));
 const archived = computed(() => app.value?.status === "archived");
 const customApi = computed(() => app.value?.connector_type === "custom_api");
 // Both kinds have tools the Hub keeps in step with the contract instead of the admin editing them.
@@ -443,7 +445,7 @@ const sourceManaged = computed(() => app.value?.connector_type === "source_manag
           <p class="text-xs text-subtle">{{ $t("Bearer token") }} ·
             <span :class="app.secret_configured ? 'text-ok' : 'text-bad'">{{ $t(app.secret_configured ? "stored" : "revoked") }}</span>
             <template v-if="app.secret_updated_at"> · {{ $t("updated {time}", { time: timeAgo(app.secret_updated_at) }) }}</template></p>
-          <button class="btn-secondary w-full" type="button" @click="tab = 'keys'"><AppIcon name="key" :size="16" /> {{ $t("Connect AI & manage keys") }}</button>
+          <button v-if="!EMBED_ONLY" class="btn-secondary w-full" type="button" @click="tab = 'keys'"><AppIcon name="key" :size="16" /> {{ $t("Connect AI & manage keys") }}</button>
         </div>
         <div v-if="session.canWrite" class="card card-pad space-y-3 border-bad/30">
           <h2 class="section-title text-bad">{{ $t("Danger zone") }}</h2>

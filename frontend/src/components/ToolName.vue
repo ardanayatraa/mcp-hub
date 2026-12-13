@@ -3,6 +3,7 @@ import { computed } from "vue";
 
 import type { ToolCard } from "@/services/hub";
 import { t } from "@/i18n";
+import { EMBED_ONLY } from "@/utils/features";
 import { kindStyle } from "@/utils/toolKinds";
 
 // A tool as people read it: an icon for what it does, its name, and where it lives. The raw key stays available.
@@ -12,7 +13,7 @@ const style = computed(() => kindStyle(props.card?.kind));
 const where = computed(() => props.card
   ? (props.card.app_name ? [props.card.app_name, props.card.module_name].filter(Boolean).join(" · ") : t(style.value.label))
   : "");
-const link = computed(() => props.card?.tool_id ? `/tools/${props.card.tool_id}` : null);
+const link = computed(() => !EMBED_ONLY && props.card?.tool_id ? `/tools/${props.card.tool_id}` : null);
 </script>
 
 <template>
