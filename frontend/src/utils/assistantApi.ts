@@ -55,7 +55,7 @@ export function assistantProblems(model: Model, audience: AssistantAudience): st
     const anyPublic = model.resources.some(resource => resource.audience === "public");
     if (!model.publicChat && !model.userAuth.enabled && !anyPublic) issues.push("Choose how customers reach the chat.");
     if (model.resources.some(resource => resource.endpoints.some(endpoint => (endpoint.method || "GET") !== "GET"))) {
-      issues.push("Customer Service endpoints are read-only (GET). Manage actions in the Admin Assistant.");
+      issues.push("Customer chat endpoints are read-only (GET). Add actions in the Admin chat.");
     }
   }
   const auth = audience === "admin" ? model.adminAuth : model.userAuth;

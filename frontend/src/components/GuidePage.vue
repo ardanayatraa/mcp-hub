@@ -5,7 +5,7 @@ import { useRoute } from "vue-router";
 import CodeFile from "@/components/CodeFile.vue";
 import HubFlowFigure from "@/components/HubFlowFigure.vue";
 import InlineText from "@/components/InlineText.vue";
-import { guideMarkdown, withMcpUrl, type GuideMeta, type GuideSection } from "@/docs/guide";
+import { guideMarkdown, withHubOrigin, withMcpUrl, type GuideMeta, type GuideSection } from "@/docs/guide";
 import { hub } from "@/services/hub";
 import { useToast } from "@/stores/toast";
 import { t } from "@/i18n";
@@ -17,7 +17,13 @@ const props = defineProps<{
   sections: GuideSection[];
   markdownName: string;
   kit?: { fileName: string; title: string; description: string; files: (mcpUrl: string) => { path: string; content: string }[] };
+  /** Examples name the Hub's address (https://hub.example.com/...) rather than its MCP endpoint. */
+  hubOrigin?: boolean;
 }>();
+const fill = (code: string, url: string) => (props.hubOrigin ? withHubOrigin(code, url) : withMcpUrl(code, url));
+const hubAddress = computed(() => {
+  try { return mcpUrl.value ? new URL(mcpUrl.value).origin : ""; } catch { return ""; }
+});
 const route = useRoute();
 const toast = useToast();
 const mcpUrl = ref("");
@@ -64,7 +70,7 @@ function downloadKit() {
 }
 
 function downloadGuide() {
-  download(props.markdownName, guideMarkdown(props.guide, props.sections, mcpUrl.value), "text/markdown");
+  download(props.markdownName, guideMarkdown(props.guide, props.sections, mcpUrl.value, fill), "text/markdown");
 }
 
 function printPage() {
@@ -90,6 +96,7 @@ function printPage() {
         <p v-if="kit" class="hint print:hidden">
           {{ $t("The kit holds {n} files.", { n: kitCount }) }} {{ $t(kit.description) }}<template v-if="mcpUrl"> {{ $t("Examples already use this Hub's MCP endpoint.") }}</template>
         </p>
+        <p v-else-if="hubOrigin && hubAddress" class="hint print:hidden">{{ $t("Examples on this page already use this Hub's address,") }} <span class="code">{{ hubAddress }}</span>.</p>
         <p v-else-if="mcpUrl" class="hint print:hidden">{{ $t("Examples on this page already use this Hub's MCP endpoint,") }} <span class="code">{{ mcpUrl }}</span>.</p>
 
         <details class="card mt-6 p-4 lg:hidden print:hidden">
@@ -139,7 +146,7 @@ function printPage() {
         </ul>
 
         <div v-if="section.files" class="mt-5 space-y-4">
-          <CodeFile v-for="file in section.files" :key="file.path + file.code.length" :file="file" :code="withMcpUrl(file.code, mcpUrl)" />
+          <CodeFile v-for="file in section.files" :key="file.path + file.code.length" :file="file" :code="fill(file.code, mcpUrl)" />
         </div>
 
         <div v-for="note in section.after ?? []" :key="note" class="mt-4 flex max-w-3xl gap-3 rounded-lg border border-line bg-muted/40 p-4 text-sm leading-6">

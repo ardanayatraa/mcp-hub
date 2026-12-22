@@ -110,8 +110,8 @@ async function save() {
   <section v-if="!advancedOnly" v-show="!advanced" class="space-y-5">
     <header class="flex flex-wrap items-center justify-between gap-3">
       <nav class="segmented" role="tablist" :aria-label="$t('API assistant')">
-        <button type="button" role="tab" class="segmented-item" :aria-selected="assistant === 'customer'" :disabled="assistantBusy" @click="assistant = 'customer'">{{ $t("Customer Service") }}</button>
-        <button type="button" role="tab" class="segmented-item" :aria-selected="assistant === 'admin'" :disabled="assistantBusy" @click="assistant = 'admin'">{{ $t("Admin Assistant") }}</button>
+        <button type="button" role="tab" class="segmented-item" :aria-selected="assistant === 'customer'" :disabled="assistantBusy" @click="assistant = 'customer'">{{ $t("Customer chat") }}</button>
+        <button type="button" role="tab" class="segmented-item" :aria-selected="assistant === 'admin'" :disabled="assistantBusy" @click="assistant = 'admin'">{{ $t("Admin chat") }}</button>
       </nav>
       <button type="button" class="btn-ghost btn-sm" :disabled="assistantBusy" @click="advanced = true">{{ $t("Advanced editor") }}</button>
     </header>

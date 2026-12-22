@@ -36,7 +36,8 @@ const router = useRouter();
 const session = useSession();
 const toast = useToast();
 const id = String(route.params.id);
-const TABS = EMBED_ONLY ? ["endpoints", "embed", "sources", "skills", "chat", "connection"]
+// In the embed console the endpoint list lives in the Embed tab, and a Custom API app has no separate data sources.
+const TABS = EMBED_ONLY ? ["embed", "sources", "skills", "chat", "connection"]
   : ["endpoints", "embed", "sources", "tools", "skills", "chat", "try", "keys", "memory", "connection", "history"];
 // Skills that are on, reported by the Skills tab once it has loaded.
 const skillsOn = ref<number | undefined>(undefined);
@@ -74,7 +75,7 @@ async function load(background = false) {
     if (!background && !opened) {
       opened = true;
       // A custom API connection starts where its work is: the endpoint list.
-      if (nextApp.connector_type === "custom_api" && !route.query.tab) tab.value = EMBED_ONLY ? "embed" : "endpoints";
+      if (nextApp.connector_type === "custom_api" && (!route.query.tab || hiddenTab(tab.value))) tab.value = EMBED_ONLY ? "embed" : "endpoints";
     }
     if (!background) {
       const { name, base_url, manifest_path, health_path, timeout_ms, tls_verify, connector_type } = nextApp;
@@ -115,7 +116,7 @@ watch(tab, (value) => {
 });
 // Links within this app reuse the view, so query navigation must update the visible tab too.
 watch(() => route.query.tab, (value) => {
-  tab.value = TABS.includes(String(value)) ? String(value) : customApi.value && EMBED_ONLY ? "embed" : "sources";
+  tab.value = TABS.includes(String(value)) && !hiddenTab(String(value)) ? String(value) : customApi.value && EMBED_ONLY ? "embed" : "sources";
 });
 
 function sourceSaved(updated: DataSource) {
@@ -258,9 +259,13 @@ const tabs = computed(() => [
   { key: "memory", label: "Memory" },
   { key: "connection", label: "Connection" },
   { key: "history", label: "History" },
-].filter((item) => TABS.includes(item.key)));
+].filter((item) => TABS.includes(item.key) && !hiddenTab(item.key)));
 const archived = computed(() => app.value?.status === "archived");
 const customApi = computed(() => app.value?.connector_type === "custom_api");
+// Data sources of a Custom API app only mirror its endpoint list, read-only: the embed console leaves them out.
+function hiddenTab(key: string) {
+  return EMBED_ONLY && key === "sources" && app.value?.connector_type === "custom_api";
+}
 // Both kinds have tools the Hub keeps in step with the contract instead of the admin editing them.
 const sourceManaged = computed(() => app.value?.connector_type === "source_managed" || customApi.value);
 </script>
@@ -289,7 +294,8 @@ const sourceManaged = computed(() => app.value?.connector_type === "source_manag
 
     <div v-if="app.status === 'draft'" class="mb-5 flex items-start gap-3 rounded-lg border border-warn/40 bg-warn-soft p-4 text-sm">
       <AppIcon name="alert" class="mt-0.5 text-warn" />
-      <p>{{ $t("This app is not active yet. Test the connection and sync its contract, then activate it. Tools of inactive apps are never callable.") }}</p>
+      <p v-if="customApi">{{ $t("This app is not active yet. Add its endpoints, press Test, then Activate. The chat cannot call an inactive app.") }}</p>
+      <p v-else>{{ $t("This app is not active yet. Test the connection and sync its contract, then activate it. Tools of inactive apps are never callable.") }}</p>
     </div>
     <div v-if="app.circuit_open" class="mb-5 flex items-start gap-3 rounded-lg border border-bad/40 bg-bad-soft p-4 text-sm">
       <AppIcon name="alert" class="mt-0.5 text-bad" />
@@ -422,7 +428,7 @@ const sourceManaged = computed(() => app.value?.connector_type === "source_manag
         <fieldset :disabled="!session.canWrite || archived || busy" class="grid gap-4 sm:grid-cols-2">
           <label><span class="label">{{ $t("Name") }}</span><input v-model="edit.name" class="input" required /></label>
           <label><span class="label">{{ $t("Timeout (ms)") }}</span><input v-model.number="edit.timeout_ms" class="input" type="number" min="100" max="30000" /></label>
-          <label class="sm:col-span-2"><span class="label">{{ $t("Permission management") }}</span>
+          <label v-if="!(EMBED_ONLY && customApi)" class="sm:col-span-2"><span class="label">{{ $t("Permission management") }}</span>
             <select v-model="edit.connector_type" class="input" :disabled="customApi">
               <option v-if="customApi" value="custom_api">{{ $t("Custom API (endpoints listed in the Hub)") }}</option>
               <option value="http_contract">{{ $t("Set up in Hub") }}</option>

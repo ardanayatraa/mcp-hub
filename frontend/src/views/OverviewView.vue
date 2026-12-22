@@ -57,10 +57,11 @@ const steps = computed(() => {
   const done = data.value?.checklist;
   return [
     { done: done?.app_connected, key: "embed", title: t("Set up embedded chat"), text: t("Add your API, select endpoints, and configure the chat widget."), to: "/apps/new", action: t("Set up Embed") },
-    { done: done?.source_enabled, key: "source", title: t("Allow a data source"), text: t("Choose which data the AI may read and which fields stay hidden."), to: "/apps", action: t("Open apps") },
+    ...(EMBED_ONLY ? [{ done: done?.embed_enabled, key: "live", title: t("Put the chat on your site"), text: t("Activate the app, switch on its Public or Login embed and paste the snippet on your website."), to: "/apps", action: t("Open apps") }]
+      : [{ done: done?.source_enabled, key: "source", title: t("Allow a data source"), text: t("Choose which data the AI may read and which fields stay hidden."), to: "/apps", action: t("Open apps") }]),
     { done: done?.key_created, key: "key", title: t("Create a client key"), text: t("Give your AI client a key. It can use run_report right away."), to: "/access", action: t("Create key") },
     { done: done?.tool_published, key: "tool", title: t("Publish a custom tool (optional)"), text: t("Turn a list, lookup or saved report into a named tool."), to: "/tools/new", action: t("New tool") },
-  ].filter((step) => !EMBED_ONLY || step.key === "embed" || step.key === "source");
+  ].filter((step) => !EMBED_ONLY || step.key === "embed" || step.key === "live");
 });
 const allDone = computed(() => steps.value.every((step) => step.done));
 const stats = computed(() => {
@@ -98,7 +99,7 @@ function actorIcon(ref_: string) {
 </script>
 
 <template>
-  <PageHeader title="Overview" subtitle="Health of your connected apps and how AI clients use them.">
+  <PageHeader title="Overview" :subtitle="EMBED_ONLY ? 'Health of your apps and how their embedded chats are used.' : 'Health of your connected apps and how AI clients use them.'">
     <template #actions>
       <div class="segmented" role="group" :aria-label="$t('Period')">
         <button v-for="[value, label] in PERIODS" :key="value" type="button" class="segmented-item" :aria-pressed="period === value"
@@ -170,7 +171,7 @@ function actorIcon(ref_: string) {
         <div class="flex items-start justify-between gap-3 p-6 pb-4">
           <div>
             <h2 class="card-title">{{ $t("Connected apps") }}</h2>
-            <p class="card-description mt-1.5">{{ $t("Data sources AI clients may read, per app") }}</p>
+            <p class="card-description mt-1.5">{{ $t(EMBED_ONLY ? "Status and live endpoints, per app" : "Data sources AI clients may read, per app") }}</p>
           </div>
           <RouterLink to="/apps" class="link text-xs">{{ $t("View all") }}</RouterLink>
         </div>
@@ -192,14 +193,14 @@ function actorIcon(ref_: string) {
                   <span :class="badgeClass(appStatus[app.status]?.tone ?? 'neutral')">{{ appStatus[app.status]?.label ?? app.status }}</span>
                 </div>
                 <p class="truncate text-xs text-subtle"><span class="font-mono">{{ app.app_key }}</span> · {{ app.environment }} · {{ health(app) }}</p>
-                <div class="flex items-center gap-3">
+                <div v-if="!EMBED_ONLY" class="flex items-center gap-3">
                   <div class="progress" role="progressbar" :aria-valuenow="share(app)" aria-valuemin="0" aria-valuemax="100"
                        :aria-label="$t('{name}: data sources allowed', { name: app.name })"><span :style="{ width: `${share(app)}%` }" /></div>
                   <span class="shrink-0 text-xs tabular-nums text-subtle">
                     {{ app.source_sync_error ? "—" : `${app.sources_enabled}/${app.sources_total}` }} {{ $t("sources") }}</span>
                 </div>
                 <p class="flex justify-between gap-2 text-xs text-subtle">
-                  <span>{{ plural(app.tools_published, "{count} live tool", "{count} live tools") }}</span>
+                  <span>{{ EMBED_ONLY ? plural(app.tools_published, "{count} live endpoint", "{count} live endpoints") : plural(app.tools_published, "{count} live tool", "{count} live tools") }}</span>
                   <span v-if="app.health?.checked_at">{{ $t("checked {time}", { time: timeAgo(app.health.checked_at) }) }}</span>
                 </p>
               </RouterLink>

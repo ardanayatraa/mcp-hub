@@ -28,7 +28,8 @@ const router = createRouter({
     { path: "/assistant", component: () => import("@/views/AssistantView.vue") },
     { path: "/docs/guide", component: () => import("@/views/UserGuideView.vue") },
     { path: "/docs/laravel", component: () => import("@/views/LaravelGuideView.vue") },
-    { path: "/docs", redirect: "/docs/guide" },
+    { path: "/docs/embed", component: () => import("@/views/EmbedGuideView.vue") },
+    { path: "/docs", redirect: () => (EMBED_ONLY ? "/docs/embed" : "/docs/guide") },
     // Earlier page addresses.
     { path: "/connectors/new", redirect: "/apps/new" },
     { path: "/connectors", redirect: "/apps" },
@@ -48,7 +49,8 @@ router.beforeEach(async (to) => {
   if (to.meta.superAdmin && !session.isHubAdmin) return "/";
   if (to.meta.write && session.user?.role === "auditor") return "/";
   if (EMBED_ONLY) {
-    if (to.path.startsWith("/docs") || to.path.startsWith("/tools") || to.path === "/assistant") return "/apps";
+    if (to.path === "/docs/guide" || to.path === "/docs/laravel") return { path: "/docs/embed", hash: to.hash };
+    if (to.path.startsWith("/tools") || to.path === "/assistant") return "/apps";
     if (to.path === "/access") {
       if (!session.isHubAdmin) return "/apps";
       if (to.query.tab !== "team") return { path: "/access", query: { tab: "team" } };
@@ -56,6 +58,8 @@ router.beforeEach(async (to) => {
     if (to.path.startsWith("/apps/") && ["keys", "tools", "try", "memory", "history"].includes(String(to.query.tab))) {
       return { path: to.path, query: { ...to.query, tab: "connection" }, hash: to.hash };
     }
+    // The endpoint list lives in the Embed tab.
+    if (to.path.startsWith("/apps/") && to.query.tab === "endpoints") return { path: to.path, query: { ...to.query, tab: "embed" }, hash: to.hash };
   }
   return true;
 });

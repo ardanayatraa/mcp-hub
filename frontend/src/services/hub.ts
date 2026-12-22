@@ -564,7 +564,7 @@ export interface Overview {
   /** Missing from Hub servers older than this admin UI. */
   series?: CallPoint[];
   recent: AuditRow[];
-  checklist: { app_connected: boolean; source_enabled: boolean; tool_published: boolean; key_created: boolean };
+  checklist: { app_connected: boolean; source_enabled: boolean; tool_published: boolean; key_created: boolean; embed_enabled?: boolean };
 }
 
 /** live: traffic in the last few minutes · on: ready · off: cannot be used · warn: health check failing. */

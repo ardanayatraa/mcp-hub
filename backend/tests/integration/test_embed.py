@@ -134,7 +134,10 @@ def test_page_is_framed_only_by_allowed_sites(admin, monkeypatch):
     helpers.dns(monkeypatch)
     client = admin["client"]
     with helpers.source(shop):
+        # The Overview's Get started list follows the embed being switched on.
+        assert api(admin, "GET", "/dashboard", expect=200).json()["data"]["checklist"]["embed_enabled"] is False
         _cid, widget = connect(admin, origins=["https://partner.test", "https://www.partner.test"])
+        assert api(admin, "GET", "/dashboard", expect=200).json()["data"]["checklist"]["embed_enabled"] is True
         page = client.get(f"/api/embed/v1/w/{widget['public_id']}")
         assert page.status_code == 200 and "X-Frame-Options" not in page.headers
         csp = page.headers["Content-Security-Policy"]

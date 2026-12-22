@@ -35,8 +35,9 @@ const groups = computed(() => [
       ...(session.isHubAdmin ? [{ label: "Settings", to: "/settings", icon: "settings" }] : []),
     ],
   },
-  ...(!EMBED_ONLY ? [{ label: "Docs", links: [{ label: "Assistant", to: "/assistant", icon: "chat" }, { label: "User guide", to: "/docs/guide", icon: "book" },
-    { label: "Laravel guide", to: "/docs/laravel", icon: "code" }] }] : []),
+  EMBED_ONLY ? { label: "Docs", links: [{ label: "Embed guide", to: "/docs/embed", icon: "book" }] }
+    : { label: "Docs", links: [{ label: "Assistant", to: "/assistant", icon: "chat" }, { label: "User guide", to: "/docs/guide", icon: "book" },
+      { label: "Embed guide", to: "/docs/embed", icon: "code" }, { label: "Laravel guide", to: "/docs/laravel", icon: "code" }] },
 ]);
 // Before the first navigation resolves, the route has no meta yet: show the console only once the
 // session check has finished and someone is signed in, so a signed-out visit never flashes it.
@@ -143,7 +144,7 @@ async function signOut() {
         </nav>
 
         <div class="ml-auto flex items-center gap-1">
-          <RouterLink v-if="!EMBED_ONLY" to="/docs/guide" class="btn-ghost btn-sm"><AppIcon name="book" :size="16" /><span class="hidden sm:inline">{{ $t("Docs") }}</span></RouterLink>
+          <RouterLink :to="EMBED_ONLY ? '/docs/embed' : '/docs/guide'" class="btn-ghost btn-sm"><AppIcon name="book" :size="16" /><span class="hidden sm:inline">{{ $t("Docs") }}</span></RouterLink>
           <LocaleSwitch variant="toggle" />
           <ThemeSwitch variant="toggle" />
           <div ref="menu" class="relative">

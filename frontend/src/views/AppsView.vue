@@ -92,8 +92,8 @@ function health(app: AppSummary) {
           <span v-if="app.health?.checked_at" class="text-subtle">· {{ timeAgo(app.health.checked_at) }}</span>
         </p>
         <dl class="grid grid-cols-2 gap-2 border-t border-line pt-3 text-xs">
-          <div><dt class="text-subtle">{{ $t("Data sources on") }}</dt><dd class="text-base font-semibold">{{ app.source_sync_error ? "—" : app.sources_enabled }}<span v-if="!app.source_sync_error" class="text-xs font-normal text-subtle"> / {{ app.sources_total }}</span></dd></div>
-          <div><dt class="text-subtle">{{ $t("Live tools") }}</dt><dd class="text-base font-semibold">{{ app.source_sync_error ? "—" : app.tools_published }}<span v-if="!app.source_sync_error" class="text-xs font-normal text-subtle"> / {{ app.tools_total }}</span></dd></div>
+          <div v-if="!EMBED_ONLY"><dt class="text-subtle">{{ $t("Data sources on") }}</dt><dd class="text-base font-semibold">{{ app.source_sync_error ? "—" : app.sources_enabled }}<span v-if="!app.source_sync_error" class="text-xs font-normal text-subtle"> / {{ app.sources_total }}</span></dd></div>
+          <div><dt class="text-subtle">{{ $t(EMBED_ONLY ? "Live endpoints" : "Live tools") }}</dt><dd class="text-base font-semibold">{{ app.source_sync_error ? "—" : app.tools_published }}<span v-if="!app.source_sync_error" class="text-xs font-normal text-subtle"> / {{ app.tools_total }}</span></dd></div>
         </dl>
         <p v-if="app.source_sync_error" class="text-xs text-bad">{{ $t("Permissions unavailable. Check connection.") }}</p>
       </RouterLink>

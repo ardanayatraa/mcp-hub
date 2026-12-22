@@ -13,6 +13,7 @@ from app.persistence.models import (
     Connector,
     ConnectorHealthCheck,
     EmbedLink,
+    EmbedWidget,
     ModuleDefinition,
     ModuleSetting,
     ServiceIdentity,
@@ -123,6 +124,10 @@ def summary(db: Session, *, environment: str | None, start: datetime | None, end
     tool_counts = dict(db.execute(select(ToolDefinition.status, func.count())
                                   .where(ToolDefinition.connector_id.in_(selected_connectors))
                                   .group_by(ToolDefinition.status)).all())
+    # An embed with a snippet (Public or Login) that is switched on; the admin settings have no snippet.
+    embeds_on = db.scalar(select(func.count()).select_from(EmbedWidget).where(
+        EmbedWidget.app_id.in_(selected_apps), EmbedWidget.enabled.is_(True),
+        EmbedWidget.audience.in_(("public", "customer")))) or 0
     keys_active = db.scalar(select(func.count()).select_from(ServiceIdentity).where(
         ServiceIdentity.app_id.in_(selected_apps), ServiceIdentity.revoked_at.is_(None),
         (ServiceIdentity.expires_at.is_(None)) | (ServiceIdentity.expires_at > utcnow()))) or 0
@@ -169,5 +174,6 @@ def summary(db: Session, *, environment: str | None, start: datetime | None, end
             "source_enabled": enabled_sources > 0,
             "tool_published": tool_counts.get("published", 0) > 0,
             "key_created": keys_active > 0,
+            "embed_enabled": embeds_on > 0,
         },
     }

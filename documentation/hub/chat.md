@@ -12,12 +12,12 @@ Provider credentials stay in the Hub. Application servers use scoped client keys
 
 Add a provider under AI providers, save its key, test the connection, then select the application's chat provider and model. Set its gateway model allowlist and monthly budget. Enable chat when using Hub chat, then call the API from the application server with actor context.
 
-For an embedded chat, open **Embed → Choose model** or **Connect AI → Set up a custom model**. The provider and model saved on the application's **Chat** tab also run that Embed. The application's access mode and data permissions still apply.
+For an embedded chat, open **Embed → Choose model**. The provider and model saved on the application's **Chat** tab run every embed of the application. The application's access mode and data permissions still apply.
 
-On the staging branch, an application has a Public embed and a Login embed;
-administrators get their own settings inside the Login embed, with additional API
-sources and confirmed data actions. See
-[Public and Login embeds, with admin settings](staging-assistants.md).
+Each application has a Public embed and a Login embed; administrators get their own
+settings inside the Login embed, with additional API sources and confirmed data
+actions. See [Public and Login embeds, with admin settings](staging-assistants.md).
+The console's **Docs → Embed guide** walks through the whole setup.
 
 Custom providers support these protocols:
 

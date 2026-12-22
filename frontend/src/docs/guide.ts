@@ -39,7 +39,18 @@ export function withMcpUrl(code: string, mcpUrl: string): string {
   return mcpUrl ? code.split(MCP_URL_PLACEHOLDER).join(mcpUrl) : code;
 }
 
-export function guideMarkdown(guide: GuideMeta, sections: GuideSection[], mcpUrl: string): string {
+/** For guides whose examples name the Hub itself (the embed snippet): the placeholder origin becomes this Hub's. */
+export function withHubOrigin(code: string, mcpUrl: string): string {
+  if (!mcpUrl) return code;
+  try {
+    return code.split(new URL(MCP_URL_PLACEHOLDER).origin).join(new URL(mcpUrl).origin);
+  } catch {
+    return code;
+  }
+}
+
+export function guideMarkdown(guide: GuideMeta, sections: GuideSection[], mcpUrl: string,
+                              fill: (code: string, mcpUrl: string) => string = withMcpUrl): string {
   const lines = [`# ${guide.title}`, "", guide.summary, "", `_${guide.meta.join(" · ")}_`, ""];
   for (const section of sections) {
     lines.push(`## ${section.step ? `${section.step}. ` : ""}${section.title}`, "");
@@ -56,7 +67,7 @@ export function guideMarkdown(guide: GuideMeta, sections: GuideSection[], mcpUrl
     if (section.list) lines.push("");
     for (const file of section.files ?? []) {
       lines.push(`**${file.path === "terminal" ? "Terminal" : `\`${file.path}\``}**${file.caption ? `: ${file.caption}` : ""}`, "");
-      lines.push("```" + file.lang, withMcpUrl(file.code, mcpUrl), "```", "");
+      lines.push("```" + file.lang, fill(file.code, mcpUrl), "```", "");
     }
     for (const paragraph of section.after ?? []) lines.push(paragraph, "");
   }

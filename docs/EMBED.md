@@ -1,11 +1,24 @@
 # Embedded chat
 
-Put an app's AI chat on any website with one line of HTML. Visitors sign in with their account
-**in the app**, and the assistant reads only what the app lets that user see. It never changes data.
+Put an app's AI chat on any website with one line of HTML. It answers from the app's own API: visitors read
+public data, signed-in users read only what the app lets them see, and administrators can make changes after
+confirming each one. The console's **Embed guide** (Docs → Embed guide) walks admins through the same setup.
 
 ```html
 <script src="https://YOUR-HUB/api/embed/v1/embed.js" data-widget="w_..." async></script>
 ```
+
+## Two embeds per app
+
+| Embed | Who | Snippet | Can change data |
+|---|---|---|---|
+| **Public** | Visitors who have not signed in | its own | never |
+| **Login** | Everyone who signs in, whatever the method | its own | never, except for administrators |
+| **Admin settings** | Login users whose role the app reports as an allowed admin role | none: they use the Login snippet | only with *confirmed data actions* on, and each change is confirmed |
+
+At sign-in the Hub asks the app who the user is (`admin_auth.me_path`). An allowed role gives that user the
+Admin settings (their own instructions, endpoints, skills and confirmed actions) inside the Login embed, checked
+again on every turn. Choosing an embed or sending a role from the browser never grants admin access.
 
 ## How it works
 
@@ -13,7 +26,7 @@ Put an app's AI chat on any website with one line of HTML. Visitors sign in with
 Website (any)                 MCP Hub                                   Your app (its own API)
 ─────────────                 ───────────────────────────────────       ──────────────────────
 snippet → chat button   →     widget page (iframe, Hub origin)
-                              1. sign-in form ───────────────────────→  POST /api/login → token
+                              1. sign-in: page token or form ────────→  GET /api/me (or POST /api/login)
                               2. stores the token encrypted
                               3. chat turn: model + tools ───────────→  GET /api/... with
                                                                          Authorization: Bearer <user token>
@@ -24,45 +37,53 @@ snippet → chat button   →     widget page (iframe, Hub origin)
 - The Hub keeps each user's app token **encrypted**, plus the display name the app returns. Passwords
   are never stored. The widget holds only a random session id.
 - Every call carries that user's own token, so the app's own permissions decide what comes back.
-- Embedded chats are read-only, whoever is signed in. Rate and daily limits count per user.
+- Public and customer chats are read-only. Rate and daily limits count per user.
 
 ## Set it up
 
-1. **Connect the app as a Custom API** (Apps → Connect an app → Custom API) and list its read
-   endpoints. Add `user_auth` so users sign in with their own account:
+All of it happens on the app's **Embed** tab (the endpoint list is part of it) and its **Chat** tab.
 
-   ```json
-   {
-     "user_auth": { "login_path": "/api/login", "fields": ["email", "password"],
-                    "token_path": "token", "me_path": "/api/me", "name_path": "name" },
-     "resources": {
-       "order": { "name": "My orders", "fields": { "order_number": "string", "status": "string", "total": "integer" },
-                  "endpoints": [ { "name": "my_orders", "path": "/api/my/orders", "result_path": "data" } ] }
-     }
-   }
-   ```
+1. **Apps → Set up Embed.** Enter the name, base URL and, if the API needs one for the connection itself, its API
+   key. You land on the Embed tab.
+2. **Customer chat endpoints** (Embed tab, Public or Login selected): add one card per read endpoint and press
+   **Send** to test it; tick the **Fields AI may see**. Choose the **Embed access method**: *Public API — no
+   sign-in*, *Use an existing token* (the page hands over its user's token, recommended) or *Sign in through the
+   API*. Tick *Also for visitors who have not signed in* on endpoints the Public embed may read. Set the identity
+   endpoint (`me_path`, with `name_path` and `id_path`) so users have names and saved conversations follow them.
+3. **Admin chat endpoints** (optional, Embed tab with *Admin settings* selected): the admin identity endpoint, the
+   role location and the allowed roles, then endpoints that may also be POST, PUT, PATCH or DELETE. Switch *Admin
+   settings on*, and *Enable confirmed data actions* if administrators may change data.
+4. **Chat tab:** turn the chat on and choose the provider and model (from **AI providers**), instructions,
+   welcome message and suggested questions. Every embed of the app uses them.
+5. **Test and activate the app** (buttons at the top). A protected endpoint answering 401 without a user counts
+   as reachable.
+6. **Embed tab, Public or Login:** list the websites that may show it (`https://www.example.com`, one per line),
+   pick a title, colour and button position, switch it on and copy the snippet. The **Setup** list at the top of
+   the tab shows what is still missing.
+7. **Limit this assistant's tools (advanced)** narrows the endpoints one embed may call; by default it may call
+   all of them. A developer only needs a Hub account with the **App admin** role for that app (Team) to manage
+   endpoints and embeds.
 
-   The app needs an API that returns a bearer token from a login request (Laravel Sanctum
-   `createToken`, for example) and read routes guarded by that token. `me_path` is optional and only
-   supplies the name shown in the widget and to admins.
+JSON for the same setup (the advanced editor accepts it), for a login API:
 
-2. **Test and activate the app.** A protected endpoint answering 401 without a user counts as reachable.
-3. **Turn the chat on** in the Chat tab. Its model, instructions, welcome message and suggestions are used.
-4. **Embed tab:** turn it on, list the websites that may show it (`https://www.example.com`, one per line),
-   pick a title and colour, and copy the snippet. The Setup list at the top of the tab shows what is still
-   missing.
-5. **What the chat may use** (Embed tab): every tool of the app by default, or only the endpoints you tick.
-   Tools that change data are never offered. **Register or edit endpoints** opens the endpoint list right there,
-   so a developer can add an endpoint and allow it for the chat without leaving the tab. A developer only needs a
-   Hub account with the **App admin** role for that app (Access → Team).
+```json
+{
+  "user_auth": { "login_path": "/api/login", "fields": ["email", "password"],
+                 "token_path": "token", "me_path": "/api/me", "name_path": "name", "id_path": "id" },
+  "resources": {
+    "order": { "name": "My orders", "fields": { "order_number": "string", "status": "string", "total": "integer" },
+               "endpoints": [ { "name": "my_orders", "path": "/api/my/orders", "result_path": "data" } ] }
+  }
+}
+```
 
 ## No login API: use the token the page already has
 
 The simplest setup needs nothing new from the app. The page the chat sits on is already signed in, so it hands
 the chat the token its user already has, and the app only has to accept that token on the read routes you listed.
 
-In the endpoint list, tick *Each user signs in with their own account* and choose **The page hands over the token
-its user already has**. That is `"user_auth": {}` in JSON. Then put the token on the snippet:
+In the endpoint list, choose **Use an existing token** as the Embed access method. That is `"user_auth": {}` in
+JSON. Then put the token on the Login embed's snippet:
 
 ```html
 <!-- a server-rendered page: print the signed-in user's token -->
@@ -76,8 +97,7 @@ HubChat.getToken = () => auth.refresh();            // optional: the chat asks w
 ```
 
 - The token reaches the widget in the iframe's URL fragment, which no server ever receives. The Hub stores it
-  encrypted and sends it as `Authorization: Bearer …` to the routes you registered, nothing else. The chat is
-  read-only whoever is signed in.
+  encrypted and sends it as `Authorization: Bearer …` to the routes you registered, nothing else.
 - `me_path` is recommended: with it the Hub asks the app whose token this is (and shows the name), and refuses a
   token the app does not know. Without it any token opens a chat session (listed as an unnamed user); a wrong token
   then fails when the chat reads, and the chat asks the page for a new one. The same token is never retried.
@@ -95,7 +115,7 @@ HubChat.getToken = () => auth.refresh();            // optional: the chat asks w
 
 ## Or let the chat ask for email and password
 
-Choose *The chat asks for email and password* and give the app's login path. The Hub posts the form, keeps the
+Choose **Sign in through the API** and give the app's login path. The Hub posts the form, keeps the
 token that comes back and uses it the same way. This suits an app whose login API already exists.
 
 ## Chat Agent
@@ -116,16 +136,28 @@ To keep them (and memory, when it is turned on for the app) across sign-ins, ret
 `me_path`, for example `{"id": 11, "name": "Andi"}`. Use `id_path` when it sits elsewhere
 (`"id_path": "data.id"`). The Hub stores only a keyed hash of it.
 
+## Attachments, reports and the code sandbox
+
+- **Attachments** (signed-in users): photos, PDF, Excel, CSV and text files. Images go to the model as images;
+  documents arrive as text with emails, phone numbers and ID numbers masked first.
+- **Code sandbox** (administrators only, on by default): short Python scripts on attached files, in a separate
+  container with no network and a read-only file system. Scripts can hand back Word, Excel, PowerPoint, PDF, CSV
+  or chart files as download cards.
+- **Confirmed changes** (administrators only): the assistant reads the records first, shows a numbered plan when
+  several changes are needed, and every change is a card the administrator confirms. It then reports what changed.
+
 ## Reports to download
 
 Ask the chat for a report ("buatkan laporan PDF penjualan minggu ini") and it answers with a short
-message and a **Download** button. The tables come from the user's own data, read with their access; the
+message, a **View** button and a **Download** button. The tables come from the user's own data, read with their access; the
 link works for 24 hours. See [Chat: PDF reports](../documentation/hub/chat.md#pdf-reports).
 
 ## Security notes
 
 - The sign-in endpoint is limited per visitor address; the app should rate-limit its own login too.
 - **Change id** in the Embed tab stops an old snippet. **Sign out** (one user or everyone) revokes stored tokens.
+- **Monitoring** shows chat traffic per app (signed-in users and public visitors), response times and the most
+  common reasons requests were refused or failed. **Activity** records every turn and tool call.
 - On a server whose front proxy adds `X-Frame-Options: DENY` to every response, give the widget page
   its own location so the backend's CSP applies, as in `infra/nginx.conf`:
 

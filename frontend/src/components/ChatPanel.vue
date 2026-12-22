@@ -166,7 +166,10 @@ Content-Type: application/json
         <div class="flex items-start justify-between gap-4 p-6">
           <div>
             <h2 class="card-title">{{ $t("AI chat for {name}", { name: app.name }) }}</h2>
-            <p class="card-description mt-1.5 max-w-xl">
+            <p v-if="EMBED_ONLY" class="card-description mt-1.5 max-w-xl">
+              {{ $t("The model, instructions, welcome message and suggested questions used by every embed of {name}. Turn the chat on before switching an embed on.", { name: app.name }) }}
+            </p>
+            <p v-else class="card-description mt-1.5 max-w-xl">
               {{ $t("A chat window your users open inside {name}. The Hub runs the model with this app's tools and rules; {name} only passes the signed-in user and shows the answer. Conversations are never stored in the Hub.", { name: app.name }) }}
             </p>
             <p v-if="!EMBED_ONLY" class="card-description mt-1.5 max-w-xl">

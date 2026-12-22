@@ -14,7 +14,7 @@ import { errorMessage } from "@/utils/format";
 const props = defineProps<{ app: AppDetail; editable: boolean; audience: AssistantAudience }>();
 const emit = defineEmits<{ (event: "saved"): void; (event: "advanced"): void; (event: "busy", value: boolean): void }>();
 const toast = useToast();
-const title = computed(() => t(props.audience === "admin" ? "Admin Assistant" : "Customer Service"));
+const title = computed(() => t(props.audience === "admin" ? "Admin chat" : "Customer chat"));
 const model = reactive<Model>(fromSpec(null));
 const apiSource = ref("");
 const newUrl = ref("");
@@ -111,7 +111,7 @@ async function save() {
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 class="section-title">{{ $t("API for {name}", { name: title }) }}</h2>
-        <p class="mt-1 text-sm text-subtle">{{ $t(audience === 'admin' ? 'Connect the admin API, verify the role, then add the endpoints it may use.' : 'Choose visitor or member access, then enter the customer service endpoints.') }}</p>
+        <p class="mt-1 text-sm text-subtle">{{ $t(audience === 'admin' ? 'Connect the admin API, verify the role, then add the endpoints it may use.' : 'Used by the Public and Login embeds. Choose how users reach the chat, then add the endpoints they may read.') }}</p>
       </div>
       <span class="badge-neutral">{{ $t(audience === 'admin' ? 'Admin sign-in required' : 'Read only') }}</span>
     </header>
@@ -128,7 +128,7 @@ async function save() {
         </label>
         <label v-if="apiSource === '__new__'" class="block"><span class="label">{{ $t("{name} API address", { name: title }) }}</span><input v-model="newUrl" class="input font-mono" type="url" placeholder="https://api.example.com" @input="applySource" /></label>
         <p v-else class="break-all font-mono text-xs text-subtle">{{ sourceUrl }}</p>
-        <p class="text-xs text-subtle">{{ $t("The API choice applies to this assistant's endpoints. The other assistant's settings are saved separately.") }}</p>
+        <p class="text-xs text-subtle">{{ $t("The API choice applies to these endpoints only. The Customer chat and the Admin chat are saved separately.") }}</p>
       </section>
 
       <section class="space-y-3">
@@ -136,7 +136,7 @@ async function save() {
         <CustomApiAccess v-if="audience === 'customer'" :model="model" :editable="editable && !saving" :public-api="app.auth_type === 'none'" compact />
         <div v-else class="space-y-3 rounded-lg border border-line p-4">
           <label class="block"><span class="label">{{ $t("How admins sign in") }}</span><select v-model="model.adminAuth.mode" class="input"><option value="token">{{ $t("Use the admin token from the website") }}</option><option value="form">{{ $t("Sign in through the API") }}</option></select></label>
-          <p class="text-xs text-subtle">{{ $t("The token is verified against your API. Regular member accounts cannot reach the admin assistant.") }}</p>
+          <p class="text-xs text-subtle">{{ $t("The token is verified against your API. Accounts without an allowed role get the Customer chat.") }}</p>
           <div v-if="model.adminAuth.mode === 'form'" class="grid gap-3 sm:grid-cols-2">
             <label><span class="label">{{ $t("Login endpoint") }}</span><input v-model="model.adminAuth.login_path" class="input font-mono" placeholder="/api/login" /></label>
             <label><span class="label">{{ $t("Token location in the response") }}</span><input v-model="model.adminAuth.token_path" class="input font-mono" placeholder="data.access_token" /></label>
@@ -156,9 +156,9 @@ async function save() {
           <h3 class="text-sm font-semibold">{{ $t("3. {name} endpoints", { name: title }) }}</h3>
           <button type="button" class="btn-ghost btn-sm" @click="grouped = !grouped">{{ $t(grouped ? 'Simple view' : 'Group endpoints') }}</button>
         </div>
-        <p class="text-xs text-subtle">{{ $t("New endpoints belong to {name} automatically.", { name: title }) }} {{ $t(audience === 'admin' ? 'Actions still need to be enabled in the Embed settings and confirmed when used.' : 'Customer Service only uses GET endpoints.') }}</p>
+        <p class="text-xs text-subtle">{{ $t("New endpoints belong to {name} automatically.", { name: title }) }} {{ $t(audience === 'admin' ? 'Actions still need to be enabled in the Embed settings and confirmed when used.' : 'The Customer chat only uses GET endpoints.') }}</p>
         <CustomApiUserBar v-if="auth.enabled" v-model="testLinkId" v-model:signing-in="signingIn" :connector-id="app.id" :user-auth="auth" :editable="editable && !saving" />
-        <p v-if="auth.enabled && audience === 'admin'" class="text-xs text-subtle">{{ $t("Test users are shared by both assistants. To test admin endpoints, sign in with an account that has an allowed role.") }}</p>
+        <p v-if="auth.enabled && audience === 'admin'" class="text-xs text-subtle">{{ $t("Test users are shared by the Customer chat and the Admin chat. To test admin endpoints, sign in with an account that has an allowed role.") }}</p>
         <CustomApiSimple v-if="!grouped" :model="model" :connector-id="app.id" :editable="editable && !saving" :link-id="testLinkId" :default-audience="audience" :default-source="defaultSource" @advanced="grouped = true" @sign-in="signingIn = true" />
         <CustomApiEditor v-else :model="model" :connector-id="app.id" :editable="editable && !saving" :link-id="testLinkId" :default-audience="audience" :default-source="defaultSource" @sign-in="signingIn = true" />
         <p class="text-xs text-subtle">{{ $t("For a new API URL, save the settings before using Send. Starting fields can be entered by hand and then detected from a GET response.") }}</p>
@@ -167,7 +167,7 @@ async function save() {
 
     <details v-if="shared.length" class="rounded-lg border border-line p-4">
       <summary class="cursor-pointer text-sm font-medium">{{ $t("{n} older resources are shared", { n: shared.length }) }}</summary>
-      <p class="mt-2 text-xs text-subtle">{{ $t("Shared endpoints stay available to both assistants under their access rules. Manage the split in the advanced editor.") }}</p>
+      <p class="mt-2 text-xs text-subtle">{{ $t("Shared endpoints stay available to the Customer chat and the Admin chat under their access rules. Manage the split in the advanced editor.") }}</p>
       <ul class="my-3 space-y-1 text-sm"><li v-for="resource in shared" :key="resource.key">{{ resource.name || resource.key }} <span class="text-subtle">({{ $t("{n} endpoints", { n: resource.endpoints.length }) }})</span></li></ul>
       <button type="button" class="btn-secondary btn-sm" :disabled="saving" @click="emit('advanced')">{{ $t("Manage shared endpoints") }}</button>
     </details>

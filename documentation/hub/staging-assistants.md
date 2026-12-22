@@ -1,4 +1,4 @@
-# Public and Login embeds, with admin settings (staging)
+# Public and Login embeds, with admin settings
 
 Each application has at most two embeds, each with its own snippet:
 

@@ -110,10 +110,10 @@ const steps = computed(() => {
     public: value.ready.access_configured ? "Visitors can chat without signing in."
       : "Make the API public, or mark the endpoints visitors may read as \"Everyone\" in the endpoint list.",
     customer: "Set up a sign-in in the endpoint list: API login, the token your page already has, or admin identity.",
-    admin: "Configure admin identity verification in Endpoints.",
+    admin: "Fill in the admin identity endpoint, the role location and the allowed roles below.",
   }[audience.value];
   return [
-    { done: appTools.value.length > 0, text: "Register at least one endpoint (below, or in the Endpoints tab).", action: "endpoints" },
+    { done: appTools.value.length > 0, text: "Register at least one endpoint in the list below.", action: "endpoints" },
     { done: !!(value.ready.access_configured ?? value.ready.user_sign_in), text: access, action: "endpoints" },
     { done: value.ready.app_active, text: "Test the connection and activate the app (buttons at the top).", action: "" },
     { done: value.ready.chat_enabled, text: "Turn the chat on in the Chat tab (its model, instructions and welcome message are used here too).", action: "" },
