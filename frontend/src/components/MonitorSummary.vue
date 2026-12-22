@@ -288,7 +288,7 @@ watch(() => props.board.events, (list) => {
       <div class="summary-header">
         <div class="min-w-0">
           <h2 class="panel-title">{{ $t("Latest requests") }}</h2>
-          <p class="mt-1 text-sm text-subtle">{{ $t("The newest {n} requests. Open one to see its full trace in the activity log.", { n: number(board.events.length) }) }}</p>
+          <p v-if="board.events.length" class="mt-1 text-sm text-subtle">{{ $t("Open one to see its full trace.") }}</p>
         </div>
         <div class="segmented" role="group" :aria-label="$t('Show')">
           <button type="button" class="segmented-item" :aria-pressed="filter === 'all'" @click="filter = 'all'">{{ $t("All") }}</button>

@@ -56,8 +56,8 @@ watch(period, load);
 const steps = computed(() => {
   const done = data.value?.checklist;
   return [
-    { done: done?.app_connected, key: "embed", title: t("Set up embedded chat"), text: t("Add your API, select endpoints, and configure the chat widget."), to: "/apps/new", action: t("Set up Embed") },
-    ...(EMBED_ONLY ? [{ done: done?.embed_enabled, key: "live", title: t("Put the chat on your site"), text: t("Activate the app, switch on its Public or Login embed and paste the snippet on your website."), to: "/apps", action: t("Open apps") }]
+    { done: done?.app_connected, key: "embed", title: t("Set up embedded chat"), text: t(EMBED_ONLY ? "Add your API and its endpoints." : "Add your API, select endpoints, and configure the chat widget."), to: "/apps/new", action: t("Set up Embed") },
+    ...(EMBED_ONLY ? [{ done: done?.embed_enabled, key: "live", title: t("Put the chat on your site"), text: t("Switch on an embed and paste its snippet."), to: "/apps", action: t("Open apps") }]
       : [{ done: done?.source_enabled, key: "source", title: t("Allow a data source"), text: t("Choose which data the AI may read and which fields stay hidden."), to: "/apps", action: t("Open apps") }]),
     { done: done?.key_created, key: "key", title: t("Create a client key"), text: t("Give your AI client a key. It can use run_report right away."), to: "/access", action: t("Create key") },
     { done: done?.tool_published, key: "tool", title: t("Publish a custom tool (optional)"), text: t("Turn a list, lookup or saved report into a named tool."), to: "/tools/new", action: t("New tool") },
@@ -99,7 +99,7 @@ function actorIcon(ref_: string) {
 </script>
 
 <template>
-  <PageHeader title="Overview" :subtitle="EMBED_ONLY ? 'Health of your apps and how their embedded chats are used.' : 'Health of your connected apps and how AI clients use them.'">
+  <PageHeader title="Overview" :subtitle="EMBED_ONLY ? 'How your apps and chats are doing.' : 'Health of your connected apps and how AI clients use them.'">
     <template #actions>
       <div class="segmented" role="group" :aria-label="$t('Period')">
         <button v-for="[value, label] in PERIODS" :key="value" type="button" class="segmented-item" :aria-pressed="period === value"
@@ -110,20 +110,19 @@ function actorIcon(ref_: string) {
 
   <p v-if="error" class="mb-4 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{{ error }}</p>
 
-  <section v-if="data && !allDone && session.canWrite" class="card mb-6">
-    <div class="card-header">
-      <h2 class="card-title">{{ $t("Get started") }}</h2>
-      <p v-if="!EMBED_ONLY" class="card-description">{{ $t("Four steps from a connected app to an AI client that can answer questions about your data.") }}</p>
-    </div>
-    <ol class="grid gap-3 px-6 pb-6 md:grid-cols-2" :class="{ 'xl:grid-cols-4': !EMBED_ONLY }">
-      <li v-for="(step, index) in steps" :key="step.key" class="flex flex-col rounded-lg border border-line p-4" :class="step.done ? 'bg-muted/50' : ''">
-        <span class="mb-3 grid h-6 w-6 place-items-center rounded-full text-xs font-semibold"
-              :class="step.done ? 'bg-ok text-canvas' : 'bg-muted text-subtle'">
-          <AppIcon v-if="step.done" name="check" :size="14" /><template v-else>{{ index + 1 }}</template>
+  <section v-if="data && !allDone && session.canWrite" class="card mb-6 p-4 sm:p-5" :aria-label="$t('Get started')">
+    <ol class="grid gap-3 md:grid-cols-2" :class="{ 'xl:grid-cols-4': !EMBED_ONLY }">
+      <li v-for="(step, index) in steps" :key="step.key" class="flex items-center gap-3 rounded-lg p-2"
+          :class="step.done ? 'opacity-60' : ''">
+        <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-semibold"
+              :class="step.done ? 'bg-ok-soft text-ok' : 'bg-muted text-ink'">
+          <AppIcon v-if="step.done" name="check" :size="15" /><template v-else>{{ index + 1 }}</template>
         </span>
-        <p class="font-medium">{{ step.title }}</p>
-        <p class="mt-1 flex-1 text-xs text-subtle">{{ step.text }}</p>
-        <RouterLink v-if="!step.done" :to="step.to" class="btn-secondary btn-sm mt-3 self-start">{{ step.action }}</RouterLink>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-medium" :class="step.done ? 'line-through decoration-subtle/50' : ''">{{ step.title }}</p>
+          <p class="truncate text-xs text-subtle" :title="step.text">{{ step.text }}</p>
+        </div>
+        <RouterLink v-if="!step.done" :to="step.to" class="btn-secondary btn-sm shrink-0">{{ step.action }}</RouterLink>
       </li>
     </ol>
   </section>
@@ -152,7 +151,7 @@ function actorIcon(ref_: string) {
       <div class="flex flex-wrap items-start justify-between gap-3 p-6 pb-4">
         <div class="min-w-0">
           <h2 class="card-title">{{ $t("Tool calls") }}</h2>
-          <p class="card-description mt-1.5">{{ $t("All calls and unsuccessful calls") }} {{ $t(SERIES_TEXT[period]) }}</p>
+          <p class="card-description mt-1.5 first-letter:uppercase">{{ $t(SERIES_TEXT[period]) }}</p>
         </div>
         <div class="segmented" role="group" :aria-label="$t('View')">
           <button type="button" class="segmented-item" :aria-pressed="!showTable" @click="showTable = false">{{ $t("Chart") }}</button>
@@ -171,7 +170,7 @@ function actorIcon(ref_: string) {
         <div class="flex items-start justify-between gap-3 p-6 pb-4">
           <div>
             <h2 class="card-title">{{ $t("Connected apps") }}</h2>
-            <p class="card-description mt-1.5">{{ $t(EMBED_ONLY ? "Status and live endpoints, per app" : "Data sources AI clients may read, per app") }}</p>
+            <p v-if="!EMBED_ONLY" class="card-description mt-1.5">{{ $t("Data sources AI clients may read, per app") }}</p>
           </div>
           <RouterLink to="/apps" class="link text-xs">{{ $t("View all") }}</RouterLink>
         </div>
@@ -213,7 +212,6 @@ function actorIcon(ref_: string) {
         <div class="flex items-start justify-between gap-3 p-6 pb-4">
           <div>
             <h2 class="card-title">{{ $t("Recent activity") }}</h2>
-            <p class="card-description mt-1.5">{{ $t("Latest calls and configuration changes") }}</p>
           </div>
           <RouterLink to="/activity" class="link text-xs">{{ $t("View all") }}</RouterLink>
         </div>

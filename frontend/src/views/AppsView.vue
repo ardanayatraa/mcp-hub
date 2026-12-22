@@ -53,7 +53,7 @@ function health(app: AppSummary) {
 </script>
 
 <template>
-  <PageHeader title="Apps" subtitle="Set up APIs for embedded chat. Each app owns its data; the Hub only calls endpoints you allow.">
+  <PageHeader title="Apps" subtitle="Each app is one API with its own chat.">
     <template #actions>
       <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary"><AppIcon name="plus" :size="16" /> {{ $t("Set up Embed") }}</RouterLink>
     </template>
@@ -72,7 +72,7 @@ function health(app: AppSummary) {
     {{ $t("The app list is unavailable.") }} <button type="button" class="link" @click="load">{{ $t("Try again") }}</button>
   </div>
   <EmptyState v-else-if="!visible.length" icon="plug" title="No apps set up yet"
-              text="Add your API, choose its endpoints, then configure the embedded chat widget.">
+              :text="EMBED_ONLY ? 'Add your API and get a chat for your site.' : 'Add your API, choose its endpoints, then configure the embedded chat widget.'">
     <RouterLink v-if="session.canWrite" to="/apps/new" class="btn-primary">{{ $t("Set up your first Embed") }}</RouterLink>
   </EmptyState>
 
@@ -80,7 +80,9 @@ function health(app: AppSummary) {
     <article v-for="app in visible" :key="app.id" class="card flex flex-col transition hover:border-brand/40 hover:shadow-pop">
       <RouterLink :to="`/apps/${app.id}`" class="card-pad flex flex-1 flex-col gap-4 rounded-t-xl">
         <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
+          <span class="logo-tile grid h-10 w-10 shrink-0 place-items-center rounded-xl text-sm font-semibold text-white" aria-hidden="true">
+            {{ app.name.trim().charAt(0).toUpperCase() || "?" }}</span>
+          <div class="min-w-0 flex-1">
             <p class="truncate font-semibold">{{ app.name }}</p>
             <p class="truncate font-mono text-xs text-subtle">{{ app.app_key }} · {{ app.environment }}</p>
           </div>
@@ -102,7 +104,7 @@ function health(app: AppSummary) {
         <RouterLink v-if="session.canWrite && app.status !== 'archived'" :to="`/apps/${app.id}?tab=connection`" class="btn-ghost btn-sm">
           <AppIcon name="pencil" :size="14" /> {{ $t("Edit") }}</RouterLink>
         <button v-if="session.canWrite" type="button" class="btn-ghost btn-sm ml-auto text-bad hover:bg-bad-soft hover:text-bad"
-                :aria-label="$t('Delete {name}', { name: app.name })" @click="deleting = app"><AppIcon name="trash" :size="14" /> {{ $t("Delete") }}</button>
+                :aria-label="$t('Delete {name}', { name: app.name })" :title="$t('Delete')" @click="deleting = app"><AppIcon name="trash" :size="14" /></button>
       </footer>
     </article>
   </div>

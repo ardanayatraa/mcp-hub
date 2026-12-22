@@ -92,9 +92,10 @@ const trendLabel = computed(() => t("Requests over the {window}: {min} to {max} 
 
       <div class="hero-side min-w-0 border-t border-line p-5 sm:p-6">
         <h3 class="text-sm font-medium text-subtle">{{ $t("How requests ended") }}</h3>
-        <p class="mt-1 text-3xl font-semibold tracking-tight text-ink">
-          {{ totals.requests ? pct(parts[0].share) : "—" }}<span class="ml-2 text-sm font-normal text-subtle">{{ $t("succeeded") }}</span></p>
-        <div class="mt-4 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-muted" role="img" :aria-label="barLabel">
+        <p v-if="totals.requests" class="mt-1 text-3xl font-semibold tracking-tight text-ink">
+          {{ pct(parts[0].share) }}<span class="ml-2 text-sm font-normal text-subtle">{{ $t("succeeded") }}</span></p>
+        <p v-else class="mt-1 text-sm text-subtle">{{ $t("No requests yet") }}</p>
+        <div v-if="totals.requests" class="mt-4 flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-muted" role="img" :aria-label="barLabel">
           <span v-for="part in parts.filter((item) => item.value > 0)" :key="part.key" class="h-full first:rounded-l-full last:rounded-r-full transition-[width] duration-700"
                 :class="part.color" :style="{ width: `${part.share}%` }" />
         </div>
@@ -104,7 +105,7 @@ const trendLabel = computed(() => t("Requests over the {window}: {min} to {max} 
               <AppIcon :name="part.icon" :size="13" /></span>
             <span class="min-w-0 flex-1 text-ink">{{ part.label }}</span>
             <span class="tabular-nums font-semibold text-ink">{{ number(part.value) }}</span>
-            <span class="w-14 text-right tabular-nums text-subtle">{{ pct(part.share) }}</span>
+            <span v-if="totals.requests" class="w-14 text-right tabular-nums text-subtle">{{ pct(part.share) }}</span>
           </li>
         </ul>
       </div>

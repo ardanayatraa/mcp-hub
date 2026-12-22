@@ -139,7 +139,7 @@ const statusInfo = (row: ModelProvider) => !row.enabled ? { label: "Off", tone: 
 </script>
 
 <template>
-  <PageHeader title="AI providers" subtitle="The models an app's chat can use. Each app picks one on its Chat tab.">
+  <PageHeader title="AI providers" subtitle="Models your chats can use.">
     <template #actions>
       <button v-if="canEdit" class="btn-primary" type="button" @click="dialog = {}"><AppIcon name="plus" :size="16" /> {{ $t("Add provider") }}</button>
     </template>
@@ -174,7 +174,7 @@ const statusInfo = (row: ModelProvider) => !row.enabled ? { label: "Off", tone: 
     </section>
 
     <EmptyState v-if="!rows.length" icon="sparkles" title="No custom AI providers yet"
-                :text="canEdit ? 'Add an OpenAI-compatible or Anthropic-compatible server, a company gateway, or a local model server.' : 'A super admin can add them.'" />
+                :text="canEdit ? 'Use your own OpenAI- or Anthropic-compatible server.' : 'A super admin can add them.'" />
     <section v-else class="card divide-y divide-line">
       <article v-for="row in rows" :key="row.id" class="flex flex-wrap items-start gap-4 p-5">
         <div class="min-w-0 flex-1">
@@ -205,9 +205,13 @@ const statusInfo = (row: ModelProvider) => !row.enabled ? { label: "Off", tone: 
       </article>
     </section>
 
-    <p class="text-xs text-subtle">{{ $t("Provider addresses follow the Hub's egress rules: private and loopback addresses (such as a local Ollama) only when") }}
-      <code class="code">EGRESS_ALLOW_PRIVATE</code> / <code class="code">EGRESS_ALLOW_LOOPBACK</code> {{ $t("allow them, and plain HTTP only when") }}
-      <code class="code">ALLOW_INSECURE_HTTP</code> {{ $t("is on.") }}</p>
+    <details class="group text-xs text-subtle">
+      <summary class="inline-flex cursor-pointer list-none items-center gap-1 hover:text-ink">
+        <AppIcon name="chevron-right" :size="14" class="transition-transform group-open:rotate-90" /> {{ $t("Using a local or private server?") }}</summary>
+      <p class="mt-2 pl-5">{{ $t("Provider addresses follow the Hub's egress rules: private and loopback addresses (such as a local Ollama) only when") }}
+        <code class="code">EGRESS_ALLOW_PRIVATE</code> / <code class="code">EGRESS_ALLOW_LOOPBACK</code> {{ $t("allow them, and plain HTTP only when") }}
+        <code class="code">ALLOW_INSECURE_HTTP</code> {{ $t("is on.") }}</p>
+    </details>
   </div>
 
   <ProviderDialog v-if="dialog" :provider="dialog.provider" :presets="presets" :taken="rows.map((row) => row.key)"

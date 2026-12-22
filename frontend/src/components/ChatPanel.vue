@@ -167,7 +167,7 @@ Content-Type: application/json
           <div>
             <h2 class="card-title">{{ $t("AI chat for {name}", { name: app.name }) }}</h2>
             <p v-if="EMBED_ONLY" class="card-description mt-1.5 max-w-xl">
-              {{ $t("The model, instructions, welcome message and suggested questions used by every embed of {name}. Turn the chat on before switching an embed on.", { name: app.name }) }}
+              {{ $t("Model and words for every chat of {name}. Turn it on before you switch on an embed.", { name: app.name }) }}
             </p>
             <p v-else class="card-description mt-1.5 max-w-xl">
               {{ $t("A chat window your users open inside {name}. The Hub runs the model with this app's tools and rules; {name} only passes the signed-in user and shows the answer. Conversations are never stored in the Hub.", { name: app.name }) }}
@@ -208,7 +208,7 @@ Content-Type: application/json
                 </select>
                 <RouterLink to="/providers" class="btn-ghost text-xs"><AppIcon name="plus" :size="14" /> {{ $t("Add a provider") }}</RouterLink>
               </div>
-              <span class="hint">{{ $t("Use Claude or your own OpenAI-compatible or Anthropic-compatible server from AI providers. Embed uses this provider and model too.") }}</span>
+              <span v-if="!EMBED_ONLY" class="hint">{{ $t("Use Claude or your own OpenAI-compatible or Anthropic-compatible server from AI providers. Embed uses this provider and model too.") }}</span>
             </div>
             <div v-if="claude" class="grid gap-2 sm:grid-cols-3" role="radiogroup" :aria-label="$t('Model')">
               <label v-for="model in settings.options.models" :key="model.id"
@@ -245,14 +245,14 @@ Content-Type: application/json
             <p class="-mt-2 flex flex-wrap items-center gap-2 text-xs text-subtle">
               <span v-if="catalogLoading" class="spinner h-3 w-3" />
               <template v-if="catalogLoading">{{ $t("Loading models from {name}…", { name: provider?.label }) }}</template>
-              <template v-else-if="catalog?.error"><span class="text-warn">{{ catalog.error }}</span></template>
+              <template v-else-if="catalog?.error && provider?.ready !== false"><span class="text-warn">{{ catalog.error }}</span></template>
               <template v-else-if="catalog">{{ $t("{n} models from {name}", { n: catalog.models.length, name: provider?.label }) }}<template v-if="catalog.fetched_at">
                 · {{ $t("updated {time}", { time: timeAgo(catalog.fetched_at) }) }}</template><template v-if="!claude">. {{ $t("Pick one that supports tool calling.") }}</template></template>
               <button type="button" class="btn-ghost h-6 px-2 text-xs" :disabled="catalogLoading" @click="loadModels(true)">
                 <AppIcon name="refresh" :size="12" /> {{ $t("Refresh list") }}</button>
             </p>
             <p v-if="selectedModelMissing" class="-mt-2 text-xs text-warn">{{ $t("{name} is not in the latest provider list. Check the name or choose another model.", { name: form.model }) }}</p>
-            <p v-if="fallbackModel" class="flex items-start gap-2 text-xs text-subtle">
+            <p v-if="fallbackModel && !EMBED_ONLY" class="flex items-start gap-2 text-xs text-subtle">
               <AppIcon name="shield" :size="14" class="mt-0.5 shrink-0" />
               {{ $t("Server-side fallback is on: if Claude declines a request, Anthropic retries it on a fallback model within the same answer.") }}
             </p>
@@ -261,7 +261,7 @@ Content-Type: application/json
                 <button v-for="level in settings.options.efforts" :key="level" type="button" class="segmented-item capitalize" role="tab"
                         :aria-selected="form.effort === level" @click="form.effort = level">{{ $t(level) }}</button>
               </div>
-              <span class="hint block">{{ $t("Higher effort thinks longer and costs more. Medium suits most chats.") }}</span>
+              <span class="hint block">{{ $t("Higher is slower and costs more.") }}</span>
             </div>
             <div class="grid gap-4 sm:grid-cols-2">
               <label><span class="label">{{ $t("Tool steps per answer") }}</span>
@@ -274,7 +274,7 @@ Content-Type: application/json
             <label class="block"><span class="label">{{ $t("Instructions for the assistant") }}</span>
               <textarea v-model="form.instructions" class="input min-h-28" maxlength="4000"
                         :placeholder="$t(`For example: Our users call projects 'campaigns'. Amounts are in IDR. Keep answers under 120 words.`)" />
-              <span class="hint">{{ $t("Added to the Hub's built-in safety rules, which always apply. No personal data.") }}</span></label>
+              <span class="hint">{{ $t("The Hub's safety rules always apply. No personal data.") }}</span></label>
             <label class="block"><span class="label">{{ $t("Welcome message") }}</span>
               <input v-model="form.welcome_message" class="input" maxlength="300" :placeholder="$t('Hi! Ask me about your campaigns, invoices or customers.')" /></label>
             <div>
@@ -291,7 +291,7 @@ Content-Type: application/json
                        @keydown.enter.prevent="addSuggestion" />
                 <button type="button" class="btn-secondary" :disabled="!newSuggestion.trim()" @click="addSuggestion"><AppIcon name="plus" :size="16" /> {{ $t("Add") }}</button>
               </div>
-              <span class="hint">{{ $t("Shown as one-tap chips when a user opens the chat. Up to 6.") }}</span>
+              <span class="hint">{{ $t("One-tap chips in the chat. Up to 6.") }}</span>
             </div>
           </fieldset>
           <div v-if="editable" class="flex items-center justify-end gap-3 border-t border-line pt-4">

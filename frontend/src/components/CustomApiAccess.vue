@@ -23,11 +23,11 @@ const mode = computed({
         <option value="form">{{ $t("Sign in through the API") }}</option>
       </select>
     </label>
-    <p v-if="mode === 'public'" class="text-sm text-subtle">{{ $t("Visitors can chat right away without signing in. Choose only endpoints with public data; the widget uses neither user tokens nor the connection's API key.") }}</p>
-    <p v-else-if="mode === 'token'" class="text-sm text-subtle">{{ $t("The website passes the signed-in user's token through data-token on the Embed snippet. The store API must accept that token.") }}</p>
-    <p v-else-if="mode === 'form'" class="text-sm text-subtle">{{ $t("The widget sends the sign-in details to the store API. The API must return a user token to reach their data.") }}</p>
-    <p v-else class="text-sm text-subtle">{{ $t("Choose Public API for chat without sign-in, or set how each user signs in to their account.") }}</p>
-    <p v-if="!publicApi" class="text-xs text-subtle">{{ $t("Public API mode needs an API connection without credentials. This connection uses credentials; choose user sign-in or a token.") }}</p>
+    <p v-if="mode === 'public'" class="text-sm text-subtle">{{ $t("Visitors chat without signing in. Pick only endpoints with public data.") }}</p>
+    <p v-else-if="mode === 'token'" class="text-sm text-subtle">{{ $t("Your page passes the user's token through data-token. Your API must accept it.") }}</p>
+    <p v-else-if="mode === 'form'" class="text-sm text-subtle">{{ $t("Users sign in inside the chat and your API returns their token.") }}</p>
+    <p v-else class="text-sm text-subtle">{{ $t("Choose public access, or how users sign in.") }}</p>
+    <p v-if="!publicApi" class="text-xs text-subtle">{{ $t("Public access needs an API without credentials. This one has credentials.") }}</p>
     <div v-if="model.userAuth.enabled" class="grid gap-3 sm:grid-cols-2">
       <label v-if="!compact"><span class="label">{{ $t("Authentication API source") }}</span><select v-model="model.userAuth.source" class="input" :disabled="!editable"><option value="">{{ $t("Main connection API") }}</option><option v-for="source in model.sources.filter(item => item.auth === 'user_token')" :key="source.key" :value="source.key">{{ source.key }}</option></select></label>
       <template v-if="mode === 'form'">

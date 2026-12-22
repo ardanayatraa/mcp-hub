@@ -281,9 +281,10 @@ const sourceManaged = computed(() => app.value?.connector_type === "source_manag
         <template v-if="session.canWrite && !archived">
           <button class="btn-secondary" type="button" :disabled="busy" @click="testConnection">
             <span v-if="pending === 'test'" class="spinner" /><AppIcon v-else name="plug" :size="16" /> {{ $t(pending === "test" ? "Testing…" : "Test") }}</button>
-          <button class="btn-secondary" type="button" :disabled="busy" @click="sync">
+          <button class="btn-secondary" :class="sourceManaged ? 'btn-icon' : ''" type="button" :disabled="busy" @click="sync"
+                  :title="sourceManaged ? $t('Refresh') : undefined" :aria-label="sourceManaged ? $t('Refresh') : undefined">
             <span v-if="pending === 'sync'" class="spinner" /><AppIcon v-else name="refresh" :size="16" />
-            {{ $t(pending === "sync" ? "Syncing…" : sourceManaged ? "Refresh" : "Sync contract") }}</button>
+            <template v-if="!sourceManaged">{{ $t(pending === "sync" ? "Syncing…" : "Sync contract") }}</template></button>
           <button v-if="app.status === 'active'" class="btn-secondary" type="button" :disabled="busy" @click="setActive(false)">
             <span v-if="pending === 'status'" class="spinner" /><AppIcon v-else name="pause" :size="16" /> {{ $t("Pause") }}</button>
           <button v-else class="btn-primary" type="button" :disabled="busy" @click="setActive(true)">
@@ -292,9 +293,9 @@ const sourceManaged = computed(() => app.value?.connector_type === "source_manag
       </template>
     </PageHeader>
 
-    <div v-if="app.status === 'draft'" class="mb-5 flex items-start gap-3 rounded-lg border border-warn/40 bg-warn-soft p-4 text-sm">
-      <AppIcon name="alert" class="mt-0.5 text-warn" />
-      <p v-if="customApi">{{ $t("This app is not active yet. Add its endpoints, press Test, then Activate. The chat cannot call an inactive app.") }}</p>
+    <div v-if="app.status === 'draft'" class="mb-5 flex items-center gap-3 rounded-lg border border-warn/40 bg-warn-soft px-4 py-2.5 text-sm">
+      <AppIcon name="alert" class="shrink-0 text-warn" />
+      <p v-if="customApi">{{ $t("Not active yet: add endpoints, press Test, then Activate.") }}</p>
       <p v-else>{{ $t("This app is not active yet. Test the connection and sync its contract, then activate it. Tools of inactive apps are never callable.") }}</p>
     </div>
     <div v-if="app.circuit_open" class="mb-5 flex items-start gap-3 rounded-lg border border-bad/40 bg-bad-soft p-4 text-sm">
@@ -436,7 +437,7 @@ const sourceManaged = computed(() => app.value?.connector_type === "source_manag
             </select>
           </label>
           <label class="sm:col-span-2"><span class="label">{{ $t("Base URL") }}</span><input v-model="edit.base_url" class="input" required />
-            <span class="hint">{{ $t("Changing the address or manifest path returns the app to setup: test, sync and review again.") }}</span></label>
+            <span class="hint">{{ $t(customApi ? "Changing the address puts the app back in setup." : "Changing the address or manifest path returns the app to setup: test, sync and review again.") }}</span></label>
           <label v-if="!customApi"><span class="label">{{ $t("Manifest path") }}</span><input v-model="edit.manifest_path" class="input font-mono" /></label>
           <label v-if="!customApi"><span class="label">{{ $t("Health path") }}</span><input v-model="edit.health_path" class="input font-mono" /></label>
           <label class="flex items-center gap-3"><ToggleSwitch v-model="edit.tls_verify" label="Verify TLS" /> {{ $t("Verify TLS certificate") }}</label>

@@ -111,7 +111,7 @@ async function save() {
     <header class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 class="section-title">{{ $t("API for {name}", { name: title }) }}</h2>
-        <p class="mt-1 text-sm text-subtle">{{ $t(audience === 'admin' ? 'Connect the admin API, verify the role, then add the endpoints it may use.' : 'Used by the Public and Login embeds. Choose how users reach the chat, then add the endpoints they may read.') }}</p>
+        <p class="mt-1 text-sm text-subtle">{{ $t(audience === 'admin' ? 'Endpoints admins may use after a role check.' : 'Endpoints the Public and Login chats may read.') }}</p>
       </div>
       <span class="badge-neutral">{{ $t(audience === 'admin' ? 'Admin sign-in required' : 'Read only') }}</span>
     </header>
@@ -128,7 +128,6 @@ async function save() {
         </label>
         <label v-if="apiSource === '__new__'" class="block"><span class="label">{{ $t("{name} API address", { name: title }) }}</span><input v-model="newUrl" class="input font-mono" type="url" placeholder="https://api.example.com" @input="applySource" /></label>
         <p v-else class="break-all font-mono text-xs text-subtle">{{ sourceUrl }}</p>
-        <p class="text-xs text-subtle">{{ $t("The API choice applies to these endpoints only. The Customer chat and the Admin chat are saved separately.") }}</p>
       </section>
 
       <section class="space-y-3">
@@ -156,12 +155,12 @@ async function save() {
           <h3 class="text-sm font-semibold">{{ $t("3. {name} endpoints", { name: title }) }}</h3>
           <button type="button" class="btn-ghost btn-sm" @click="grouped = !grouped">{{ $t(grouped ? 'Simple view' : 'Group endpoints') }}</button>
         </div>
-        <p class="text-xs text-subtle">{{ $t("New endpoints belong to {name} automatically.", { name: title }) }} {{ $t(audience === 'admin' ? 'Actions still need to be enabled in the Embed settings and confirmed when used.' : 'The Customer chat only uses GET endpoints.') }}</p>
+        <p class="text-xs text-subtle">{{ $t(audience === 'admin' ? 'Actions are switched on in the Embed settings and confirmed when used.' : 'Read-only: GET endpoints.') }}</p>
         <CustomApiUserBar v-if="auth.enabled" v-model="testLinkId" v-model:signing-in="signingIn" :connector-id="app.id" :user-auth="auth" :editable="editable && !saving" />
         <p v-if="auth.enabled && audience === 'admin'" class="text-xs text-subtle">{{ $t("Test users are shared by the Customer chat and the Admin chat. To test admin endpoints, sign in with an account that has an allowed role.") }}</p>
         <CustomApiSimple v-if="!grouped" :model="model" :connector-id="app.id" :editable="editable && !saving" :link-id="testLinkId" :default-audience="audience" :default-source="defaultSource" @advanced="grouped = true" @sign-in="signingIn = true" />
         <CustomApiEditor v-else :model="model" :connector-id="app.id" :editable="editable && !saving" :link-id="testLinkId" :default-audience="audience" :default-source="defaultSource" @sign-in="signingIn = true" />
-        <p class="text-xs text-subtle">{{ $t("For a new API URL, save the settings before using Send. Starting fields can be entered by hand and then detected from a GET response.") }}</p>
+        <p v-if="apiSource === '__new__'" class="text-xs text-subtle">{{ $t("Save first, then use Send with the new API URL.") }}</p>
       </section>
     </fieldset>
 

@@ -260,7 +260,7 @@ const failed = computed(() => outcome.value.filter((item) => !item.ok));
 
 <template>
   <PageHeader title="Set up embedded chat" back="/apps"
-              subtitle="Add your API, set up endpoints and user sign-in, then copy the chat widget." />
+              subtitle="Name your app and point it at your API." />
   <ol v-if="!done && !customApi" class="mb-6 flex flex-wrap gap-2">
     <li v-for="(label, index) in steps" :key="label" class="flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium"
         :class="step === index + 1 ? 'bg-brand-soft text-brand' : step > index + 1 ? 'bg-ok-soft text-ok' : 'bg-muted text-subtle'">
@@ -294,12 +294,12 @@ const failed = computed(() => outcome.value.filter((item) => !item.ok));
             <option value="bearer">{{ $t("Bearer token") }}</option>
             <option value="header">{{ $t("API key in a header") }}</option>
           </select></label>
-        <p v-if="form.auth_mode === 'none'" class="hint sm:col-span-2">{{ $t("A new embed uses public access without sign-in. For per-user data, choose sign-in or a token in the endpoint settings.") }}</p>
+        <p v-if="form.auth_mode === 'none'" class="hint sm:col-span-2">{{ $t("Starts public. You can add user sign-in later.") }}</p>
         <label v-if="form.auth_mode === 'header'"><span class="label">{{ $t("Header name") }}</span>
           <input v-model="form.auth_header" class="input font-mono" placeholder="X-API-Key" /></label>
         <label v-if="form.auth_mode !== 'none'" class="sm:col-span-2"><span class="label">{{ $t(form.auth_mode === "header" ? "API key" : "Token") }}</span>
           <SecretInput v-model="form.secret" minlength="8" maxlength="500" :placeholder="$t('Paste it here')" />
-          <span class="hint">{{ $t("Stored encrypted, sent only to this address and never shown to AI. Users' own sign-in is set in the endpoint list.") }}</span></label>
+          <span class="hint">{{ $t("Stored encrypted and never shown to AI.") }}</span></label>
       </template>
     </div>
 

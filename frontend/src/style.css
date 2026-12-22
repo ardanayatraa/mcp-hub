@@ -166,6 +166,13 @@
   .monitor-flow { stroke-dasharray: 3 9; animation: monitor-flow var(--flow-speed, 1s) linear infinite; }
   .monitor-pulse { transform-box: fill-box; transform-origin: center; animation: monitor-pulse 1.8s ease-out infinite; }
 
+  /* Brand mark and the active sidebar entry: one quiet accent in an otherwise neutral console. */
+  .logo-tile { background: linear-gradient(135deg, rgb(var(--chart-1)), rgb(124 58 237)); }
+  .nav-link-active::before {
+    content: ""; @apply absolute -left-2 top-2 bottom-2 w-1 rounded-r-full;
+    background: rgb(var(--chart-1));
+  }
+
   /* Loading placeholders: shaped like the content they stand in for. */
   .skeleton { @apply block rounded-md bg-muted motion-safe:animate-pulse; }
   .spinner { @apply inline-block h-4 w-4 shrink-0 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin; }

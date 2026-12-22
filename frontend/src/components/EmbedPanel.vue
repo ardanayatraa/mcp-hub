@@ -108,20 +108,22 @@ const steps = computed(() => {
   if (!value) return [];
   const access = {
     public: value.ready.access_configured ? "Visitors can chat without signing in."
-      : "Make the API public, or mark the endpoints visitors may read as \"Everyone\" in the endpoint list.",
-    customer: "Set up a sign-in in the endpoint list: API login, the token your page already has, or admin identity.",
-    admin: "Fill in the admin identity endpoint, the role location and the allowed roles below.",
+      : "Let visitors in: make the API public or mark endpoints as \"Everyone\".",
+    customer: "Choose how users sign in, in the API settings below.",
+    admin: "Fill in the admin identity endpoint and allowed roles below.",
   }[audience.value];
   return [
-    { done: appTools.value.length > 0, text: "Register at least one endpoint in the list below.", action: "endpoints" },
+    { done: appTools.value.length > 0, text: "Add at least one endpoint.", action: "endpoints" },
     { done: !!(value.ready.access_configured ?? value.ready.user_sign_in), text: access, action: "endpoints" },
-    { done: value.ready.app_active, text: "Test the connection and activate the app (buttons at the top).", action: "" },
-    { done: value.ready.chat_enabled, text: "Turn the chat on in the Chat tab (its model, instructions and welcome message are used here too).", action: "" },
+    { done: value.ready.app_active, text: "Test and activate the app (buttons at the top).", action: "" },
+    { done: value.ready.chat_enabled, text: "Turn the chat on in the Chat tab.", action: "chat" },
     ...(isAdmin.value ? [] : [{ done: value.allowed_origins.length > 0, text: "List the websites that may show it.", action: "" }]),
     { done: value.enabled, text: isAdmin.value ? "Switch the admin settings on and save." : "Switch the embedded chat on and save.", action: "" },
   ];
 });
 const allDone = computed(() => steps.value.every((step) => step.done));
+const nextIndex = computed(() => steps.value.findIndex((step) => !step.done));
+const doneCount = computed(() => steps.value.filter((step) => step.done).length);
 const blocking = computed(() => {
   const value = widget.value?.ready;
   return !!value && (!(value.access_configured ?? value.user_sign_in) || !value.app_active || !value.chat_enabled);
@@ -246,26 +248,43 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, "cus
 
 <template>
   <div class="space-y-6" :aria-busy="loading">
-    <div v-if="widget && !allDone" class="card card-pad space-y-3">
-      <h2 class="section-title">{{ $t("Setup") }}</h2>
-      <ol class="space-y-2 text-sm">
-        <li v-for="(step, index) in steps" :key="index" class="flex items-start gap-2">
-          <span class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs"
-                :class="step.done ? 'bg-ok-soft text-ok' : 'bg-muted text-subtle'">
-            <AppIcon v-if="step.done" name="check" :size="12" /><template v-else>{{ index + 1 }}</template></span>
-          <span :class="step.done ? 'text-subtle line-through' : ''">{{ $t(step.text) }}</span>
-          <button v-if="!step.done && step.action === 'endpoints' && editable" type="button" class="btn-ghost btn-sm ml-auto"
-                  @click="focusApi">{{ $t("Open API settings") }}</button>
-        </li>
-      </ol>
-    </div>
+    <section v-if="widget && !allDone && nextIndex >= 0" class="card p-4 sm:p-5" :aria-label="$t('Setup')">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand text-sm font-semibold text-brand-ink">{{ nextIndex + 1 }}</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs text-subtle">{{ $t("Setup · step {n} of {total}", { n: nextIndex + 1, total: steps.length }) }}</p>
+          <p class="text-sm font-medium">{{ $t(steps[nextIndex].text) }}</p>
+        </div>
+        <button v-if="steps[nextIndex].action === 'endpoints' && editable" type="button" class="btn-secondary btn-sm" @click="focusApi">
+          {{ $t("Open API settings") }}</button>
+        <RouterLink v-else-if="steps[nextIndex].action === 'chat'" :to="{ path: `/apps/${app.id}`, query: { tab: 'chat' } }" class="btn-secondary btn-sm">
+          {{ $t("Open Chat") }}</RouterLink>
+      </div>
+      <div class="mt-4 flex gap-1" role="progressbar" :aria-valuenow="doneCount" aria-valuemin="0" :aria-valuemax="steps.length"
+           :aria-label="$t('Setup progress')">
+        <span v-for="(step, index) in steps" :key="index" class="h-1.5 flex-1 rounded-full"
+              :class="step.done ? 'bg-ok' : index === nextIndex ? 'bg-ink/70' : 'bg-muted'" />
+      </div>
+      <details class="group mt-3">
+        <summary class="inline-flex cursor-pointer list-none items-center gap-1 text-xs text-subtle hover:text-ink">
+          <AppIcon name="chevron-right" :size="14" class="transition-transform group-open:rotate-90" /> {{ $t("All steps") }}</summary>
+        <ol class="mt-2 space-y-1.5 pl-5 text-sm">
+          <li v-for="(step, index) in steps" :key="index" class="flex items-start gap-2">
+            <span class="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs"
+                  :class="step.done ? 'bg-ok-soft text-ok' : 'bg-muted text-subtle'">
+              <AppIcon v-if="step.done" name="check" :size="12" /><template v-else>{{ index + 1 }}</template></span>
+            <span :class="step.done ? 'text-subtle line-through' : ''">{{ $t(step.text) }}</span>
+          </li>
+        </ol>
+      </details>
+    </section>
 
     <!-- Share: which embed on the left, its script and a live preview in the middle, its settings on the right. -->
     <section class="card overflow-hidden">
       <header class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
         <div>
           <h2 class="text-base font-semibold tracking-tight">{{ $t("Share your chat") }}</h2>
-          <p class="text-sm text-subtle">{{ $t("Two embeds: Public for visitors, Login for everyone who signs in. {name} says who is an administrator.", { name: app.name }) }}</p>
+          <p class="text-sm text-subtle">{{ $t("Public for visitors, Login for signed-in users.") }}</p>
         </div>
         <RouterLink v-if="widget?.enabled" :to="{ path: '/chat-agent', query: { app: app.id, audience: isAdmin ? 'customer' : audience } }" class="btn-secondary btn-sm">
           <AppIcon name="chat" :size="14" /> {{ $t("Try in Chat Agent") }}</RouterLink>
@@ -292,15 +311,15 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, "cus
               <div>
                 <p class="text-sm font-medium">{{ $t(isAdmin ? "Admin settings on" : audience === "public" ? "Publicly available" : "Embedded chat on") }}</p>
                 <p class="text-xs text-subtle">{{ isAdmin
-                  ? $t("Administrators sign in to the Login chat like everyone else. While this is off, they chat with the customer settings.")
-                  : audience === "public" ? $t("Anyone on the websites you list can chat without signing in. It only reads data open to everyone.")
-                  : $t("Users sign in with their {name} account and the assistant reads only what {name} lets them see.", { name: app.name }) }}</p>
+                  ? $t("Admins get their own instructions and actions inside the Login chat.")
+                  : audience === "public" ? $t("Anyone on your listed sites can chat. It reads public data only.")
+                  : $t("Users sign in with their {name} account and see only their own data.", { name: app.name }) }}</p>
               </div>
               <ToggleSwitch v-model="form.enabled" :disabled="!editable || !!pending || loading || (!form.enabled && blocking)"
                             :label="isAdmin ? 'Admin settings on' : 'Embedded chat on'" @update:model-value="switchOn" />
             </div>
             <p v-if="blocking && !form.enabled" class="rounded-lg border border-warn/40 bg-warn-soft px-3 py-2 text-xs">
-              {{ $t("It can be switched on once the first steps of the setup above are done.") }}</p>
+              {{ $t("Finish the setup steps above first.") }}</p>
             <div v-if="widget?.snippet">
               <p class="mb-1.5 text-sm font-medium">{{ $t("Chat bubble script") }}</p>
               <div class="flex items-center gap-2 rounded-lg border border-line bg-muted/40 py-1.5 pl-3 pr-1.5">
@@ -308,7 +327,7 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, "cus
                 <CopyButton :text="widget.snippet" />
               </div>
               <p class="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-subtle">
-                <span>{{ $t("Paste it before </body> on the websites listed on the right.") }}{{ audience === "customer" ? " " + $t("Add data-token with the signed-in user's token to skip the sign-in form.") : "" }}</span>
+                <span>{{ $t("Paste it before </body> on your site.") }}{{ audience === "customer" ? " " + $t("Add data-token to skip the sign-in form.") : "" }}</span>
                 <button v-if="editable" type="button" class="btn-ghost btn-sm" :disabled="!!pending" @click="rotate">
                   {{ $t(confirming === "rotate" ? "Click again: the old snippet stops working" : "Change id") }}</button>
               </p>
@@ -328,7 +347,6 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, "cus
             <template v-if="!isAdmin">
               <label class="block space-y-2 p-5">
                 <span class="block text-sm font-medium">{{ $t("Title") }}</span>
-                <span class="block text-xs text-subtle">{{ $t("Shown at the top of the chat.") }}</span>
                 <input v-model="form.title" class="input" maxlength="80" />
               </label>
               <div class="space-y-2 p-5">
@@ -360,7 +378,7 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, "cus
               </div>
               <label class="block space-y-2 p-5">
                 <span class="block text-sm font-medium">{{ $t("Websites that may show it") }}</span>
-                <span class="block text-xs text-subtle">{{ $t("One per line, scheme and host only. Browsers refuse to show the chat on any other site.") }}</span>
+                <span class="block text-xs text-subtle">{{ $t("One per line. Other sites cannot show the chat.") }}</span>
                 <textarea v-model="form.origins" class="input font-mono text-xs" rows="3" placeholder="https://www.example.com" />
               </label>
               <label v-if="audience !== 'public'" class="flex items-center justify-between gap-4 p-5">
@@ -406,7 +424,7 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, "cus
         <div class="card card-pad flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 class="section-title">{{ $t("AI model for this Embed") }}</h2>
-            <p class="mt-1 max-w-xl text-sm text-subtle">{{ $t("Choose your provider and model in Chat. You can use a custom OpenAI-compatible or Anthropic-compatible server.") }}</p>
+            <p class="mt-1 max-w-xl text-sm text-subtle">{{ $t("Set in the Chat tab.") }}</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <RouterLink :to="{ path: `/apps/${app.id}`, query: { tab: 'chat' } }" class="btn-secondary">{{ $t("Choose model") }}</RouterLink>
@@ -462,7 +480,7 @@ const revokeAll = () => act("all", () => hub.revokeEmbedUsers(props.app.id, "cus
           <h2 class="section-title">{{ $t("Signed-in users") }}</h2>
           <span class="badge-neutral">{{ users.length }}</span>
         </div>
-        <p class="text-xs text-subtle">{{ $t("Their {name} access tokens are stored encrypted; passwords are never kept.", { name: app.name }) }}</p>
+        <p class="text-xs text-subtle">{{ $t("Tokens are stored encrypted; passwords never.") }}</p>
         <ul v-if="users.length" class="divide-y divide-line text-sm">
           <li v-for="user in users" :key="user.id" class="flex items-center justify-between gap-2 py-2">
             <div class="min-w-0">

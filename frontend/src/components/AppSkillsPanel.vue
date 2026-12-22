@@ -7,6 +7,7 @@ import { hub, type AppSummary, type Skill, type SkillDraft, type ToolSwitchRow }
 import { useToast } from "@/stores/toast";
 import { t } from "@/i18n";
 import { errorMessage } from "@/utils/format";
+import { EMBED_ONLY } from "@/utils/features";
 
 // One app's skills as a checklist: ready-made skills (ticked when the app uses them) and its own.
 const props = defineProps<{ app: AppSummary; editable: boolean }>();
@@ -47,7 +48,10 @@ const readyRows = computed<Row[]>(() => templates.value.map((template) => {
 }));
 const ownRows = computed<Row[]>(() => skills.value.filter((skill) => !templates.value.some((template) => template.key === skill.key))
   .map((skill) => ({ key: skill.key, title: skill.title, description: skill.description, tools: skill.tools, skill, template: null })));
-const total = computed(() => readyRows.value.length + ownRows.value.length);
+const total = computed(() => readyShown.value.length + ownRows.value.length);
+// In the embed console a ready-made skill this app can never run (its tools do not exist here) is only noise.
+const readyShown = computed(() => EMBED_ONLY ? readyRows.value.filter((row) => row.skill?.enabled || !missing(row).length) : readyRows.value);
+const readyHidden = computed(() => readyRows.value.length - readyShown.value.length);
 const on = computed(() => skills.value.filter((skill) => skill.enabled).length);
 
 /** Tools the skill names that this app's AI cannot call right now. */
@@ -100,7 +104,8 @@ function saved() {
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="max-w-2xl">
         <p class="text-sm">{{ $t("{on} of {total} skills on for {name}.", { on, total, name: app.name }) }}</p>
-        <p class="text-xs text-subtle">{{ $t("Ticked skills appear in AI clients like slash commands, for example") }} <span class="code">/periodic_report</span>{{ $t(", and in the Hub chat. A skill only shows when the client key may call every tool it names.") }}</p>
+        <p v-if="EMBED_ONLY" class="text-xs text-subtle">{{ $t("Skills are ready-made tasks the chat can run.") }}</p>
+        <p v-else class="text-xs text-subtle">{{ $t("Ticked skills appear in AI clients like slash commands, for example") }} <span class="code">/periodic_report</span>{{ $t(", and in the Hub chat. A skill only shows when the client key may call every tool it names.") }}</p>
       </div>
       <button v-if="editable" type="button" class="btn-secondary" @click="editor = { open: true, skill: null }">
         <AppIcon name="plus" :size="16" /> {{ $t("New skill") }}</button>
@@ -110,7 +115,7 @@ function saved() {
     <LoadingSkeleton v-if="!loaded" label="Loading skills" variant="rows" :count="4" />
 
     <template v-else>
-      <fieldset v-for="group in [{ name: $t('Ready-made skills'), rows: readyRows }, { name: $t(`{name}'s own skills`, { name: app.name }), rows: ownRows }]"
+      <fieldset v-for="group in [...(readyShown.length ? [{ name: $t('Ready-made skills'), rows: readyShown }] : []), { name: $t(`{name}'s own skills`, { name: app.name }), rows: ownRows }]"
                 :key="group.name" class="rounded-lg border border-line">
         <legend class="sr-only">{{ group.name }}</legend>
         <p class="border-b border-line bg-muted/40 px-4 py-2.5 text-sm font-medium">{{ group.name }}
@@ -146,6 +151,7 @@ function saved() {
             {{ $t("No own skills yet.") }} <button v-if="editable" type="button" class="link" @click="editor = { open: true, skill: null }">{{ $t("Write one") }}</button></li>
         </ul>
       </fieldset>
+      <p v-if="readyHidden" class="text-xs text-subtle">{{ $t("{n} ready-made skills are hidden because they need data sources this app does not have.", { n: readyHidden }) }}</p>
     </template>
 
     <SkillEditor v-if="editor.open" :apps="[app]" :skill="editor.skill" :connector-id="app.id"

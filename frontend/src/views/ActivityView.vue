@@ -76,25 +76,25 @@ watch(() => [filters.value.kind, filters.value.chat, filters.value.app_key, filt
 </script>
 
 <template>
-  <PageHeader title="Activity" subtitle="Every tool call and admin change, with outcome and timing. Request bodies, results and secrets are never stored." />
+  <PageHeader title="Activity" subtitle="Every call and admin change. Content and secrets are never stored." />
 
-  <form class="card card-pad mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6" @submit.prevent="load()">
-    <label class="lg:col-span-2"><span class="label">{{ $t("Search") }}</span>
+  <form class="mb-4 flex flex-wrap items-center gap-2" @submit.prevent="load()">
+    <label class="min-w-[14rem] flex-1"><span class="sr-only">{{ $t("Search") }}</span>
       <span class="relative block"><AppIcon name="search" :size="14" class="pointer-events-none absolute left-2.5 top-2.5 text-subtle" />
         <input v-model="filters.search" class="input pl-8" :placeholder="$t('Tool name or trace id (tr_…)')" /></span></label>
-    <label><span class="label">{{ $t("Type") }}</span>
-      <select v-model="filters.kind" class="input"><option value="">{{ $t("Everything") }}</option><option value="calls">{{ $t("Tool calls") }}</option><option value="admin">{{ $t("Admin changes") }}</option></select></label>
-    <label><span class="label">{{ $t("Chat") }}</span>
-      <select v-model="filters.chat" class="input"><option value="">{{ $t("Everyone") }}</option>
+    <label><span class="sr-only">{{ $t("Type") }}</span>
+      <select v-model="filters.kind" class="input w-auto"><option value="">{{ $t("All events") }}</option><option value="calls">{{ $t("Tool calls") }}</option><option value="admin">{{ $t("Admin changes") }}</option></select></label>
+    <label><span class="sr-only">{{ $t("Chat") }}</span>
+      <select v-model="filters.chat" class="input w-auto"><option value="">{{ $t("Everyone") }}</option>
         <option value="owner">{{ $t("Owner / admin") }}</option><option value="member">{{ $t("Member / visitor") }}</option></select></label>
-    <label><span class="label">{{ $t("App") }}</span>
-      <select v-model="filters.app_key" class="input"><option value="">{{ $t("All apps") }}</option>
+    <label><span class="sr-only">{{ $t("App") }}</span>
+      <select v-model="filters.app_key" class="input w-auto max-w-[12rem]"><option value="">{{ $t("All apps") }}</option>
         <option v-for="app in apps" :key="app.id" :value="app.app_key">{{ app.name }}</option></select></label>
-    <label><span class="label">{{ $t("Result · period") }}</span>
-      <span class="flex gap-2">
-        <select v-model="filters.result" class="input"><option value="">{{ $t("Any") }}</option><option value="success">{{ $t("Success") }}</option><option value="denied">{{ $t("Denied") }}</option><option value="error">{{ $t("Error") }}</option></select>
-        <select v-model="filters.period" class="input w-24"><option value="24h">24h</option><option value="7d">7d</option><option value="30d">30d</option></select>
-      </span></label>
+    <label><span class="sr-only">{{ $t("Result") }}</span>
+        <select v-model="filters.result" class="input w-auto"><option value="">{{ $t("Any result") }}</option><option value="success">{{ $t("Success") }}</option><option value="denied">{{ $t("Denied") }}</option><option value="error">{{ $t("Error") }}</option></select>
+</label>
+    <label><span class="sr-only">{{ $t("Period") }}</span>
+        <select v-model="filters.period" class="input w-20"><option value="24h">24h</option><option value="7d">7d</option><option value="30d">30d</option></select></label>
   </form>
 
   <div class="card overflow-x-auto">
@@ -112,7 +112,7 @@ watch(() => [filters.value.kind, filters.value.chat, filters.value.app_key, filt
             <p class="truncate">{{ actor(row).name }}</p><p class="text-subtle">{{ actor(row).kind }}</p></td>
           <td><span :class="badgeClass(resultTone(row.result))">{{ $t(row.result) }}</span>
             <p v-if="row.error_code" class="mt-1 text-xs text-subtle">{{ row.error_code }}</p></td>
-          <td class="whitespace-nowrap text-xs text-subtle">{{ row.duration_ms ?? 0 }} ms<template v-if="row.retry_count"> · {{ $t("{n} retry", { n: row.retry_count }) }}</template></td>
+          <td class="whitespace-nowrap text-xs text-subtle">{{ row.tool || row.duration_ms ? `${row.duration_ms ?? 0} ms` : "—" }}<template v-if="row.retry_count"> · {{ $t("{n} retry", { n: row.retry_count }) }}</template></td>
           <td class="font-mono text-xs"><span class="inline-flex items-center gap-1">{{ row.trace_id.slice(0, 12) }}…
             <button type="button" class="text-subtle hover:text-ink" :title="$t('Show only this trace')" @click="filters.search = row.trace_id; load()"><AppIcon name="search" :size="12" /></button></span></td>
         </tr>

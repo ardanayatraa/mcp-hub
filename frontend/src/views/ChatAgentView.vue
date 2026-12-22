@@ -84,12 +84,12 @@ async function open() {
 </script>
 
 <template>
-  <PageHeader title="Chat Agent" subtitle="See an app's embedded chat exactly as its users see it." />
+  <PageHeader title="Chat Agent" subtitle="Try each chat the way your users see it." />
 
   <LoadingSkeleton v-if="!loaded" variant="panel" :count="2" label="Loading embedded chats" />
 
   <EmptyState v-else-if="!usable.length" icon="chat" title="No embedded chat is on yet"
-              text="Open a Custom API app, choose public access or user sign-in, then turn the chat on in its Embed tab.">
+              text="Switch on an embed in one of your apps to try it here.">
     <RouterLink to="/apps" class="btn-primary">{{ $t("Go to Apps") }}</RouterLink>
   </EmptyState>
 

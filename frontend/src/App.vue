@@ -97,22 +97,23 @@ async function signOut() {
     <aside class="fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-line bg-sidebar transition-[width,transform] duration-200 lg:static lg:translate-x-0 print:hidden"
            :class="[open ? 'translate-x-0 shadow-pop' : '-translate-x-full', collapsed ? 'lg:w-[3.75rem]' : 'lg:w-64']"
            :aria-label="$t('Sidebar')">
-      <div class="flex h-16 shrink-0 items-center gap-2.5 px-3" :class="collapsed ? 'lg:justify-center lg:px-0' : ''">
-        <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand text-brand-ink"><AppIcon name="bolt" :size="16" /></span>
+      <div class="flex h-14 shrink-0 items-center gap-2.5 px-3" :class="collapsed ? 'lg:justify-center lg:px-0' : ''">
+        <span class="logo-tile grid h-8 w-8 shrink-0 place-items-center rounded-lg text-white"><AppIcon name="bolt" :size="16" /></span>
         <div class="min-w-0" :class="collapsed ? 'lg:hidden' : ''">
           <p class="truncate text-sm font-semibold leading-tight">MCP Hub</p>
           <p class="truncate text-xs text-subtle">{{ $t(EMBED_ONLY ? "Embedded chat" : "Data tools for AI") }}</p>
         </div>
       </div>
 
-      <nav class="flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-2 py-2" :aria-label="$t('Main')">
+      <nav class="flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-2 py-2" :aria-label="$t('Main')">
         <div v-for="group in groups" :key="group.label">
-          <p class="flex h-8 items-center px-2 text-xs font-medium text-subtle" :class="collapsed ? 'lg:sr-only' : ''">{{ $t(group.label) }}</p>
+          <p class="flex h-8 items-center px-2.5 text-[11px] font-medium uppercase tracking-wider text-subtle/80"
+             :class="[collapsed ? 'lg:sr-only' : '', group.label === 'Platform' ? 'sr-only' : '']">{{ $t(group.label) }}</p>
           <ul class="space-y-0.5">
             <li v-for="link in group.links" :key="link.to">
               <RouterLink :to="link.to" :title="collapsed ? $t(link.label) : undefined"
-                          class="flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors"
-                          :class="[active(link.to) ? 'bg-muted font-medium text-ink' : 'text-subtle hover:bg-muted hover:text-ink',
+                          class="nav-link relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors"
+                          :class="[active(link.to) ? 'nav-link-active bg-surface font-medium text-ink shadow-card ring-1 ring-line' : 'text-subtle hover:bg-muted hover:text-ink',
                                    collapsed ? 'lg:justify-center lg:px-0' : '']"
                           :aria-current="active(link.to) ? 'page' : undefined">
                 <AppIcon :name="link.icon" :size="17" />
@@ -127,16 +128,14 @@ async function signOut() {
     <div v-if="open" class="fixed inset-0 z-20 bg-ink/40 lg:hidden" @click="open = false" />
 
     <div class="flex min-w-0 flex-1 flex-col">
-      <header class="sticky top-0 z-10 flex h-16 shrink-0 items-center gap-3 border-b border-line bg-canvas/95 px-4 backdrop-blur sm:px-6 print:hidden">
+      <header class="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-canvas/95 px-4 backdrop-blur sm:px-6 print:hidden">
         <button class="btn-ghost btn-icon -ml-2" type="button" :aria-label="$t('Toggle navigation')" @click="toggleSidebar">
           <AppIcon name="panel-left" :size="18" />
         </button>
-        <span class="h-4 w-px bg-line" aria-hidden="true" />
+        <span class="h-4 w-px bg-line" :class="nested ? '' : 'lg:hidden'" aria-hidden="true" />
         <nav class="flex min-w-0 items-center gap-1.5 text-sm" :aria-label="$t('Breadcrumb')">
-          <span class="hidden text-subtle sm:inline">MCP Hub</span>
-          <AppIcon name="chevron-right" :size="14" class="hidden text-subtle sm:block" />
           <RouterLink v-if="nested" :to="section!.to" class="truncate text-subtle hover:text-ink">{{ $t(section!.label) }}</RouterLink>
-          <span v-else class="truncate font-medium text-ink">{{ section ? $t(section.label) : "" }}</span>
+          <span v-else class="truncate font-medium text-ink lg:sr-only">{{ section ? $t(section.label) : "" }}</span>
           <template v-if="nested">
             <AppIcon name="chevron-right" :size="14" class="text-subtle" />
             <span class="truncate font-medium text-ink">{{ leaf }}</span>
@@ -144,7 +143,7 @@ async function signOut() {
         </nav>
 
         <div class="ml-auto flex items-center gap-1">
-          <RouterLink :to="EMBED_ONLY ? '/docs/embed' : '/docs/guide'" class="btn-ghost btn-sm"><AppIcon name="book" :size="16" /><span class="hidden sm:inline">{{ $t("Docs") }}</span></RouterLink>
+          <RouterLink v-if="!EMBED_ONLY" to="/docs/guide" class="btn-ghost btn-sm"><AppIcon name="book" :size="16" /><span class="hidden sm:inline">{{ $t("Docs") }}</span></RouterLink>
           <LocaleSwitch variant="toggle" />
           <ThemeSwitch variant="toggle" />
           <div ref="menu" class="relative">

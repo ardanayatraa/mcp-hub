@@ -179,7 +179,7 @@ async function purge() {
 </script>
 
 <template>
-  <PageHeader title="Settings" subtitle="Changes here apply at once, without editing .env or restarting. A value set here wins over .env until you reset it." />
+  <PageHeader title="Settings" subtitle="Changes apply at once and override .env." />
 
   <div v-if="system" class="grid gap-6 lg:grid-cols-2">
     <section class="card card-pad space-y-3">
@@ -197,7 +197,7 @@ async function purge() {
       <div class="flex items-start justify-between gap-3">
         <div>
           <h2 class="section-title">{{ $t("Sign-in") }}</h2>
-          <p class="mt-1 text-xs text-subtle">{{ $t("Two-step sign-in with an authenticator app for every administrator. Admins who have not set it up get a window to do so at their next sign-in.") }}</p>
+          <p class="mt-1 text-xs text-subtle">{{ $t("Every admin confirms sign-in with an authenticator app.") }}</p>
         </div>
         <span :class="settings.mfa_required.source === 'hub' ? 'badge-brand' : 'badge-outline'">{{ $t(settings.mfa_required.source === "hub" ? "Set here" : "From .env") }}</span>
       </div>
@@ -218,7 +218,7 @@ async function purge() {
             <AppIcon name="lock" :size="13" class="text-subtle" />
           </li>
         </ul>
-        <p class="mt-2 text-xs text-subtle">{{ $t("Changed only on the server, because a wrong value could lock every administrator out or let the Hub reach internal networks. Production always enforces the safe value.") }}</p>
+        <p class="mt-2 text-xs text-subtle">{{ $t("Change these on the server only. Production always uses the safe value.") }}</p>
       </div>
     </section>
 
@@ -249,7 +249,7 @@ async function purge() {
       <div class="flex items-start justify-between gap-3">
         <div>
           <h2 class="section-title">{{ $t("Approved app hosts") }}</h2>
-          <p class="mt-1 text-xs text-subtle">{{ $t("The Hub calls connected apps only on these hosts. Add an app's host before you connect it. A host that points at a private or local address stays blocked.") }}</p>
+          <p class="mt-1 text-xs text-subtle">{{ $t("The Hub only calls apps on these hosts. Private or local addresses stay blocked.") }}</p>
         </div>
         <span :class="settings.egress_allowed_hosts.source === 'hub' ? 'badge-brand' : 'badge-outline'">{{ $t(settings.egress_allowed_hosts.source === "hub" ? "Set here" : "From .env") }}</span>
       </div>
@@ -282,7 +282,7 @@ async function purge() {
       <div class="flex items-start justify-between gap-3">
         <div>
           <h2 class="section-title">{{ $t("Email for invitations") }}</h2>
-          <p class="mt-1 text-xs text-subtle">{{ $t("Sends activation codes to invited administrators. The password is stored encrypted and never shown again.") }}</p>
+          <p class="mt-1 text-xs text-subtle">{{ $t("Sends invitations to new admins. The password is stored encrypted.") }}</p>
         </div>
         <span :class="settings.smtp.ready ? 'badge-ok' : 'badge-warn'">{{ $t(settings.smtp.ready ? "Ready" : "Not set up") }}</span>
       </div>
@@ -322,10 +322,10 @@ async function purge() {
         <button class="btn-secondary" type="button" :disabled="busy" @click="download"><AppIcon name="download" :size="16" /> {{ $t("Export configuration") }}</button>
         <label v-if="session.isRoot" class="btn-secondary cursor-pointer"><AppIcon name="upload" :size="16" /> {{ $t("Restore from file") }}
           <input class="hidden" type="file" accept="application/json" @change="choose" /></label>
-        <button class="btn-secondary" type="button" :disabled="busy" @click="purge"><AppIcon name="trash" :size="16" /> {{ $t("Purge expired records") }}</button>
+        <button class="btn-secondary" type="button" :disabled="busy" :title="$t('Removes activity and test history older than the retention period.')" @click="purge"><AppIcon name="trash" :size="16" /> {{ $t("Purge expired records") }}</button>
       </div>
-      <p class="text-xs text-subtle">{{ $t("The backup holds apps, data sources, tools, skills, client key hashes and the settings on this page, and the whole file is encrypted with this Hub's") }}
-        <span class="code">SECRET_ENCRYPTION_KEY</span>{{ $t(": without that key it cannot be read or restored. Keep a copy of the key somewhere safe, such as a password manager. Purge removes activity and test history older than the retention period.") }}</p>
+      <p class="text-xs text-subtle">{{ $t("Backups are encrypted with") }} <span class="code">SECRET_ENCRYPTION_KEY</span>.
+        {{ $t("Keep a copy of that key somewhere safe: without it a backup cannot be restored.") }}</p>
       <p v-if="system.backup_key_fingerprint" class="flex flex-wrap items-center gap-2 text-xs text-subtle">
         <AppIcon name="key" :size="14" /> {{ $t("Key fingerprint") }} <span class="code">{{ system.backup_key_fingerprint }}</span>
         <span>· {{ $t("backups show the same label") }}</span>

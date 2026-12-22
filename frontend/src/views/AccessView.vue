@@ -158,7 +158,11 @@ const expiryLabel = (iso: string | null) => iso ? t("Expires {time}", { time: ne
 </script>
 
 <template>
-  <PageHeader :title="EMBED_ONLY ? 'Team' : 'Access'" :subtitle="EMBED_ONLY ? undefined : 'Client keys let AI clients call tools for one app. Team members manage the Hub.'" />
+  <PageHeader :title="EMBED_ONLY ? 'Team' : 'Access'" :subtitle="EMBED_ONLY ? 'People who manage this Hub.' : 'Client keys let AI clients call tools for one app. Team members manage the Hub.'">
+    <template v-if="tab === 'team'" #actions>
+      <button class="btn-primary" type="button" :disabled="!mailerReady" @click="userForm.open = true"><AppIcon name="plus" :size="16" /> {{ $t("Add team member") }}</button>
+    </template>
+  </PageHeader>
   <TabBar v-if="!EMBED_ONLY && session.isHubAdmin" v-model="tab" :tabs="[{ key: 'keys', label: 'Connect AI' }, { key: 'team', label: 'Team' }]" />
 
   <div v-if="tab === 'keys'" class="space-y-8">
@@ -173,11 +177,9 @@ const expiryLabel = (iso: string | null) => iso ? t("Expires {time}", { time: ne
       <input class="input w-full" :value="oneTimeLink" readonly :aria-label="$t('Activation link')" @focus="($event.target as HTMLInputElement).select()" />
       <div class="flex gap-2"><button class="btn-primary btn-sm" type="button" @click="copyLink">{{ $t("Copy link") }}</button><button class="btn-secondary btn-sm" type="button" @click="oneTimeLink = ''">{{ $t("Done") }}</button></div>
     </div>
-    <div class="mb-4 flex items-center justify-between gap-3">
-      <p v-if="!mailerReady" class="text-xs text-subtle">{{ $t("Email delivery needs SMTP settings before you can invite a new admin.") }}</p>
-      <span v-else />
-      <button class="btn-primary" type="button" :disabled="!mailerReady" @click="userForm.open = true"><AppIcon name="plus" :size="16" /> {{ $t("Add team member") }}</button>
-    </div>
+    <p v-if="!mailerReady" class="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs text-subtle">
+      <AppIcon name="info" :size="14" /> {{ $t("Email delivery needs SMTP settings before you can invite a new admin.") }}
+      <RouterLink v-if="session.isHubAdmin" to="/settings" class="link">{{ $t("Open settings") }}</RouterLink></p>
     <LoadingSkeleton v-if="!usersLoaded" label="Loading team" />
     <div v-else class="card overflow-x-auto">
       <table class="tbl">
