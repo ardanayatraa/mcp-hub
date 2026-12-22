@@ -53,7 +53,10 @@ jobs:
         run: uv run --frozen pytest -q --junitxml=results.xml
       - name: Dependency vulnerability audit
         if: matrix.database == 'sqlite'
-        run: uv run --frozen pip-audit --format json --output dependency-audit.json
+        # CVE-2026-137940 (Pillow ImageMath INT32_MIN / -1 crash) has no fixed release yet. The Hub never calls
+        # ImageMath; only scripts in the isolated, offline code sandbox could, and a crash ends just that job.
+        # Remove this ignore once Pillow ships a fix and the lock moves to it.
+        run: uv run --frozen pip-audit --format json --output dependency-audit.json --ignore-vuln CVE-2026-137940
       - name: Deployment preservation, rollback and archive security
         if: matrix.database == 'sqlite'
         run: uv run --frozen python -m unittest discover -s ../deploy/aapanel/tests -v
