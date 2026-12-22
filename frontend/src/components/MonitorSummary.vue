@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // The monitoring summary: what needs attention, the headline numbers, requests over time, where traffic came from
 // and went, the most common problems in plain words, and the latest requests.
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 
+import MonitorHero from "@/components/MonitorHero.vue";
+import MonitorSparkline from "@/components/MonitorSparkline.vue";
 import MonitorTimeline from "@/components/MonitorTimeline.vue";
 import { numberLocale, t } from "@/i18n";
 import type { MonitorClient, MonitorEvent, MonitorState, MonitoringBoard } from "@/services/hub";
@@ -25,27 +27,43 @@ function duration(ms: number | null | undefined): string {
     : t("{n} s", { n: (ms / 1000).toLocaleString(numberLocale(), { maximumFractionDigits: ms < 10_000 ? 1 : 0 }) });
 }
 
-// The headline numbers.
+// Requests per bar of the timeline (the hero's trend), and the same bars folded into 12 points for the tiles.
+const perBar = computed(() => props.board.timeline.map((bucket) => bucket.passed + bucket.blocked + bucket.failed));
+function folded(pick: (bucket: { passed: number; blocked: number; failed: number }) => number) {
+  const buckets = props.board.timeline;
+  const size = Math.max(1, Math.ceil(buckets.length / 12));
+  const out: number[] = [];
+  for (let start = 0; start < buckets.length; start += size) out.push(buckets.slice(start, start + size).reduce((sum, bucket) => sum + pick(bucket), 0));
+  return out;
+}
+
+// The headline numbers; the request count itself leads the page in the hero.
 const tiles = computed(() => {
   const all = totals.value;
   const response = props.board.response;
   const lowSuccess = all.requests > 0 && all.passed / all.requests < 0.8;
   const share = (count: number) => all.requests ? t("{pct}% of requests", { pct: percent(count, all.requests) }) : t("No requests yet");
+  const passed = folded((bucket) => bucket.passed);
+  const seen = folded((bucket) => bucket.passed + bucket.blocked + bucket.failed);
+  const rate = seen.map((count, index) => (count ? (passed[index] / count) * 100 : 100));
   return [
-    { key: "requests", icon: "activity", label: t("Requests"), value: number(all.requests),
-      hint: t("{n} per minute", { n: number(all.per_minute) }), iconTone: "bg-chart-1/10 text-chart-1", tone: "" },
     { key: "success", icon: "check", label: t("Success rate"), value: all.requests ? `${percent(all.passed, all.requests)}%` : "—",
       hint: all.requests ? t("{n} of {total} requests", { n: number(all.passed), total: number(all.requests) }) : t("No requests yet"),
-      iconTone: lowSuccess ? "bg-bad-soft text-bad" : "bg-ok-soft text-ok", tone: lowSuccess ? "text-bad" : "" },
+      iconTone: lowSuccess ? "bg-bad-soft text-bad" : "bg-ok-soft text-ok", tone: lowSuccess ? "text-bad" : "",
+      spark: rate, accent: lowSuccess ? "rgb(var(--bad))" : "rgb(var(--ok))" },
     { key: "blocked", icon: "shield", label: t("Refused by a check"), value: number(all.blocked),
-      hint: share(all.blocked), iconTone: "bg-warn-soft text-warn", tone: all.blocked ? "text-warn" : "" },
+      hint: share(all.blocked), iconTone: "bg-warn-soft text-warn", tone: all.blocked ? "text-warn" : "",
+      spark: folded((bucket) => bucket.blocked), accent: "rgb(var(--warn))" },
     { key: "failed", icon: "alert", label: t("Failed"), value: number(all.failed),
-      hint: share(all.failed), iconTone: "bg-bad-soft text-bad", tone: all.failed ? "text-bad" : "" },
+      hint: share(all.failed), iconTone: "bg-bad-soft text-bad", tone: all.failed ? "text-bad" : "",
+      spark: folded((bucket) => bucket.failed), accent: "rgb(var(--bad))" },
     { key: "response", icon: "clock", label: t("Response time"), value: duration(response.average_ms),
       hint: response.p95_ms != null ? t("average · 95% under {time}", { time: duration(response.p95_ms) }) : t("average"),
-      iconTone: "bg-muted text-subtle", tone: "" },
+      iconTone: "bg-chart-1/10 text-chart-1", tone: "", spark: null, accent: "" },
   ];
 });
+const sparkLabel = (label: string, values: number[]) => t("{name} over the {window}, in {n} steps: {values}",
+  { name: label, window: windowText.value, n: values.length, values: values.map((value) => number(Math.round(value))).join(", ") });
 
 // What needs attention, worst first. Each item links to where it is fixed.
 interface Attention { id: string; tone: "bad" | "warn" | "info"; text: string; to: string }
@@ -72,6 +90,7 @@ const attention = computed<Attention[]>(() => {
   const order = { bad: 0, warn: 1, info: 2 };
   return items.sort((a, b) => order[a.tone] - order[b.tone]);
 });
+const tone = computed(() => attention.value[0]?.tone ?? "ok");
 
 // Where requests came from: app server keys, each app's chat widget and public chat, the admin preview.
 const SOURCE: Record<MonitorClient["kind"], { icon: string; sub: string }> = {
@@ -154,15 +173,22 @@ const counts = computed(() => ({
   slow: props.board.events.filter((event) => (event.duration_ms ?? 0) >= SLOW_MS).length,
 }));
 const showTable = ref(false);
+
+// Requests that arrived since the previous update flash once, so new traffic is visible as it comes in.
+const seenEvents = new Set(props.board.events.map((event) => event.id));
+const fresh = ref(new Set<string>());
+watch(() => props.board.events, (list) => {
+  fresh.value = new Set(list.filter((event) => !seenEvents.has(event.id)).map((event) => event.id));
+  for (const event of list) seenEvents.add(event.id);
+});
 </script>
 
 <template>
   <div class="monitor-summary space-y-5">
-    <section :aria-label="$t('Needs attention')">
-      <p v-if="!attention.length" class="flex items-center gap-2.5 rounded-xl border border-ok/25 bg-ok-soft px-4 py-3 text-sm font-medium text-ink">
-        <AppIcon name="check" :size="18" class="text-ok" />{{ $t("No app, model or key needs attention.") }}
-      </p>
-      <div v-else class="overflow-hidden rounded-xl border"
+    <MonitorHero :board="board" :tone="tone" :points="perBar" />
+
+    <section v-if="attention.length" :aria-label="$t('Needs attention')">
+      <div class="overflow-hidden rounded-xl border"
            :class="attention[0].tone === 'bad' ? 'border-bad/30 bg-bad-soft' : attention[0].tone === 'warn' ? 'border-warn/30 bg-warn-soft' : 'border-line bg-muted'">
         <div class="flex flex-wrap items-center justify-between gap-2 px-4 pt-3">
           <h2 class="flex items-center gap-2 text-sm font-semibold text-ink">
@@ -188,13 +214,15 @@ const showTable = ref(false);
     </section>
 
     <section class="metric-grid" :aria-label="$t('Headline numbers')">
-      <div v-for="tile in tiles" :key="tile.key" class="card metric" :class="{ 'metric-primary': tile.key === 'requests' }">
+      <div v-for="tile in tiles" :key="tile.key" class="card metric">
         <div class="metric-label flex items-center gap-2">
           <span class="metric-icon grid h-7 w-7 shrink-0 place-items-center rounded-lg" :class="tile.iconTone"><AppIcon :name="tile.icon" :size="15" /></span>
           <p class="min-w-0 text-sm font-medium leading-tight [overflow-wrap:anywhere]">{{ tile.label }}</p>
         </div>
-        <p class="metric-value text-[1.75rem] font-semibold leading-tight tracking-tight tabular-nums" :class="tile.tone">{{ tile.value }}</p>
+        <p class="metric-value text-[1.75rem] font-semibold leading-tight tracking-tight" :class="tile.tone">{{ tile.value }}</p>
         <p class="metric-hint text-xs leading-relaxed text-subtle">{{ tile.hint }}</p>
+        <MonitorSparkline v-if="tile.spark && board.totals.requests" class="mt-3" :values="tile.spark" :accent="tile.accent"
+                          :label="sparkLabel(tile.label, tile.spark)" :height="28" />
       </div>
     </section>
 
@@ -278,7 +306,7 @@ const showTable = ref(false);
                 <th class="w-[17%]">{{ $t("To") }}</th><th class="w-[19%]">{{ $t("Result") }}</th><th class="w-[12%] text-right">{{ $t("Time taken") }}</th></tr>
             </thead>
             <tbody>
-              <tr v-for="event in visibleEvents" :key="event.id">
+              <tr v-for="event in visibleEvents" :key="event.id" :class="{ 'row-new': fresh.has(event.id) }">
                 <td class="text-xs text-subtle"><time :datetime="event.at" :title="new Date(event.at).toLocaleString(numberLocale())">{{ timeAgo(event.at) }}</time></td>
                 <td><RouterLink :to="event.trace" class="link">{{ event.title }}</RouterLink>
                   <span v-if="event.kind !== 'chat'" class="mt-1 block text-xs text-subtle">{{ $t(KIND_LABEL[event.kind]) }}</span></td>
@@ -290,7 +318,7 @@ const showTable = ref(false);
             </tbody>
           </table>
           <ul class="event-list divide-y divide-line border-t border-line">
-            <li v-for="event in visibleEvents" :key="event.id" class="px-4 py-3 sm:px-5">
+            <li v-for="event in visibleEvents" :key="event.id" class="px-4 py-3 sm:px-5" :class="{ 'row-new': fresh.has(event.id) }">
               <div class="flex items-start justify-between gap-2">
                 <RouterLink :to="event.trace" class="link min-w-0 [overflow-wrap:anywhere]">{{ event.title }}</RouterLink>
                 <span :class="badgeClass(event.result.tone)" class="shrink-0">{{ event.result.label }}</span>
@@ -402,9 +430,11 @@ const showTable = ref(false);
 .metric { @apply min-w-0 p-4; }
 .metric-value { @apply mt-3; overflow-wrap: anywhere; }
 .metric-hint { @apply mt-1; }
-.metric-primary { @apply col-span-2 grid items-center gap-x-3 border-chart-1/30 bg-chart-1/5; grid-template-columns: minmax(0,1fr) auto; }
-.metric-primary .metric-value { @apply col-start-2 row-span-2 row-start-1 mt-0; }
-.metric-primary .metric-hint { @apply ml-9; }
+.metric { @apply flex flex-col transition-shadow hover:shadow-pop; }
+.metric-hint { @apply flex-1; }
+.row-new { animation: row-new 2.4s ease-out; }
+@keyframes row-new { from { background-color: rgb(var(--ok) / 0.16); } to { background-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .row-new { animation: none; } }
 .summary-header { @apply flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5; }
 .panel-title { @apply text-lg font-semibold leading-tight tracking-tight; }
 .disclosure { @apply inline-flex min-h-8 items-center gap-1.5 rounded-sm text-sm font-medium text-ink hover:underline; }
@@ -423,22 +453,13 @@ details[open] > summary > .disclosure-icon { transform: rotate(180deg); }
 .traffic-bar > span { @apply block h-full min-w-px rounded-full bg-chart-1; }
 
 @container (max-width: 23rem) {
-  .metric:not(.metric-primary) .metric-icon { display: none; }
-}
-@container (min-width: 41rem) and (max-width: 49.999rem) {
-  .metric-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .metric { grid-column: span 2; }
-  .metric:nth-last-child(-n+2) { grid-column: span 3; }
+  .metric .metric-icon { display: none; }
 }
 @container (min-width: 41rem) {
-  .metric-primary { @apply block; }
-  .metric-primary .metric-value { @apply mt-3; }
-  .metric-primary .metric-hint { @apply ml-0; }
   .inventory-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (min-width: 50rem) {
-  .metric-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .metric-primary { @apply col-span-1; }
+  .metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .metric-label { min-height: 2.25rem; }
   .analysis-grid { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
   .event-table { display: table; }

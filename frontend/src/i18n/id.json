@@ -2273,5 +2273,19 @@
  "Status and live endpoints, per app": "Status dan endpoint aktif, per aplikasi",
  "{count} live endpoint": "{count} endpoint aktif",
  "{count} live endpoints": "{count} endpoint aktif",
- "Live endpoints": "Endpoint aktif"
+ "Live endpoints": "Endpoint aktif",
+ "Everything is running normally": "Semua berjalan normal",
+ "Running, with setup left to finish": "Berjalan, ada penyiapan yang belum selesai",
+ "Something needs a look": "Ada yang perlu dicek",
+ "{n} of {total} apps on": "{n} dari {total} aplikasi aktif",
+ "{count} model ready": "{count} model siap",
+ "{count} models ready": "{count} model siap",
+ "last request {time}": "permintaan terakhir {time}",
+ "no requests yet": "belum ada permintaan",
+ "requests in the {window}": "permintaan dalam {window}",
+ "How requests ended": "Hasil permintaan",
+ "succeeded": "berhasil",
+ "Requests over the {window}: {min} to {max} per bar, {last} in the latest": "Permintaan dalam {window}: {min} sampai {max} per batang, {last} pada yang terbaru",
+ "{name} over the {window}, in {n} steps: {values}": "{name} dalam {window}, {n} langkah: {values}",
+ "Something is failing": "Ada yang bermasalah"
 }
